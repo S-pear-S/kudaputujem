@@ -67,11 +67,12 @@ dva različita aranžmana.
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import ClassVar
 
 from selectolax.parser import HTMLParser, Node
@@ -84,10 +85,13 @@ from travelcore.enums import (
     TransportType,
 )
 from travelcore.models import AccommodationIn, DepartureIn, OfferIn, PriceIn
+from travelcore.normalize.money import PriceParseError, parse_price_cell
 from travelcore.normalize.rooms import parse_room_code
 from travelcore.normalize.text import slugify
 
 from travelscrape.core import BaseAdapter, HttpFetcher, register
+
+log = logging.getLogger(__name__)
 
 _BASE = "https://soleazur.rs"
 _PRICES_URL = f"{_BASE}/lm/display_prices.php"
@@ -96,10 +100,8 @@ _DATE_RANGE = re.compile(r"(\d{1,2})\.(\d{1,2})\.\s*-\s*(\d{1,2})\.(\d{1,2})\.")
 _YEAR = re.compile(r"\b(20\d{2})\b")
 _NIGHTS = re.compile(r"(\d{1,2})\s*noc", re.IGNORECASE)
 _DAYS = re.compile(r"(\d{1,2})\s*dan", re.IGNORECASE)
-# "209€", "209 €", "209€ (235€)" — zagrada je opciona
-_PRICE = re.compile(
-    r"(\d+(?:[.,]\d+)?)\s*€(?:\s*\(\s*(\d+(?:[.,]\d+)?|x)\s*€\s*\))?", re.IGNORECASE
-)
+# "209€ (235€)" — puna cena je u zagradi, zagrada je opciona
+_ORIGINAL = re.compile(r"\(([^()]*)\)")
 _SUFFIX = re.compile(r"\s*(leto|zima|letovanje|zimovanje)\s*\d{4}\s*$", re.IGNORECASE)
 
 # Redosled je bitan: "sopstveni" pre "bus" jer zaglavlje glasi "Sopstveni prevoz/Bus prevoz".
@@ -181,14 +183,15 @@ def _period_from_header(text: str, year: int) -> _Period | None:
     return _Period(start, end, nights, _transports(text))
 
 
-def _parse_header(table: Node, year: int) -> list[_Period]:
+def _parse_header(table: Node, year: int) -> list[_Period | None]:
+    """Jedan element po koloni. Kolona bez čitljivog termina je `None`, ne izostavlja se:
+    telo tabele se čita po poziciji, pa bi izostavljena kolona pomerila cene."""
     row = table.css_first("thead tr") or table.css_first("tr")
     if row is None:
         return []
     # Prve dve kolone su uvek "Objekat" i "Soba".
     cells = row.css("th, td")[2:]
-    periods = [_period_from_header(_cell_text(cell), year) for cell in cells]
-    return [p for p in periods if p is not None]
+    return [_period_from_header(_cell_text(cell), year) for cell in cells]
 
 
 # ---------------------------------------------------------------------------
@@ -196,13 +199,21 @@ def _parse_header(table: Node, year: int) -> list[_Period]:
 # ---------------------------------------------------------------------------
 
 
-def _to_decimal(raw: str | None) -> Decimal | None:
-    if not raw or raw.lower() == "x":
-        return None
+def _amount(raw: str, cell: str) -> Decimal | None:
+    """Iznos u evrima, ili `None`. Broj koji ne ume da se pročita ide u log."""
     try:
-        return Decimal(raw.replace(",", "."))
-    except InvalidOperation:
+        money = parse_price_cell(raw)
+    except PriceParseError as exc:
+        log.warning("%s: cena nije pročitana iz %r (%s)", SoleAzurAdapter.source_slug, cell, exc)
         return None
+    if money is None:
+        return None
+    if money.currency != "EUR":
+        log.warning(
+            "%s: cena nije u EUR u %r (%s)", SoleAzurAdapter.source_slug, cell, money.currency
+        )
+        return None
+    return money.amount
 
 
 def _parse_price_cell(text: str, period: _Period) -> list[_Price]:
@@ -221,13 +232,12 @@ def _parse_price_cell(text: str, period: _Period) -> list[_Price]:
     for part, transport in zip(parts, period.transports, strict=False):
         if not part:
             continue
-        match = _PRICE.search(part)
-        if not match:
+        original = _ORIGINAL.search(part)
+        amount = _amount(_ORIGINAL.sub(" ", part), text)
+        if amount is None:
             continue
-        amount = _to_decimal(match.group(1))
-        if amount is None or amount <= 0:
-            continue
-        out.append(_Price(transport, amount, _to_decimal(match.group(2))))
+        full_amount = _amount(original.group(1), text) if original else None
+        out.append(_Price(transport, amount, full_amount))
 
     return out
 
@@ -247,7 +257,7 @@ def _object_name(cell: Node) -> str:
     return _cell_text(heading) if heading is not None else _cell_text(cell)
 
 
-def _parse_body(table: Node, periods: list[_Period]) -> list[_Object]:
+def _parse_body(table: Node, periods: list[_Period | None]) -> list[_Object]:
     """Grupiše redove po objektu, poštujući `rowspan` na prvoj ćeliji.
 
     Ključ: broj ćelija u redu kaže da li red počinje imenom objekta.
@@ -293,6 +303,8 @@ def _parse_body(table: Node, periods: list[_Period]) -> list[_Object]:
         for index, period in enumerate(periods):
             if index >= len(price_cells):
                 break
+            if period is None:
+                continue
             prices = _parse_price_cell(_cell_text(price_cells[index]), period)
             if prices:
                 room.prices[index] = prices
@@ -342,7 +354,9 @@ _TRANSPORT_LABEL = {
 }
 
 
-def _build_offers(obj: _Object, periods: list[_Period], destination: str) -> list[OfferIn]:
+def _build_offers(
+    obj: _Object, periods: list[_Period | None], destination: str
+) -> list[OfferIn]:
     """Jedan objekat -> po jedna ponuda za svaki tip prevoza koji se u njemu javlja."""
     # transport -> {indeks perioda -> [(soba, cena)]}
     grouped: dict[TransportType, dict[int, list[tuple[_Room, _Price]]]] = {}
@@ -359,6 +373,8 @@ def _build_offers(obj: _Object, periods: list[_Period], destination: str) -> lis
 
         for index, pairs in sorted(by_period.items()):
             period = periods[index]
+            if period is None:  # _parse_body ne upisuje cene za kolonu bez termina
+                continue
             departures.append(
                 DepartureIn(
                     external_id=f"{period.start_date:%Y%m%d}-{_TRANSPORT_SUFFIX[transport]}",
@@ -452,7 +468,7 @@ def parse_price_page(html: str, default_year: int = 2026) -> list[OfferIn]:
             continue
 
         periods = _parse_header(node, year)
-        if not periods:
+        if not any(periods):
             continue
         for obj in _parse_body(node, periods):
             offers.extend(_build_offers(obj, periods, destination))

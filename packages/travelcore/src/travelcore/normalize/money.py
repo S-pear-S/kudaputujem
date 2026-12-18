@@ -134,6 +134,41 @@ def parse_price(text: str | None, default_currency: str = "EUR") -> Money | None
     return Money(amount=min(amounts), currency=currency)
 
 
+# Jedan ispravno napisan broj: hiljade u grupama po tri, najviše dve decimale. Razmak se
+# priznaje kao separator hiljada samo iza jedne ili dve cifre ("1 234", "24 500"), jer
+# "200 300" može biti i dve cene.
+_CELL_NUMBER = re.compile(
+    r"(?<![\d.,'])"
+    r"(?:\d{1,3}(?:[.,']\d{3})+|\d{1,2}(?: \d{3})+|\d+)(?:[.,]\d{1,2})?"
+    r"(?!\d|[.,']\d)"
+)
+
+
+def parse_price_cell(text: str, default_currency: str = "EUR") -> Money | None:
+    """Cena iz ćelije cenovnika, gde se zna da broj JESTE cena.
+
+    Razlika od `parse_price`: iznos 1950 se ne odbacuje kao godina, i od više brojeva se
+    ne bira najmanji. Ćelija bez cifara daje `None`. Ćelija sa ciframa iz koje se ne može
+    pouzdano pročitati tačno jedan pozitivan iznos diže `PriceParseError`, da pozivalac
+    mora da je prijavi umesto da se cena tiho izgubi.
+    """
+    cleaned = " ".join(text.split())
+    if not any(ch.isdigit() for ch in cleaned):
+        return None
+
+    match = _CELL_NUMBER.search(cleaned)
+    if match is None:
+        raise PriceParseError(f"nema ispravno napisanog broja: {text!r}")
+    rest = f"{cleaned[: match.start()]} {cleaned[match.end() :]}"
+    if any(ch.isdigit() for ch in rest):
+        raise PriceParseError(f"više od jednog broja: {text!r}")
+
+    amount = parse_amount(match.group(0))
+    if amount <= 0:
+        raise PriceParseError(f"iznos nije pozitivan: {text!r}")
+    return Money(amount, detect_currency(rest, default_currency))
+
+
 def parse_price_range(
     text: str | None, default_currency: str = "EUR"
 ) -> tuple[Money, Money] | None:

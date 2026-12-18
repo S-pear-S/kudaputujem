@@ -9,7 +9,13 @@ import pytest
 from travelcore.enums import BoardType, TransportType
 from travelcore.normalize.board import parse_board
 from travelcore.normalize.dates import parse_date, parse_date_range, parse_duration
-from travelcore.normalize.money import detect_currency, parse_amount, parse_price
+from travelcore.normalize.money import (
+    PriceParseError,
+    detect_currency,
+    parse_amount,
+    parse_price,
+    parse_price_cell,
+)
 from travelcore.normalize.rooms import parse_child_ages, parse_room_code
 from travelcore.normalize.text import (
     canonical_accommodation_name,
@@ -122,6 +128,36 @@ def test_parse_price_ignores_year() -> None:
     money = parse_price("Leto 2026 od 349 EUR")
     assert money is not None
     assert money.amount == Decimal("349")
+
+
+@pytest.mark.parametrize(
+    ("raw", "amount", "currency"),
+    [
+        ("1.234", Decimal("1234"), "EUR"),
+        ("1,234.50 €", Decimal("1234.50"), "EUR"),
+        ("1.234.567,5", Decimal("1234567.5"), "EUR"),
+        ("1\xa0234", Decimal("1234"), "EUR"),
+        ("24 500 din", Decimal("24500"), "RSD"),
+        ("1.234,-", Decimal("1234"), "EUR"),
+        ("od 199 €", Decimal("199"), "EUR"),
+        ("1950", Decimal("1950"), "EUR"),  # parse_price bi ovo odbacio kao godinu
+    ],
+)
+def test_parse_price_cell(raw: str, amount: Decimal, currency: str) -> None:
+    money = parse_price_cell(raw)
+    assert money is not None
+    assert (money.amount, money.currency) == (amount, currency)
+
+
+@pytest.mark.parametrize("raw", ["", "-", "/", "x€", "na upit"])
+def test_parse_price_cell_without_digits(raw: str) -> None:
+    assert parse_price_cell(raw) is None
+
+
+@pytest.mark.parametrize("raw", ["1.23.4", "1.2345", "349 - 599", "200 300", "3 noci 209€", "0"])
+def test_parse_price_cell_refuses_to_guess(raw: str) -> None:
+    with pytest.raises(PriceParseError):
+        parse_price_cell(raw)
 
 
 def test_detect_currency_default() -> None:

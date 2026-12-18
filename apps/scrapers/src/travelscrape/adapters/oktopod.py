@@ -62,11 +62,12 @@ obrascu; nema generičke ekstrakcije linkova sa listing stranica.
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import ClassVar
 
 from selectolax.parser import HTMLParser, Node
@@ -84,16 +85,18 @@ from travelcore.enums import (
 )
 from travelcore.models import AccommodationIn, DepartureIn, OfferIn, PriceIn, SurchargeIn
 from travelcore.normalize.dates import parse_date_range
+from travelcore.normalize.money import PriceParseError, parse_amount, parse_price_cell
 from travelcore.normalize.text import slugify
 
 from travelscrape.core import BaseAdapter, HttpFetcher, register
+
+log = logging.getLogger(__name__)
 
 _BASE = "https://www.oktopod.rs"
 _SITEMAP_URL = f"{_BASE}/sitemap.xml"
 _LOC_RE = re.compile(r"<loc>\s*([^<\s]+)\s*</loc>", re.IGNORECASE)
 _DETAIL_PATH_RE = re.compile(r"/sr/putovanje/[^/\"'#?]+/\d+/?$")
 
-_PRICE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(\*)?")
 _ID_FROM_URL = re.compile(r"/sr/putovanje/([^/]+)/(\d+)")
 _AC_SURCHARGE = re.compile(
     r"\bAC\b[^\n\d€]{0,40}?(\d+(?:[.,]\d+)?)\s*€\s*dnevno", re.IGNORECASE
@@ -179,8 +182,8 @@ def _extract_ac_surcharge(page_text: str) -> SurchargeIn | None:
     if not match:
         return None
     try:
-        amount = Decimal(match.group(1).replace(",", "."))
-    except InvalidOperation:
+        amount = parse_amount(match.group(1))
+    except PriceParseError:
         return None
     return SurchargeIn(
         code=SurchargeCode.OTHER,
@@ -238,19 +241,20 @@ def _room_code(raw: str) -> str:
 
 
 def _parse_price_cell(text: str) -> tuple[Decimal, bool] | None:
-    text = text.strip()
-    if not text or text == "-":
-        return None
-    match = _PRICE.match(text)
-    if not match:
-        return None
+    """`170*` -> (170, uslovan period). Broj koji ne ume da se pročita ide u log."""
     try:
-        amount = Decimal(match.group(1).replace(",", "."))
-    except InvalidOperation:
+        money = parse_price_cell(text)
+    except PriceParseError as exc:
+        log.warning("%s: cena nije pročitana iz %r (%s)", OktopodAdapter.source_slug, text, exc)
         return None
-    if amount <= 0:
+    if money is None:
         return None
-    return (amount, bool(match.group(2)))
+    if money.currency != "EUR":
+        log.warning(
+            "%s: cena nije u EUR u %r (%s)", OktopodAdapter.source_slug, text, money.currency
+        )
+        return None
+    return (money.amount, "*" in text)
 
 
 def _parse_int(text: str) -> int | None:
