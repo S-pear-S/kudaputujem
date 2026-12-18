@@ -19,6 +19,30 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # Baza za testove, odvojena od razvojne: docker compose --profile test up -d postgres-test
+  # Podaci su u memoriji i nestaju sa kontejnerom, pa kredencijali nisu tajna.
+  # Adresu koristi conftest.py u korenu repoa; menjaju se zajedno.
+  postgres-test:
+    profiles: ["test"]
+    image: postgres:16-alpine
+    container_name: kudaputujem-postgres-test
+    environment:
+      POSTGRES_DB: kudaputujem_test
+      POSTGRES_USER: kudaputujem_test
+      POSTGRES_PASSWORD: kudaputujem_test
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+    ports:
+      - "5433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      # TCP, ne socket: privremeni server tokom inicijalizacije slusa samo na socket-u,
+      # pa bi provera bez -h prijavila spremnost prerano.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U kudaputujem_test -d kudaputujem_test"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
   redis:
     image: redis:7-alpine
     container_name: kudaputujem-redis

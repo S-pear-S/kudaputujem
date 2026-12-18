@@ -1228,6 +1228,8 @@ pip install -e "apps/api[dev]"
 pytest                        # bez DATABASE_URL: 186 prolazi, 28 preskočeno (test_sql_parity.py + testovi nad bazom u apps/api)
 set DATABASE_URL=postgresql://kudaputujem:<lozinka-iz-.env>@localhost:5432/kudaputujem
 pytest                        # sa bazom: 214 testa, 0 preskočeno (stanje 01.09.2026, raste sa svakim korakom)
+docker compose --profile test up -d postgres-test   # odvojena test baza na portu 5433, ne traži .env
+pytest                        # bez DATABASE_URL: conftest.py sam nalazi test bazu i primenjuje migracije, 0 preskočeno
 
 # lint/tipovi — i dalje per-paket (svaki ima svoj ruff/mypy config u svom pyproject.toml)
 (cd apps/scrapers && ruff check .)                                          # očekivano: čisto
