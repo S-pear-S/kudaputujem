@@ -142,9 +142,8 @@ class RobotsVerdict(StrEnum):
     druga, pravno teža provera (`tos_verdict`), i obe moraju biti razrešene pre
     nego što izvor počne da radi.
 
-    Kolona `source.robots_verdict` i njeno CHECK ograničenje dolaze u istoj
-    migraciji koja uvodi `acquisition_mode` i `tos_verdict` (§8 pravilo 1: enum i
-    CHECK se menjaju zajedno; kolona još ne postoji, pa CHECK dolazi sa njom).
+    Kolona je `source.robots_verdict`, sa CHECK ograničenjem iz migracije V5 (§8
+    pravilo 1: enum i CHECK se menjaju zajedno).
     """
 
     # nije proveravano; podrazumevano
@@ -163,3 +162,21 @@ class RobotsVerdict(StrEnum):
         `UNKNOWN` ne dozvoljava: odsustvo provere nije dokaz da smemo.
         """
         return self in (RobotsVerdict.ALLOW_EXPLICIT, RobotsVerdict.ALLOW_NO_ROBOTS)
+
+
+class TosVerdict(StrEnum):
+    """Ishod čitanja uslova korišćenja sajta (`source.tos_verdict`, CHECK u V5)."""
+
+    UNKNOWN = "UNKNOWN"                              # nije čitano; podrazumevano
+    ALLOW = "ALLOW"
+    ALLOW_WITH_CONDITIONS = "ALLOW_WITH_CONDITIONS"  # uslovi su u `source.tos_rights`
+    DENY = "DENY"
+
+
+class AcquisitionMode(StrEnum):
+    """Način pribavljanja ponuda (`source.acquisition_mode`, CHECK u V5)."""
+
+    FEED = "FEED"            # agencija sama objavljuje fajl ili API; robots verdikt se ne traži
+    HTML = "HTML"
+    BROWSER = "BROWSER"
+    SUBMITTED = "SUBMITTED"  # agencija sama unosi ponude
