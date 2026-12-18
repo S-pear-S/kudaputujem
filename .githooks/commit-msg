@@ -1,0 +1,38 @@
+#!/bin/sh
+# Kapija za poruke commita: odbija atribuciju alatu.
+# Ukljucuje se lokalno: git config core.hooksPath .githooks
+# Fail-closed: ako poruka ne moze da se procita ili proveri, commit se odbija.
+
+LC_ALL=C
+export LC_ALL
+
+deny() {
+    echo "commit-msg: $1 Commit odbijen." >&2
+    exit 1
+}
+
+[ -r "$1" ] || deny "fajl poruke ne moze da se procita."
+
+# Redovi koji pocinju sa '#' su komentari.
+msg=$(sed '/^#/d' "$1") || deny "poruka ne moze da se obradi."
+
+# $1 = tekst, $2 = obrazac, $3 = razlog. grep: 0 = nadjeno, 1 = nije, ostalo = greska.
+check() {
+    printf '%s\n' "$1" | grep -qiE -e "$2"
+    case $? in
+        0) deny "$3" ;;
+        1) ;;
+        *) deny "provera nije uspela." ;;
+    esac
+}
+
+check "$msg" 'co-authored-by' 'poruka sadrzi "co-authored-by".'
+check "$msg" 'generated with.{0,20}claude' 'poruka sadrzi "generated with ... claude".'
+check "$msg" 'claude\.ai/code' 'poruka sadrzi "claude.ai/code".'
+check "$msg" 'claude\.com/claude-code' 'poruka sadrzi "claude.com/claude-code".'
+
+# Ime fajla CLAUDE.md (tacno tako napisano) je dozvoljeno, svako drugo pominjanje nije.
+rest=$(printf '%s\n' "$msg" | sed 's/CLAUDE\.md/ /g') || deny "poruka ne moze da se obradi."
+check "$rest" '(^|[^[:alnum:]_])claude([^[:alnum:]_]|$)' 'poruka sadrzi rec "claude" van imena CLAUDE.md.'
+
+exit 0
