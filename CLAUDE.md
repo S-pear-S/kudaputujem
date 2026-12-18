@@ -125,6 +125,10 @@ Metapretraživač + **lead forma**. Korisnik ostavlja kontakt kod nas, mi prosle
 Nema plaćanja i nema rezervacije na našem sajtu — to bi tražilo licencu organizatora putovanja
 i garancije putovanja po Zakonu o turizmu.
 
+Od 18.12.2026 važi `docs/decisions/0004-proizvod-prikaz-i-link-ka-agenciji.md`: nema lead forme
+do daljeg, kupovina ide dubinskim linkom na sajt agencije, a korisnik može da kombinuje agencije
+(aranžman jedne, prevoz druge).
+
 ---
 
 ## 2. Kako komunicirati sa korisnikom
@@ -1435,3 +1439,4 @@ Ova pitanja nisu odgovorena i blokiraju odgovarajuće delove:
 | **01.09.2026** | **Obavezan ugovorni test iz ADR 0002 napisan, `test_ingest_contract.py`, 4 testa** — pun `OfferIn` kroz pravi HTTP stiže u bazu nepromenjen (svako polje provereno upitom), isti sadržaj drugi put daje `unchanged`, izmenjena cena daje `updated`, batch preko limita odbijen sa 400. Peti test dokazuje transakciju po ponudi: monkeypatch simulira grešku u bazi za jednu od dve ponude u batch-u, upitom provereno da je PRVA ostala upisana, DRUGA nikad nije stigla u bazu — nije samo dizajn, provereno eksperimentom |
 | **01.09.2026** | **Dodatno, van tražene liste: prava soleazur fixture stranica kroz pravi ingest** (`test_soleazur_ingest_integration.py`) — isti HTML koji `test_soleazur.py` već koristi, pravi `parse_price_page()`, 7 stvarnih ponuda kroz pravi `POST /internal/ingest/offers`, provereno upitom da su sve upisane i aktivne, ponovan ingest istog fixture-a daje `unchanged` za svih 7. Najbliže "soleazur skrepuje, ingest upiše" što je ostvarivo bez žive mreže (ova sesija nema izlaz ka `.rs` sajtovima). **ADR 0001 korak 4 ZAVRŠEN u redefinisanom obimu. 214 testova ukupno, `ruff`/`mypy --strict`/`lint-imports` čisti.** Nusprodukt: `_expire_unseen` (§4.6 zaštita) deaktivira test-ponude iz ranijih pokretanja koje dele isti `source_id` — ispravno ponašanje, ne bug, ali dev baza akumulira sintetičke ponude; niko nije pitan da li da se očisti (§9, §12 pitanje 9) |
 | **18.12.2026** | **Cilj obima, odluka vlasnika: što više prikazanih agencija, bez kontakta i saradnje sa njima, isključivo legalno.** Detalji su u `docs/STRATEGIJA-IZVORA.md`. Agencije se ne kontaktiraju ni za feed ni za prijavu (S3 iz `NALOG-kudaputujem.md` razrešen u korist pravila 13) |
+| **18.12.2026** | **Poslovni model, odluka vlasnika: nema lead forme do daljeg, kupovina ide dubinskim linkom na sajt agencije, a korisnik može da kombinuje agencije (aranžman jedne, prevoz druge).** Važi `docs/decisions/0004-proizvod-prikaz-i-link-ka-agenciji.md` |
