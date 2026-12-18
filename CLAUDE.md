@@ -97,6 +97,11 @@ Metapretraživač ponuda **srpskih turističkih agencija**. Korisnik unese desti
 broj putnika i raspored po sobama, a mi mu pokažemo ponude svih agencija na jednom mestu i
 pošaljemo ga dalje.
 
+### Cilj obima (odluka vlasnika, 18.12.2026)
+
+Cilj je prikazati što više agencija, bez kontakta i saradnje sa njima, isključivo legalno.
+Detalji su u `docs/STRATEGIJA-IZVORA.md`.
+
 Tri tipa proizvoda od početka:
 
 | Tip | Šta je | Primer |
@@ -1427,3 +1432,4 @@ Ova pitanja nisu odgovorena i blokiraju odgovarajuće delove:
 | **01.09.2026** | **Korisnik: "nastavi sa radom" — isti signal kao "kreni". `ingest`/`OfferWriter` napisan** — prevod `OfferWriter.kt`/`IngestService.kt`/`IngestController.kt` (ingest deo). Jedna namerna razlika: nema `offer.validate()` poziva (pydantic `@model_validator` već garantuje ista pravila pri konstrukciji, drugi poziv bi bio mrtav kod) — dokumentovano na mestu, ne prećutano. `completeness()` nije duplirana (`OfferIn.completeness_score()` već postoji). `priceIndex.rebuildForOffers(...)` NAMERNO izostaje — `search` nije deo ovog koraka |
 | **01.09.2026** | **Obavezan ugovorni test iz ADR 0002 napisan, `test_ingest_contract.py`, 4 testa** — pun `OfferIn` kroz pravi HTTP stiže u bazu nepromenjen (svako polje provereno upitom), isti sadržaj drugi put daje `unchanged`, izmenjena cena daje `updated`, batch preko limita odbijen sa 400. Peti test dokazuje transakciju po ponudi: monkeypatch simulira grešku u bazi za jednu od dve ponude u batch-u, upitom provereno da je PRVA ostala upisana, DRUGA nikad nije stigla u bazu — nije samo dizajn, provereno eksperimentom |
 | **01.09.2026** | **Dodatno, van tražene liste: prava soleazur fixture stranica kroz pravi ingest** (`test_soleazur_ingest_integration.py`) — isti HTML koji `test_soleazur.py` već koristi, pravi `parse_price_page()`, 7 stvarnih ponuda kroz pravi `POST /internal/ingest/offers`, provereno upitom da su sve upisane i aktivne, ponovan ingest istog fixture-a daje `unchanged` za svih 7. Najbliže "soleazur skrepuje, ingest upiše" što je ostvarivo bez žive mreže (ova sesija nema izlaz ka `.rs` sajtovima). **ADR 0001 korak 4 ZAVRŠEN u redefinisanom obimu. 214 testova ukupno, `ruff`/`mypy --strict`/`lint-imports` čisti.** Nusprodukt: `_expire_unseen` (§4.6 zaštita) deaktivira test-ponude iz ranijih pokretanja koje dele isti `source_id` — ispravno ponašanje, ne bug, ali dev baza akumulira sintetičke ponude; niko nije pitan da li da se očisti (§9, §12 pitanje 9) |
+| **18.12.2026** | **Cilj obima, odluka vlasnika: što više prikazanih agencija, bez kontakta i saradnje sa njima, isključivo legalno.** Detalji su u `docs/STRATEGIJA-IZVORA.md`. Agencije se ne kontaktiraju ni za feed ni za prijavu (S3 iz `NALOG-kudaputujem.md` razrešen u korist pravila 13) |
