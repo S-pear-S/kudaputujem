@@ -33,6 +33,6 @@ check "$msg" 'claude\.com/claude-code' 'poruka sadrzi "claude.com/claude-code".'
 
 # Ime fajla CLAUDE.md (tacno tako napisano) je dozvoljeno, svako drugo pominjanje nije.
 rest=$(printf '%s\n' "$msg" | sed 's/CLAUDE\.md/ /g') || deny "poruka ne moze da se obradi."
-check "$rest" '(^|[^[:alnum:]_])claude([^[:alnum:]_]|$)' 'poruka sadrzi rec "claude" van imena CLAUDE.md.'
+check "$rest" 'claude' 'poruka sadrzi "claude" van imena CLAUDE.md.'
 
 exit 0
