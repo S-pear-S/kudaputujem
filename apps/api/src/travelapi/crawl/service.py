@@ -34,6 +34,10 @@ _HEALTH_BY_STATUS: dict[CrawlStatus, SourceHealth] = {
 }
 
 
+# Viđena je i ponuda čiji se sadržaj nije promenio.
+_ITEMS_SEEN = "items_created + items_updated + items_unchanged"
+
+
 @dataclass(frozen=True)
 class SourceRow:
     id: int
@@ -122,7 +126,7 @@ def start(request: StartRunRequest) -> StartRunResponse:
 def finish(run_id: int, request: FinishRunRequest) -> FinishRunResponse:
     with db.transaction() as conn:
         row = conn.execute(
-            "SELECT source_id, started_at, items_created, items_updated FROM crawl_run "
+            f"SELECT source_id, started_at, {_ITEMS_SEEN} AS items_seen FROM crawl_run "
             "WHERE id = %(id)s",
             {"id": run_id},
         ).fetchone()
@@ -131,7 +135,7 @@ def finish(run_id: int, request: FinishRunRequest) -> FinishRunResponse:
 
         source_id: int = row["source_id"]
         started_at: datetime = row["started_at"]
-        items_written: int = row["items_created"] + row["items_updated"]
+        items_seen: int = row["items_seen"]
 
         requested_status = from_db(
             CrawlStatus,
@@ -146,7 +150,7 @@ def finish(run_id: int, request: FinishRunRequest) -> FinishRunResponse:
         suspect = (
             not request.force
             and requested_status is CrawlStatus.OK
-            and _is_suspiciously_low(conn, source_id, run_id, items_written)
+            and _is_suspiciously_low(conn, source_id, run_id, items_seen)
         )
 
         final_status: CrawlStatus
@@ -183,7 +187,7 @@ def finish(run_id: int, request: FinishRunRequest) -> FinishRunResponse:
 
         _update_source_health(conn, source_id, final_status)
 
-    message = _finish_message(final_status, expired, items_written)
+    message = _finish_message(final_status, expired, items_seen)
     log.info("Runda %d završena: %s (%s)", run_id, final_status.value, message)
     return FinishRunResponse(
         run_id=run_id, status=final_status.value, items_expired=expired, message=message
@@ -191,7 +195,7 @@ def finish(run_id: int, request: FinishRunRequest) -> FinishRunResponse:
 
 
 def _is_suspiciously_low(
-    conn: psycopg.Connection[db.Row], source_id: int, run_id: int, items_written: int
+    conn: psycopg.Connection[db.Row], source_id: int, run_id: int, items_seen: int
 ) -> bool:
     """Poredi sa prosekom poslednjih rundi, ne sa nulom."""
     expected_row = conn.execute(
@@ -199,14 +203,14 @@ def _is_suspiciously_low(
     ).fetchone()
     expected_min_items: int = expected_row["expected_min_items"] if expected_row else 1
 
-    if items_written < expected_min_items:
+    if items_seen < expected_min_items:
         return True
 
     avg_row = conn.execute(
-        """
-        SELECT AVG(items_created + items_updated) AS avg
+        f"""
+        SELECT AVG(items_seen) AS avg
         FROM (
-            SELECT items_created, items_updated FROM crawl_run
+            SELECT {_ITEMS_SEEN} AS items_seen FROM crawl_run
             WHERE source_id = %(source_id)s AND id <> %(run_id)s AND status = 'OK'
             ORDER BY started_at DESC LIMIT %(window)s
         ) recent
@@ -217,7 +221,7 @@ def _is_suspiciously_low(
     if average is None:
         return False  # prva runda nema sa čim da se poredi
 
-    return items_written < float(average) * settings.suspect_ratio
+    return items_seen < float(average) * settings.suspect_ratio
 
 
 def _expire_unseen(conn: psycopg.Connection[db.Row], source_id: int, started_at: datetime) -> int:
@@ -247,12 +251,12 @@ def _update_source_health(
     )
 
 
-def _finish_message(status: CrawlStatus, expired: int, items_written: int) -> str:
+def _finish_message(status: CrawlStatus, expired: int, items_seen: int) -> str:
     if status is CrawlStatus.OK:
         return f"Runda uspešna. Deaktivirano {expired} ponuda koje više nisu na sajtu."
     if status is CrawlStatus.SUSPECT:
         return (
-            f"Runda je vratila sumnjivo malo rezultata ({items_written}). "
+            f"Runda je vratila sumnjivo malo rezultata ({items_seen}). "
             "Ništa nije deaktivirano. Proveri adapter, pa pokreni sa force=true ako je pad stvaran."
         )
     return f"Runda završena sa statusom {status.value}."

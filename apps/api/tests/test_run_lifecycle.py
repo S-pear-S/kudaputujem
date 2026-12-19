@@ -1,0 +1,80 @@
+"""Nekoliko dana skrepovanja jednog izvora: šta se gasi, a šta ne."""
+
+from __future__ import annotations
+
+import os
+from datetime import date, timedelta
+from decimal import Decimal
+
+import pytest
+from fastapi.testclient import TestClient
+from travelcore.enums import ProductKind
+from travelcore.models import AccommodationIn, DepartureIn, IngestBatch, OfferIn, PriceIn
+
+DATABASE_URL = os.environ.get("DATABASE_URL")
+pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="nema DATABASE_URL")
+
+_SLUG = "oktopod-grcka"
+_SITE = "https://www.oktopod.rs/sr/putovanje"
+
+
+@pytest.fixture
+def client() -> TestClient:
+    from travelapi.app import app
+    from travelapi.config import settings
+
+    return TestClient(app, headers={"X-Api-Key": settings.ingest_api_key})
+
+
+def _offers(numbers: range, *, price: int = 100, departures: int = 2) -> list[OfferIn]:
+    first = date(2099, 7, 1)
+    return [
+        OfferIn(
+            source_slug=_SLUG,
+            external_id=f"krug-{n}",
+            product_kind=ProductKind.PACKAGE,
+            title=f"Probna ponuda {n}",
+            url=f"{_SITE}/probna/{n}",
+            destination_raw="Hanioti",
+            accommodation=AccommodationIn(name=f"Probni smeštaj {n}"),
+            departures=[
+                DepartureIn(
+                    start_date=first + timedelta(days=10 * d),
+                    end_date=first + timedelta(days=10 * d + 10),
+                    prices=[PriceIn(room_code="1/2", capacity_adults=2, amount=Decimal(price))],
+                )
+                for d in range(departures)
+            ],
+        )
+        for n in numbers
+    ]
+
+
+def _start(client: TestClient) -> int:
+    run_id: int = client.post("/internal/runs", json={"source_slug": _SLUG}).json()["run_id"]
+    return run_id
+
+
+def _day(client: TestClient, offers: list[OfferIn], **finish: object) -> tuple[str, int]:
+    """Jedan ceo krug. Vraća ishod i broj ugašenih ponuda."""
+    run_id = _start(client)
+    batch = IngestBatch(run_id=run_id, source_slug=_SLUG, offers=offers)
+    result = client.post("/internal/ingest/offers", json=batch.model_dump(mode="json")).json()
+    assert result["failed"] == 0
+    body = {"status": "OK", "items_found": len(offers), **finish}
+    response = client.post(f"/internal/runs/{run_id}/finish", json=body)
+    assert response.status_code == 200, response.text
+    return response.json()["status"], response.json()["items_expired"]
+
+
+def test_unchanged_offers_count_as_seen(client: TestClient) -> None:
+    assert _day(client, _offers(range(50))) == ("OK", 0)
+    assert _day(client, _offers(range(50))) == ("OK", 0)
+    assert _day(client, _offers(range(40))) == ("OK", 10)
+
+
+def test_real_drop_is_suspect_and_expires_nothing(client: TestClient) -> None:
+    # Prosek ide preko poslednjih 5 krugova, pa ih test sve popuni.
+    for _ in range(5):
+        assert _day(client, _offers(range(200))) == ("OK", 0)
+    assert _day(client, _offers(range(40))) == ("SUSPECT", 0)

@@ -78,10 +78,17 @@ def ingest(batch: IngestBatch) -> IngestResult:
                 UPDATE crawl_run SET
                     items_created = items_created + %(created)s,
                     items_updated = items_updated + %(updated)s,
+                    items_unchanged = items_unchanged + %(unchanged)s,
                     items_failed = items_failed + %(failed)s
                 WHERE id = %(run_id)s
                 """,
-                {"created": created, "updated": updated, "failed": failed, "run_id": batch.run_id},
+                {
+                    "created": created,
+                    "updated": updated,
+                    "unchanged": unchanged,
+                    "failed": failed,
+                    "run_id": batch.run_id,
+                },
             )
 
     avg_completeness = round(completeness_sum / len(batch.offers), 3) if batch.offers else 0.0
