@@ -10,14 +10,16 @@ import os
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
-from travelcore.models import IngestBatch
+from travelcore.enums import ProductKind, TransportType
+from travelcore.models import DepartureIn, IngestBatch, OfferIn, PriceIn
 from travelscrape.adapters.oktopod import parse_hotel_page
 from travelscrape.adapters.soleazur import parse_price_page
 
@@ -48,12 +50,13 @@ def client() -> Iterator[TestClient]:
 
 
 @pytest.fixture
-def catalog(client: TestClient) -> Iterator[None]:
-    """U pretrazi su samo ponude iz oba fixture-a. Ostale se gase i posle testa vraćaju."""
-    from travelapi.config import settings
+def catalog(client: TestClient) -> Iterator[str]:
+    """U pretrazi su samo ponude iz oba fixture-a. Ostale se gase i posle testa vraćaju.
+
+    Daje sufiks: sve ponude čiji `external_id` njime završava brišu se posle testa.
+    """
 
     suffix = uuid.uuid4().hex[:8]
-    headers = {"X-Api-Key": settings.ingest_api_key}
     with _db() as conn:
         others = [r[0] for r in conn.execute("SELECT id FROM offer WHERE is_active").fetchall()]
         conn.execute("UPDATE offer SET is_active = FALSE WHERE id = ANY(%s)", (others,))
@@ -66,24 +69,30 @@ def catalog(client: TestClient) -> Iterator[None]:
             ("soleazur-grcka", parse_price_page(soleazur)),
             ("oktopod-grcka", parse_hotel_page(oktopod, penny_url, reference=_TODAY)),
         ):
-            run = client.post("/internal/runs", json={"source_slug": slug}, headers=headers)
-            batch = IngestBatch(
-                run_id=run.json()["run_id"],
-                source_slug=slug,
-                offers=[
-                    o.model_copy(update={"external_id": f"{o.external_id}-{suffix}"})
-                    for o in offers
-                ],
-            )
-            result = client.post(
-                "/internal/ingest/offers", json=batch.model_dump(mode="json"), headers=headers
-            )
-            assert result.json()["created"] == len(offers), result.text
-        yield
+            _ingest(client, slug, offers, suffix)
+        yield suffix
     finally:
         with _db() as conn:
             conn.execute("DELETE FROM offer WHERE external_id LIKE %s", (f"%-{suffix}",))
             conn.execute("UPDATE offer SET is_active = TRUE WHERE id = ANY(%s)", (others,))
+
+
+def _ingest(client: TestClient, slug: str, offers: list[OfferIn], suffix: str) -> None:
+    from travelapi.config import settings
+
+    headers = {"X-Api-Key": settings.ingest_api_key}
+    run = client.post("/internal/runs", json={"source_slug": slug}, headers=headers)
+    batch = IngestBatch(
+        run_id=run.json()["run_id"],
+        source_slug=slug,
+        offers=[
+            o.model_copy(update={"external_id": f"{o.external_id}-{suffix}"}) for o in offers
+        ],
+    )
+    result = client.post(
+        "/internal/ingest/offers", json=batch.model_dump(mode="json"), headers=headers
+    )
+    assert result.json()["created"] == len(offers), result.text
 
 
 @contextmanager
@@ -293,6 +302,145 @@ def test_prevoz_i_usluga(client: TestClient) -> None:
     assert _search(client, boardType="AI")["total"] == 0
 
 
+# --------------------------------------------------------------------------- način prevoza
+
+
+def _bus(title: str, *starts: date, destination: str = "Halkidiki", **changes: Any) -> OfferIn:
+    """Sintetička ponuda prevoza, 60 EUR po osobi: nijedan adapter je danas ne daje."""
+    return OfferIn(
+        source_slug="sinteticki",
+        external_id=title,
+        product_kind=ProductKind.TRANSPORT,
+        title=title,
+        url="https://primer.rs/bus",
+        destination_raw=destination,
+        transport_type=TransportType.BUS,
+        departures=[
+            DepartureIn(
+                start_date=start,
+                end_date=start + timedelta(days=10),
+                transport_type=TransportType.BUS,
+                departure_place_raw="Beograd",
+                prices=[PriceIn(room_code="sedište", capacity_adults=1, amount=Decimal("60"))],
+            )
+            for start in starts
+        ],
+        **changes,
+    )
+
+
+def _ridos_own(client: TestClient, **params: object) -> dict[str, Any]:
+    """Četvoro u Ridos house sopstvenim prevozom: najjeftiniji termin je 07.09. do 17.09."""
+    body = _search(client, destinationSlug="neos-marmaras", adults=4, **params)
+    (card,) = [c for c in body["data"] if c["title"] == RIDOS_OWN]
+    assert (card["departure"]["startDate"], card["departure"]["endDate"]) == (
+        "2026-09-07",
+        "2026-09-17",
+    )
+    return dict(card)
+
+
+def test_prevoz_druge_agencije_uz_smestaj(client: TestClient, catalog: str) -> None:
+    _ingest(
+        client,
+        "oktopod-grcka",
+        [
+            _bus("Bus na dan polaska", date(2026, 9, 7)),
+            _bus("Bus poslednjeg dana", date(2026, 9, 17)),
+            _bus("Bus dan ranije", date(2026, 9, 6)),
+            _bus("Bus dan posle", date(2026, 9, 18)),
+            _bus("Bus za susedno mesto", date(2026, 9, 7), destination="Hanioti"),
+        ],
+        catalog,
+    )
+    _ingest(client, "soleazur-grcka", [_bus("Bus iste agencije", date(2026, 9, 7))], catalog)
+
+    card = _ridos_own(client)
+    assert card["transportIncluded"] is False
+    assert card["price"]["totalAmount"] == "836.00"  # bez prevoza, ne sabira se
+    first, last = card["transportOptions"]
+    assert (first["title"], last["title"]) == ("Bus na dan polaska", "Bus poslednjeg dana")
+    assert first["url"] == "https://primer.rs/bus"
+    assert first["agency"]["slug"] == "oktopod-travel"
+    assert first["departure"]["startDate"] == "2026-09-07"
+    assert first["departure"]["departurePlaceRaw"] == "Beograd"
+    assert first["price"] == {
+        "totalAmount": "240.00",
+        "perPersonAmount": "60.00",
+        "currency": "EUR",
+        "adults": 4,
+        "hasMandatorySurcharges": False,
+    }
+
+
+def test_iz_jedne_ponude_prevoza_uzima_se_prvi_polazak_u_terminu(
+    client: TestClient, catalog: str
+) -> None:
+    starts = [date(2026, 9, 1), date(2026, 9, 10), date(2026, 9, 8)]
+    _ingest(client, "oktopod-grcka", [_bus("Redovna linija", *starts)], catalog)
+    (option,) = _ridos_own(client)["transportOptions"]
+    assert option["departure"]["startDate"] == "2026-09-08"
+
+
+def test_prevoz_bez_cene_za_trazeni_broj_se_ipak_prikazuje(
+    client: TestClient, catalog: str
+) -> None:
+    double = _bus("Bus", date(2026, 9, 7))
+    double.departures[0].prices[0].capacity_adults = 3
+    _ingest(client, "oktopod-grcka", [double], catalog)
+    (option,) = _ridos_own(client)["transportOptions"]
+    assert option["price"] is None
+
+
+def test_iskljucen_izvor_ne_daje_ni_prevoz(client: TestClient, catalog: str) -> None:
+    _ingest(client, "oktopod-grcka", [_bus("Bus", date(2026, 9, 7))], catalog)
+    assert len(_ridos_own(client)["transportOptions"]) == 1
+    try:
+        with _db() as conn:
+            conn.execute("UPDATE source SET is_enabled = FALSE WHERE slug = 'oktopod-grcka'")
+        assert _ridos_own(client)["transportOptions"] == []
+    finally:
+        with _db() as conn:
+            conn.execute("UPDATE source SET is_enabled = TRUE WHERE slug = 'oktopod-grcka'")
+
+
+def test_nacin_prevoza_bira_ponude(client: TestClient, catalog: str) -> None:
+    _ingest(client, "oktopod-grcka", [_bus("Bus", date(2026, 9, 7))], catalog)
+
+    agency = _search(client, destinationSlug="halkidiki", adults=4)
+    assert agency == _search(client, destinationSlug="halkidiki", adults=4, transportMode="AGENCY")
+    # Sam prevoz nije red rezultata, ni u spisku ni u zbiru.
+    assert set(_titles(agency)) == {PENNY, RIDOS_OWN, RIDOS_BUS}
+    assert agency["total"] == 3
+    with_transport = {c["title"]: c["transportIncluded"] for c in agency["data"]}
+    assert with_transport == {PENNY: True, RIDOS_OWN: False, RIDOS_BUS: True}
+    assert all(not c["transportOptions"] for c in agency["data"] if c["transportIncluded"])
+
+    own = _search(client, destinationSlug="halkidiki", adults=4, transportMode="OWN")
+    (card,) = own["data"]
+    assert (card["title"], card["price"]["totalAmount"]) == (RIDOS_OWN, "836.00")
+    assert (card["transportIncluded"], card["transportOptions"]) == (False, [])
+    assert own["total"] == 1
+
+
+@pytest.mark.usefixtures("catalog")
+def test_ponuda_samo_smestaja_je_bez_prevoza(client: TestClient) -> None:
+    """`ACCOMMODATION` je bez prevoza i kad izvor uz termin upiše neki prevoz."""
+    with _db() as conn:
+        conn.execute("UPDATE offer SET product_kind = 'ACCOMMODATION' WHERE title = %s", (PENNY,))
+    (card,) = _search(client, destinationSlug="hanioti", transportMode="OWN")["data"]
+    assert (card["title"], card["transportIncluded"]) == (PENNY, False)
+
+
+@pytest.mark.usefixtures("catalog")
+def test_tip_prevoza_ostaje_dodatni_filter(client: TestClient) -> None:
+    def found(**params: object) -> set[str]:
+        return set(_titles(_search(client, destinationSlug="halkidiki", adults=4, **params)))
+
+    assert found(transportMode="AGENCY", transportType="BUS") == {PENNY, RIDOS_BUS}
+    assert found(transportMode="OWN", transportType="BUS") == set()
+
+
 # --------------------------------------------------------------------------- redosled i strane
 
 
@@ -375,6 +523,7 @@ def test_strane(client: TestClient) -> None:
         {"adults": "0"},
         {"adults": "9"},
         {"transportType": "ROCKET"},
+        {"transportMode": "BUS"},
         {"dateFrom": "juli"},
         {"dateFrom": "2027-06-02", "dateTo": "2027-06-01"},
         {"destinationId": "1", "destinationSlug": "grcka"},

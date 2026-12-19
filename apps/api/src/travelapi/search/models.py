@@ -49,6 +49,13 @@ class SortDirection(StrEnum):
         return member
 
 
+class TransportMode(StrEnum):
+    """Ko organizuje prevoz (docs/decisions/0005)."""
+
+    AGENCY = "AGENCY"  # prevoz od agencije, ili smeštaj uz prevoz druge agencije
+    OWN = "OWN"  # samostalan prevoz, cena bez prevoza
+
+
 class SearchParams(BaseModel):
     """Nepoznat parametar je greška: `childAges` ne sme tiho da se ignoriše, jer bi cena
     bila za pogrešan sastav putnika."""
@@ -60,6 +67,7 @@ class SearchParams(BaseModel):
     date_from: date | None = None
     date_to: date | None = None
     adults: int = Field(default=2, ge=1, le=MAX_ADULTS)
+    transport_mode: TransportMode = TransportMode.AGENCY
     transport_type: TransportType | None = None
     board_type: BoardType | None = None
     sort_by: SortBy = SortBy.PRICE
@@ -116,15 +124,31 @@ class RoomOut(_Out):
     count: int
 
 
-class PriceOut(_Out):
+class BasePriceOut(_Out):
     """Procena za poređenje, u valuti agencije. Doplate nisu uračunate."""
 
     total_amount: Decimal
     per_person_amount: Decimal
     currency: str
     adults: int
-    rooms: list[RoomOut]
     has_mandatory_surcharges: bool
+
+
+class PriceOut(BasePriceOut):
+    rooms: list[RoomOut]
+
+
+class TransportOptionOut(_Out):
+    """Prevoz druge agencije uz ponudu samo sa smeštajem. Kupuje se kod te agencije."""
+
+    offer_id: int
+    title: str
+    url: str
+    last_seen_at: datetime
+    agency: AgencyOut
+    departure: DepartureOut
+    #: `None` kad nema cene za traženi broj odraslih.
+    price: BasePriceOut | None
 
 
 class OfferCard(_Out):
@@ -138,6 +162,10 @@ class OfferCard(_Out):
     departure: DepartureOut
     matching_departures: int
     price: PriceOut
+    #: `False` znači da cena ne sadrži prevoz.
+    transport_included: bool
+    #: Puni se samo u načinu AGENCY, za ponude bez uključenog prevoza.
+    transport_options: list[TransportOptionOut]
 
 
 class SearchResponse(_Out):

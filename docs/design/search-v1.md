@@ -128,3 +128,29 @@ Test baza, oba fixture-a kroz pravi ingest, `today` zadat u testu:
 3. Soleazur ponude imaju isti link na ceo cenovnik, ne na tačnu ponudu. Prihvatiti za v1?
 4. Da li je rezervni kurs prihvatljiv dok NBS sinhronizacija ne postoji?
 5. Deca i broj soba ostaju za M2.
+
+## 8. Dopuna v1.1: način prevoza (`docs/decisions/0005`)
+
+Nov parametar `transportMode`: `AGENCY` (podrazumevano) ili `OWN`. `transportType` ostaje dodatni
+filter i gleda prevoz same ponude.
+
+* **Bez prevoza** je termin čija je ponuda `ACCOMMODATION`, ili mu je prevoz `OWN` ili `NONE`.
+* `AGENCY` vraća sve ponude. Ponuda bez prevoza nosi `transportIncluded: false` i
+  `transportOptions`, spisak ponuda prevoza drugih agencija.
+* `OWN` vraća samo ponude bez prevoza. Cena je bez prevoza, a `transportOptions` je prazan.
+* Ponuda tipa `TRANSPORT` nikad nije sopstveni red. Izlazi samo kao opcija uz smeštaj.
+
+**Pravilo poklapanja:** druga agencija, odredište prevoza je isto ili nadređeno odredištu smeštaja,
+i polazak pada od prvog do poslednjeg dana termina. Iz svake ponude uzima se prvi takav polazak.
+Najviše 10 opcija, po datumu pa po ceni. Zbir se ne računa, jer se svaki deo kupuje posebno.
+
+**Ograničenja:**
+
+* Mesto polaska je slobodan tekst. Prikazuje se, ali se po njemu ne filtrira.
+* Noćni autobus koji kreće dan pre početka smeštaja se ne poklapa.
+* Datum povratka se ne poredi sa krajem smeštaja. Polazak usred termina se takođe nudi. Zato red
+  nosi oba datuma prevoza.
+* Nadređeno odredište može biti i cela zemlja, pa prevoz "Grčka" izlazi uz svako mesto u Grčkoj.
+* Cena prevoza ide kroz isti solver: sedište se upisuje sa kapacitetom 1. Solver dozvoljava
+  najviše 6 jedinica, pa za 7 i 8 odraslih prevoz nema cenu (`price: null`).
+* Nijedan adapter danas ne daje ponude tipa `TRANSPORT`, pa je spisak u praksi prazan.

@@ -14,6 +14,7 @@ from ..errors import NotFoundError
 from .models import (
     AccommodationOut,
     AgencyOut,
+    BasePriceOut,
     DepartureOut,
     DestinationOut,
     OfferCard,
@@ -22,9 +23,14 @@ from .models import (
     SearchParams,
     SearchResponse,
     SortBy,
+    TransportMode,
+    TransportOptionOut,
 )
 
 _CENTS = Decimal("0.01")
+
+#: Najviše ponuda prevoza uz jedan red rezultata.
+_MAX_TRANSPORT_OPTIONS = 10
 
 # LEFT JOIN na indeks: termin bez cene za ovaj broj odraslih ne izlazi, ali se broji.
 _FROM = """
@@ -33,6 +39,22 @@ _FROM = """
     JOIN source s ON s.id = o.source_id
     JOIN agency a ON a.id = o.agency_id
     LEFT JOIN departure_price_index i ON i.departure_id = d.id AND i.pax = %(adults)s
+"""
+
+_VISIBLE = """
+    o.is_active AND s.is_enabled AND a.is_active AND d.is_available
+    AND o.last_seen_at >= now() - make_interval(hours => %(max_staleness_hours)s)
+"""
+
+# Cena ne sadrži prevoz: samo smeštaj, ili aranžman sa sopstvenim prevozom.
+_WITHOUT_TRANSPORT = "(o.product_kind = 'ACCOMMODATION' OR d.transport_type IN ('OWN', 'NONE'))"
+
+_HAS_MANDATORY_SURCHARGES = """
+    EXISTS (
+        SELECT 1 FROM surcharge x
+        WHERE x.offer_id = {offer} AND x.kind = 'MANDATORY'
+          AND (x.departure_id IS NULL OR x.departure_id = {departure})
+    ) AS has_mandatory_surcharges
 """
 
 
@@ -66,6 +88,7 @@ def search(params: SearchParams, today: date) -> SearchResponse:
                        d.id AS departure_id, d.start_date, d.end_date, d.nights,
                        d.transport_type, COALESCE(d.board_type, o.board_type) AS board_type,
                        d.departure_place_raw,
+                       NOT {_WITHOUT_TRANSPORT} AS transport_included,
                        i.total_rsd, i.total_amount, i.currency, i.plan,
                        count(*) OVER (PARTITION BY o.id) AS matching_departures
                 {_FROM} WHERE {where} AND i.departure_id IS NOT NULL
@@ -79,11 +102,9 @@ def search(params: SearchParams, today: date) -> SearchResponse:
                    acc.name AS accommodation_name, acc.stars,
                    dest.name_sr AS destination_name, dest.slug AS destination_slug,
                    dest.country_code,
-                   EXISTS (
-                       SELECT 1 FROM surcharge x
-                       WHERE x.offer_id = page.id AND x.kind = 'MANDATORY'
-                         AND (x.departure_id IS NULL OR x.departure_id = page.departure_id)
-                   ) AS has_mandatory_surcharges
+                   {_HAS_MANDATORY_SURCHARGES.format(
+                       offer="page.id", departure="page.departure_id"
+                   )}
             FROM page
             LEFT JOIN accommodation acc ON acc.id = page.accommodation_id
             LEFT JOIN destination dest ON dest.id = page.destination_id
@@ -96,9 +117,15 @@ def search(params: SearchParams, today: date) -> SearchResponse:
             },
         ).fetchall()
 
+        options: dict[int, list[TransportOptionOut]] = {}
+        if params.transport_mode is TransportMode.AGENCY:
+            options = _transport_options(
+                conn, [r["departure_id"] for r in rows if not r["transport_included"]], args
+            )
+
     total: int = counts["priced"]
     return SearchResponse(
-        data=[_card(row, params.adults) for row in rows],
+        data=[_card(row, params.adults, options.get(row["departure_id"], [])) for row in rows],
         total=total,
         page=params.page,
         page_size=params.page_size,
@@ -112,11 +139,9 @@ def _filters(
     conn: psycopg.Connection[db.Row], params: SearchParams, today: date
 ) -> tuple[str, dict[str, Any]]:
     conditions = [
-        "o.is_active",
-        "s.is_enabled",
-        "a.is_active",
-        "d.is_available",
-        "o.last_seen_at >= now() - make_interval(hours => %(max_staleness_hours)s)",
+        _VISIBLE,
+        # Sam prevoz nije putovanje: izlazi samo uz ponudu smeštaja, kao njena opcija.
+        "o.product_kind <> 'TRANSPORT'",
         "d.start_date >= %(date_from)s",
     ]
     args: dict[str, Any] = {
@@ -127,6 +152,8 @@ def _filters(
     if params.date_to is not None:
         conditions.append("d.start_date <= %(date_to)s")
         args["date_to"] = params.date_to
+    if params.transport_mode is TransportMode.OWN:
+        conditions.append(_WITHOUT_TRANSPORT)
     if params.transport_type is not None:
         conditions.append("d.transport_type = %(transport_type)s")
         args["transport_type"] = params.transport_type.value
@@ -158,7 +185,101 @@ def _destination_subtree(conn: psycopg.Connection[db.Row], params: SearchParams)
     return [row["id"] for row in rows]
 
 
-def _card(row: db.Row, adults: int) -> OfferCard:
+def _transport_options(
+    conn: psycopg.Connection[db.Row], departure_ids: list[int], args: dict[str, Any]
+) -> dict[int, list[TransportOptionOut]]:
+    """Prevoz drugih agencija za date termine, po `departure_id`.
+
+    Pravilo i njegova ograničenja: docs/design/search-v1.md, odeljak 8. Iz svake ponude
+    prevoza uzima se prvi polazak koji pada u dane termina.
+    """
+    if not departure_ids:
+        return {}
+    rows = conn.execute(
+        f"""
+        WITH RECURSIVE shown AS (
+            SELECT d.id, d.start_date, d.end_date, o.agency_id, o.destination_id
+            FROM departure d JOIN offer o ON o.id = d.offer_id
+            WHERE d.id = ANY(%(departure_ids)s)
+        ), upward AS (
+            SELECT destination_id AS root, destination_id AS id
+            FROM shown WHERE destination_id IS NOT NULL
+            UNION
+            SELECT u.root, p.parent_id
+            FROM upward u JOIN destination p ON p.id = u.id
+            WHERE p.parent_id IS NOT NULL
+        )
+        SELECT shown.id AS for_departure_id, best.*
+        FROM shown CROSS JOIN LATERAL (
+            SELECT * FROM (
+                SELECT DISTINCT ON (o.id)
+                       o.id, o.title, o.url, o.last_seen_at,
+                       a.name AS agency_name, a.slug AS agency_slug,
+                       d.id AS departure_id, d.start_date, d.end_date, d.nights,
+                       d.transport_type, COALESCE(d.board_type, o.board_type) AS board_type,
+                       d.departure_place_raw, i.total_rsd, i.total_amount, i.currency,
+                       {_HAS_MANDATORY_SURCHARGES.format(offer="o.id", departure="d.id")}
+                {_FROM}
+                WHERE {_VISIBLE}
+                  AND o.product_kind = 'TRANSPORT'
+                  AND o.agency_id <> shown.agency_id
+                  AND d.start_date BETWEEN shown.start_date AND shown.end_date
+                  AND o.destination_id IN (
+                      SELECT u.id FROM upward u WHERE u.root = shown.destination_id
+                  )
+                ORDER BY o.id, d.start_date, i.total_rsd NULLS LAST, d.id
+            ) per_offer
+            ORDER BY start_date, total_rsd NULLS LAST, id
+            LIMIT {_MAX_TRANSPORT_OPTIONS}
+        ) best
+        ORDER BY shown.id, best.start_date, best.total_rsd NULLS LAST, best.id
+        """,
+        {**args, "departure_ids": departure_ids},
+    ).fetchall()
+
+    options: dict[int, list[TransportOptionOut]] = {}
+    for row in rows:
+        price = None
+        if row["total_amount"] is not None:
+            price = BasePriceOut(**_price_fields(row, args["adults"]))
+        options.setdefault(row["for_departure_id"], []).append(
+            TransportOptionOut(
+                offer_id=row["id"],
+                title=row["title"],
+                url=row["url"],
+                last_seen_at=row["last_seen_at"],
+                agency=AgencyOut(name=row["agency_name"], slug=row["agency_slug"]),
+                departure=_departure(row),
+                price=price,
+            )
+        )
+    return options
+
+
+def _departure(row: db.Row) -> DepartureOut:
+    return DepartureOut(
+        departure_id=row["departure_id"],
+        start_date=row["start_date"],
+        end_date=row["end_date"],
+        nights=row["nights"],
+        transport_type=row["transport_type"],
+        board_type=row["board_type"],
+        departure_place_raw=row["departure_place_raw"],
+    )
+
+
+def _price_fields(row: db.Row, adults: int) -> dict[str, Any]:
+    total: Decimal = row["total_amount"]
+    return {
+        "total_amount": total,
+        "per_person_amount": (total / adults).quantize(_CENTS, rounding=ROUND_HALF_UP),
+        "currency": row["currency"],
+        "adults": adults,
+        "has_mandatory_surcharges": row["has_mandatory_surcharges"],
+    }
+
+
+def _card(row: db.Row, adults: int, transport_options: list[TransportOptionOut]) -> OfferCard:
     accommodation = None
     if row["accommodation_name"] is not None:
         accommodation = AccommodationOut(name=row["accommodation_name"], stars=row["stars"])
@@ -170,7 +291,6 @@ def _card(row: db.Row, adults: int) -> OfferCard:
             slug=row["destination_slug"],
             country_code=row["country_code"],
         )
-    total: Decimal = row["total_amount"]
     return OfferCard(
         offer_id=row["id"],
         title=row["title"],
@@ -179,22 +299,11 @@ def _card(row: db.Row, adults: int) -> OfferCard:
         agency=AgencyOut(name=row["agency_name"], slug=row["agency_slug"]),
         accommodation=accommodation,
         destination=destination,
-        departure=DepartureOut(
-            departure_id=row["departure_id"],
-            start_date=row["start_date"],
-            end_date=row["end_date"],
-            nights=row["nights"],
-            transport_type=row["transport_type"],
-            board_type=row["board_type"],
-            departure_place_raw=row["departure_place_raw"],
-        ),
+        departure=_departure(row),
         matching_departures=row["matching_departures"],
         price=PriceOut(
-            total_amount=total,
-            per_person_amount=(total / adults).quantize(_CENTS, rounding=ROUND_HALF_UP),
-            currency=row["currency"],
-            adults=adults,
-            rooms=[RoomOut(**room) for room in row["plan"]],
-            has_mandatory_surcharges=row["has_mandatory_surcharges"],
+            **_price_fields(row, adults), rooms=[RoomOut(**room) for room in row["plan"]]
         ),
+        transport_included=row["transport_included"],
+        transport_options=transport_options,
     )
