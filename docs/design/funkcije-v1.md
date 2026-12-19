@@ -2,19 +2,21 @@
 
 Status: predlog, čeka pregled. Nastavak `docs/PLAN.md` (M2 do M5). Izgled nije ovde: radi se poslednji, u M6.
 
-**[VLASNIK]** menja šta korisnik vidi ili je pravni tekst, pa traži odluku. **[TEH]** je tehničko.
+**[VLASNIK]** menja šta korisnik vidi, a odluka još nije doneta. **[0006]** je odlučeno: [0006](../decisions/0006-odluke-prikaz-i-osvezavanje.md). **[TEH]** je tehničko.
 **Veličina** je broj zadataka od oko 30 minuta, gruba procena. **Talas** je redosled (odeljak 6).
 
 ## 1. Stranica detalja ponude
 
-Danas ne postoji, ni u API-ju ni na sajtu: iz rezultata se ide pravo na sajt agencije.
+Danas ne postoji, ni u API-ju ni na sajtu: iz rezultata se ide pravo na sajt agencije. **Odlučeno:** klik na red vodi na ovu
+stranicu, a dugme "Na sajt" ostaje u redu.
 
 | # | Funkcija | Zavisi od | Veličina | Talas | |
 |---|---|---|---|---|---|
 | A1 | `GET /api/offers/{id}`: ponuda, svi termini, cene, doplate, prevoz | ništa | 3 | 1 | [TEH] |
-| A2 | Stranica `/ponuda/{id}-{slug}` sa sadržajem ispod | A1 | 3 | 1 | [VLASNIK] |
-| A3 | Ponuda koje više nema, ili čiji je izvor isključen | A2 | 1 | 1 | [VLASNIK] |
+| A2 | Stranica `/ponuda/{id}-{slug}` sa sadržajem ispod | A1 | 3 | 1 | [0006] |
+| A3 | Ponuda koje više nema, ili čiji je izvor isključen | A2 | 1 | 1 | [0006] |
 | A4 | Prevoz drugih agencija po terminu (pravilo iz `search-v1.md`, odeljak 8) | A2 | 1 | 2 | [TEH] |
+| A5 | Istekle i popunjene ponude: oznaka 7 i 30 dana, u rezultatima i na detaljima (odeljak 1.1) | A3 | 4 | 2 | [0006] |
 
 **Šta prikazuje:**
 
@@ -31,7 +33,35 @@ prikazuje, a praznina se nikad ne tumači kao "nije uključeno".
 
 **Odluke:**
 * Slike: verdikt za oba uključena izvora (V7) kaže da se njihove slike ne preuzimaju i ne prikazuju. Stranica je zato bez slika.
-* A3: predlog je strana "Ova ponuda više nije na sajtu agencije" sa linkom na pretragu istog odredišta, bez stare cene.
+* A3: dok traje rok iz 1.1, strana se prikazuje sa oznakom "Istekla" ili "Popunjena". Posle roka piše "Ova ponuda više nije na sajtu agencije".
+  U oba slučaja ide link na pretragu istog odredišta, bez stare cene.
+
+### 1.1 Istekle i popunjene ponude
+
+| Stanje | Kad nastaje | Prikazuje se | Računa se od |
+|---|---|---|---|
+| Istekla, termin prošao | `start_date` je pre današnjeg dana | 7 dana | `start_date` |
+| Istekla, nestala | uspešan krug je pročitao sajt, a termina ili ponude nema | 7 dana | `gone_at` |
+| Popunjena | agencija piše da je rasprodato ili popunjeno | 30 dana | `sold_out_at` |
+
+**Predlog modela [TEH].** Stanje se vodi **po terminu**, jer jedan termin može da bude popunjen dok se drugi prodaje. Na `departure` idu dve kolone:
+
+| Kolona | Upisuje se | Briše se |
+|---|---|---|
+| `gone_at TIMESTAMPTZ NULL` | kad uspešan krug ne vidi termin, ili celu njegovu ponudu | kad se termin ponovo pojavi |
+| `sold_out_at TIMESTAMPTZ NULL` | kad agencija prvi put napiše da je popunjen | kad ponovo ima mesta |
+
+* **Nema kolone za status.** Iz dva datuma i `start_date` stanje je uvek jednoznačno, a zapisan status bi svakog dana mogao da zastari.
+  Postojeće `is_available` znači isto što i prazan `sold_out_at`, pa se uklanja kad ga pretraga više ne čita.
+* **Ako važi više stanja:** prošao termin je uvek istekla. Inače popunjena ima prednost nad nestalom, jer agencije popunjen termin često posle sklone.
+* **Termin više ne sme da se briše pri izmeni ponude.** Danas se pri svakoj izmeni brišu svi termini i upisuju novi
+  (`apps/api/src/travelapi/ingest/writer.py`), pa bi nestao termin ostao bez traga, a `sold_out_at` bi se izgubio. Termini moraju da se uparuju
+  po datumima i mestu polaska.
+* **Ponuda** je nestala kad su svi njeni termini nestali; `offer.is_active` ostaje kao i do sada.
+* **U rezultatima** takvi redovi idu posle aktivnih, bez cene i bez uticaja na broj pronađenih ponuda. Ne ulaze u poređenje ni u kombinacije.
+* **Šta nije "nestala":** ponuda koju nismo videli jer je krug pao ili je SUSPECT. Ona ostaje aktivna do 96 sati, pa se sklanja bez oznake. Ponude agencije koja
+  je tražila uklanjanje, ili je izvor isključen, nestaju odmah.
+* **Popunjena** danas ne može da se pojavi, jer nijedan adapter ne čita taj podatak. Prvo treba utvrditi kako ga koja agencija piše.
 
 ## 2. Poređenje
 
@@ -40,7 +70,7 @@ prikazuje, a praznina se nikad ne tumači kao "nije uključeno".
 | B1 | Pouzdano prepoznavanje istog smeštaja: popravka približnog poklapanja i pregled parova koji čekaju potvrdu | više izvora (M3) | 4 | 3 | [TEH] |
 | B2 | Stranica smeštaja: ponude svih agencija za isti objekat, po terminu | B1, A1 | 3 | 3 | [VLASNIK] |
 | B3 | U redu rezultata "još N agencija za ovaj smeštaj" | B2 | 1 | 3 | [VLASNIK] |
-| B4 | Izbor do 4 ponude i prikaz jedne pored druge | A1 | 3 | 2 | [VLASNIK] |
+| B4 | Izbor do 4 ponude i prikaz jedne pored druge | A1 | 3 | 2 | [0006] |
 
 * **B1 je uslov, ne dodatak.** Pogrešno spojen hotel je gori od duplikata. Približno poklapanje danas retko radi, jer
   poredi skraćeno ime sa punim (`docs/ISTORIJA.md`, odeljak 6). Ispod praga se ne spaja; par čeka ručnu potvrdu.
@@ -59,13 +89,13 @@ prikazuje, a praznina se nikad ne tumači kao "nije uključeno".
 | C1 | Strana imena u predlozima, preko tabele aliasa | ništa | 1 | 1 | [TEH] |
 | C2 | Tolerancija na greške u kucanju (`pg_trgm`) | C1 | 1 | 1 | [TEH] |
 | C3 | "Da li ste mislili: Halkidiki?" kad nema tačnog pogotka | C2 | 1 | 1 | [VLASNIK] |
-| C4 | Broj ponuda uz predlog, i oznaka mesta bez ponuda | C1 | 1 | 2 | [VLASNIK] |
+| C4 | Broj ponuda uz predlog, i oznaka mesta bez ponuda | C1 | 1 | 2 | [0006] |
 | C5 | Prazan rezultat predlaže širi upit | ništa | 2 | 2 | [VLASNIK] |
-| C6 | Filteri usluga i tip prevoza u formi (API ih već prima) | ništa | 1 | 1 | [VLASNIK] |
-| C7 | Filter cene, od i do | M2, za sastave sa decom | 2 | 2 | [VLASNIK] |
-| C8 | Filter zvezdica | adapteri koji čitaju zvezdice | 1 + po adapteru | 3 | [VLASNIK] |
-| C9 | Filter broja noći | ništa | 1 | 2 | [VLASNIK] |
-| C10 | Deca i broj soba | `search-v2.md` | po tom dokumentu | M2 | [VLASNIK] |
+| C6 | Filteri usluga i tip prevoza u formi (API ih već prima) | ništa | 1 | 1 | [0006] |
+| C7 | Filter cene, od i do | M2, za sastave sa decom | 2 | 2 | [0006] |
+| C8 | Filter zvezdica | adapteri koji čitaju zvezdice | 1 + po adapteru | 3 | [0006] |
+| C9 | Filter broja noći | ništa | 1 | 2 | [0006] |
+| C10 | Deca i broj soba | `search-v2.md` | po tom dokumentu | M2 | [0006] |
 | C11 | Pretraga po imenu smeštaja | B1 | 2 | 3 | [VLASNIK] |
 
 **C1 i C2, provereno na test bazi (19.12.2026):**
@@ -139,56 +169,61 @@ Tekstovi ovde **nisu napisani** i ne smeju da se izmisle. Navedeno je samo šta 
 
 | # | Stranica | Zavisi od | Veličina | Talas | |
 |---|---|---|---|---|---|
-| H1 | O nama | tekst vlasnika | 1 | 4 | [VLASNIK] |
+| H1 | O nama | tekst vlasnika | 1 | 4 | [0006] |
 | H2 | Kako radimo: odakle su ponude, koliko su sveže, šta znači procena, da se kupuje kod agencije | ništa | 1 | 2 | [VLASNIK] |
-| H3 | Politika privatnosti | pravnik, D3, I1, hosting | 1 | 4 | [VLASNIK] |
-| H4 | Uslovi korišćenja | pravnik | 1 | 4 | [VLASNIK] |
-| H5 | Za agencije: kako se traži uklanjanje | domen i mejl (odluka 2 u `docs/PLAN.md`) | 1 | 4 | [VLASNIK] |
+| H3 | Politika privatnosti | pravnik, D3, I1, hosting | 1 | 4 | [0006] |
+| H4 | Uslovi korišćenja | pravnik | 1 | 4 | [0006] |
+| H5 | Za agencije: kako se traži uklanjanje | domen i mejl (odluka 2 u `docs/PLAN.md`) | 1 | 4 | [0006] |
 | H6 | Postupak uklanjanja: isključivanje izvora i trajan zapis da se ne uključi ponovo | ništa | 1 | 2 | [TEH] |
 
-**H3, činjenice za pravnika:** nema naloga, lead forme ni plaćanja. Sajt ne postavlja kolačiće. U logu servera ostaju IP
+**H3, činjenice za pravnika:** nema naloga, lead forme ni plaćanja. Sajt danas ne postavlja kolačiće, a analitika će ih postavljati posle pristanka. U logu servera ostaju IP
 adresa i adresa stranice, a u njoj i parametri pretrage, kasnije i uzrast dece. Tabele `search_log` i `offer_click` postoje, ali se
 ne pune. Hosting i alat za praćenje grešaka, kad budu izabrani, takođe obrađuju podatke.
 
 **H5 i H6:** agencija piše na objavljeni mejl, a mi ne pišemo prvi. Kad se izvor isključi (`source.is_enabled`), njegove ponude
 odmah nestaju iz pretrage. Da se greškom ne vrati, verdikt uslova postaje `DENY` sa datumom, pa baza odbija uključivanje.
-Rok za uklanjanje određuje vlasnik.
+Uklanja se istog dana.
 
 ### 4.6 Analitika i kolačići
 
 | # | Funkcija | Zavisi od | Veličina | Talas | |
 |---|---|---|---|---|---|
-| I1 | Analitika: izbor između bez kolačića i sa pristankom | pravnik | 1 do 2 | 4 | [VLASNIK] |
+| I1 | Analitika sa kolačićima, tek posle pristanka | I4, pravnik | 2 | 4 | [0006] |
 | I2 | Broj odlazaka na sajt agencije po ponudi, bez oznake posetioca | A2 | 1 | 4 | [VLASNIK] |
 | I3 | Broj pretraga bez rezultata, po odredištu | ništa | 1 | 2 | [TEH] |
-| I4 | Obaveštenje o kolačićima i pristanak | samo ako I1 koristi kolačiće | 2 | 4 | [VLASNIK] |
+| I4 | Baner za pristanak: prihvatanje, odbijanje i kasnija promena izbora | pravnik | 2 | 4 | [0006] |
 
-Predlog za I1 je analitika bez kolačića: tada I4 verovatno nije potreban, što potvrđuje pravnik. I3 govori koje agencije i
+**Pre pristanka nema praćenja:** skripta analitike se ne učitava i ne postavlja kolačić. Odbijanje je jednako lako kao prihvatanje, a sajt bez pristanka
+radi isto. Da se ništa ne šalje pre pristanka proverava test. Alat još nije izabran. I3 ne zavisi od pristanka, jer broji pretrage bez oznake posetioca, i govori koje agencije i
 odredišta treba dodati sledeće.
 
 ## 5. Odluke vlasnika
 
-| # | Pitanje | Predlog | Pre |
-|---|---|---|---|
-| 1 | Klik na red rezultata: stranica detalja ili pravo agencija? | red vodi na detalje, dugme "Na sajt" ostaje | A2 |
-| 2 | Šta se vidi kad ponude više nema? | poruka i pretraga istog odredišta, bez stare cene | A3 |
-| 3 | Koliko ponuda se poredi odjednom? | do 4 | B4 |
-| 4 | Koji filteri su uvek vidljivi? | prevoz, usluga, cena; ostali pod "Još filtera" | C6, C7 |
-| 5 | Mesto bez ponuda u predlozima: prikazati ili sakriti? | prikazati sa "nema ponuda" | C4 |
-| 6 | Analitika: bez kolačića ili sa pristankom? | bez kolačića | I1 |
-| 7 | Ko piše pravne tekstove i H1, i do kad? | pravnik i vlasnik, pre objave | H1, H3, H4 |
-| 8 | U kom roku se uklanja agencija koja to traži? | istog dana | H5 |
-| 9 | Da li se sajt objavljuje pre ili posle M6 (izgled)? | posle | M5 |
+Donete 19.12.2026, [0006](../decisions/0006-odluke-prikaz-i-osvezavanje.md).
+
+| # | Pitanje | Odluka |
+|---|---|---|
+| 1 | Klik na red rezultata | stranica detalja; dugme "Na sajt" ostaje u redu |
+| 2 | Ponuda koje više nema | oznaka "Istekla" 7 dana ili "Popunjena" 30 dana, pa poruka i pretraga istog odredišta; bez stare cene |
+| 3 | Koliko ponuda se poredi | do 4 |
+| 4 | Uvek vidljivi filteri | prevoz, usluga, cena; ostali pod "Još filtera" |
+| 5 | Mesto bez ponuda u predlozima | prikazuje se sa "nema ponuda" |
+| 6 | Analitika | sa kolačićima i pristankom |
+| 7 | Pravni tekstovi i H1 | pravnik i vlasnik, pre objave |
+| 8 | Uklanjanje agencije koja to traži | istog dana |
+| 9 | Objava | posle M6 |
+
+Stavke koje i dalje nose [VLASNIK] odlučuju se kad dođu na red.
 
 ## 6. Redosled
 
 | Talas | Kada | Stavke | Zadataka |
 |---|---|---|---|
 | 1 | odmah, ne zavisi od drugih izvora | A1, A2, A3, C1, C2, C3, C6, D1 (uz E6), D2, F1 | 15 |
-| 2 | posle talasa 1, uporedo sa M2 | A4, B4, C4, C5, C7, C9, E1, E2, F2, F3, F5, H2, H6, I3 | 20 |
+| 2 | posle talasa 1, uporedo sa M2 | A4, A5, B4, C4, C5, C7, C9, E1, E2, F2, F3, F5, H2, H6, I3 | 24 |
 | 3 | kad ima više izvora (M3) | B1, B2, B3, C8, C11, G1 | 13, uz zvezdice po adapteru |
-| 4 | pre objave (M5) | D3, D4, D5, E3, E4, E5, G2, G3, H1, H3, H4, H5, I1, I2, I4 | 15 do 18 |
-| M6 | poslednje | izgled svih strana, F4, F6 | nije procenjeno |
+| 4 | pre objave, u M5 | D3, D4, D5, E3, E4, E5, G2, G3, H1, H3, H4, H5, I1, I2, I4 | 18 |
+| M6 | poslednje, pa objava | izgled svih strana, F4, F6 | nije procenjeno |
 
 Prvi zadatak treba da bude D2: web danas nema nijedan test, a svaki sledeći zadatak ga menja. Zatim C1 i C2, jer su mali i
 odmah vidljivi, pa A1 do A3.

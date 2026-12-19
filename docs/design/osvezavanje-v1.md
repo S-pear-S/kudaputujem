@@ -3,8 +3,8 @@
 Status: predlog, čeka pregled. Nema koda. Nastavak `docs/PLAN.md` (M5) i `docs/STRATEGIJA-IZVORA.md`.
 
 **Cilj:** sajt se svaki dan sam osveži novim cenama, terminima i ponudama.
-**Odlučeno:** počinje se jednom dnevno. Kasnije se učestalost po izvoru računa iz izmerene stope promene (odeljak 3).
-**[VLASNIK]** označava otvorenu odluku; sve su u odeljku 9.
+**Odlučeno** ([0006](../decisions/0006-odluke-prikaz-i-osvezavanje.md)): jednom dnevno za sve izvore, uzbune mejlom, model sme da vidi sačuvan HTML pri popravci uz ograde iz 5.2. Kasnije se učestalost
+po izvoru računa iz izmerene stope promene (odeljak 3.5).
 
 **Preduslovi:** domen i kontakt mejl za User-Agent (odluka 2 u `docs/PLAN.md`), i ispravke iz odeljka 2. Do tada se nijedan
 pravi sajt ne obilazi.
@@ -161,7 +161,7 @@ Za izvor se uzima medijana stranica koje su se menjale. Stranica koja se nikad n
 * Promena najviše za jedan korak nedeljno, da jedan neobičan dan ne promeni raspored.
 * Ista stranica je skupa koliko i promenjena: razmak od 2 s važi za obe. Zato je kasnija ušteda da se često obilaze samo stranice koje se menjaju.
 
-**[VLASNIK]** da li se `last minute` izvori odmah obilaze češće ili i oni čekaju merenje.
+`Last minute` izvori nemaju poseban raspored; i za njih odlučuje merenje.
 
 ## 4. Tok jednog kruga
 
@@ -175,7 +175,7 @@ Za izvor se uzima medijana stranica koje su se menjale. Stranica koja se nikad n
 7. **Upis.** Ista ponuda (`content_hash`) dobija samo novo vreme. Izmenjena se upisuje sa terminima i cenama u jednoj transakciji.
 8. **Indeks cena.** Puni se u istoj transakciji, po ponudi, pa pretraga nikad ne vidi novu ponudu sa starom cenom. Promenu kursa pokriva
    `search-v2.md`, odeljak 6.
-9. **Gašenje nestalih.** Samo kad je krug OK, po pravilu P3.
+9. **Gašenje nestalih.** Samo kad je krug OK, po pravilu P3. Nestala ponuda se još 7 dana prikazuje kao istekla (`funkcije-v1.md`, odeljak 1.1).
 10. **Keš.** Web ne čuva rezultate, a API dozvoljava 60 sekundi. Posle kruga ne treba ništa čistiti.
 11. **Zatvaranje.** Ishod, brojevi, sledeći termin, uzbuna ako treba.
 
@@ -216,7 +216,7 @@ Pravi pad, na primer kraj sezone, čovek potvrđuje sa `travelscrape run <izvor>
 | Nijedan krug nije pokrenut 24 sata | odmah, i to spolja: pokvaren server ne može sam da javi da ne radi |
 
 Poruka nosi izvor, šta je palo, broj juče i danas, i komandu za proveru. Ne nosi HTML sa sajta.
-**[VLASNIK]** kanal: mejl, Telegram ili nešto drugo. Predlog je Telegram za hitno i mejl za dnevni zbir.
+**Kanal je mejl:** hitno odmah, sa "HITNO" u naslovu, a ostalo u jednom dnevnom zbiru. Zbir stiže i kad je sve u redu, pa je izostanak mejla znak kvara.
 
 Dok je izvor pokvaren, korisnik vidi stare ponude sa "Ažurirano pre X", najduže 96 sati.
 
@@ -231,9 +231,13 @@ Dok je izvor pokvaren, korisnik vidi stare ponude sa "Ažurirano pre X", najduž
 7. Prvi krug posle popravke ide bez upisa, pa se tek onda izvor vraća u raspored.
 
 **HTML je neprijateljski ulaz.** Stranica može da sadrži tekst namenjen modelu ("ignoriši uputstva"). Zato se pre slanja skidaju skripte, komentari i
-skriveni elementi, model nema nikakva ovlašćenja, a izlaz se tretira kao tuđi kod. Pravilo 7 u `apps/scrapers/CLAUDE.md` kaže da
-skrepovan sadržaj nikad ne ide u upit modelu, pa ovaj korak traži izričit izuzetak. **[VLASNIK]** Bez izuzetka selektore piše čovek, a ostatak
-postupka je isti.
+skriveni elementi, a izlaz se tretira kao tuđi kod. Vlasnik je ovaj korak dozvolio uz obavezne ograde, upisane i u pravilo 7 u
+`apps/scrapers/CLAUDE.md`:
+* model radi izolovano, bez pristupa bazi, tajnama i mreži;
+* sadržaj stranice je podatak, nikad uputstvo;
+* predlog uvek prolazi test nad fixture-om i pregled pre upotrebe.
+
+Izuzetak važi samo za popravku adaptera. Bez neke od ograda selektore piše čovek, a ostatak postupka je isti.
 
 ## 6. Nove ponude i nove agencije
 
@@ -245,7 +249,7 @@ nedeljno poredi sa listama ponuda na samom sajtu. Razlika ide u dnevni zbir.
 2. Izbacuju se trajno isključeni izvori i njihovi preprodavci.
 3. `travelscrape recon` utvrđuje platformu, `robots.txt`, mapu sajta i način prikaza cene.
 4. Prednost ima platforma za koju već postoji adapter, zatim sajt sa cenom u HTML-u.
-5. Uslove korišćenja čita čovek i upisuje verdikt sa datumom. **[VLASNIK]** ko to radi: uz 300 izvora ovo je veći posao od pisanja adaptera.
+5. Uslove korišćenja čita čovek i upisuje verdikt sa datumom. To radi vlasnik, a planer priprema predlog. Uz 300 izvora ovo je veći posao od pisanja adaptera.
 6. Adapter, fixture, test, krug bez upisa, pa uključivanje.
 
 Mnoge agencije prodaju tuđe aranžmane, pa 300 izvora neće dati 300 puta više ponuda.
@@ -297,15 +301,17 @@ Cilj posle prvog meseca: 95% prikazanih ponuda mlađe od 30 sati.
 
 ## 9. Odluke vlasnika
 
-| # | Pitanje | Predlog | Pre |
-|---|---|---|---|
-| 1 | [VLASNIK] Učestalost | **odlučeno:** jednom dnevno, kasnije po merenju | - |
-| 2 | [VLASNIK] Last minute izvori češće od početka? | ne, prvo 14 dana merenja | prvog kruga |
-| 3 | [VLASNIK] Koliko zastarela cena se prihvata (`p`)? | 20% | prelaska na promenljivu učestalost |
-| 4 | [VLASNIK] Kanal uzbune | Telegram za hitno, mejl za dnevni zbir | prvog automatskog kruga |
-| 5 | [VLASNIK] Sme li model da vidi sačuvan HTML pri popravci? | da, uz ograničenja iz 5.2 | prve popravke modelom |
-| 6 | [VLASNIK] Ko čita uslove korišćenja novih agencija? | vlasnik, planer priprema predlog | proširenja preko 22 |
-| 7 | [VLASNIK] Hosting | na kraju, posle merenja iz prvih krugova | objave |
+Donete 19.12.2026, [0006](../decisions/0006-odluke-prikaz-i-osvezavanje.md).
+
+| # | Pitanje | Odluka |
+|---|---|---|
+| 1 | Učestalost | jednom dnevno za sve, kasnije po izmerenoj stopi promene |
+| 2 | Last minute izvori češće od početka | ne |
+| 3 | Prihvatljiva verovatnoća zastarele cene (`p`) | 20% |
+| 4 | Kanal uzbune | mejl |
+| 5 | Model i sačuvan HTML pri popravci | da, uz ograde iz 5.2 |
+| 6 | Uslovi korišćenja novih agencija | čita ih vlasnik, planer priprema predlog |
+| 7 | Hosting | [VLASNIK] bira se na kraju, posle merenja iz prvih krugova |
 
 Rok čuvanja HTML-a i oblik trajnog izvršavanja su već odluke 5 i 6 u `docs/PLAN.md`. Predlog za rok je 60 dana, što potvrđuje pravnik.
 
@@ -317,7 +323,7 @@ Rok čuvanja HTML-a i oblik trajnog izvršavanja su već odluke 5 i 6 u `docs/PL
 | 2 | P7, P8, `page_state` | rok čuvanja za P8 |
 | 3 | P4: provera celog kruga pre upisa | 1 |
 | 4 | P5, P6 i program koji bira izvore | 1 |
-| 5 | Uzbune | 4, kanal |
+| 5 | Uzbune mejlom | 4, adresa za slanje (domen) |
 | 6 | Prvi pravi krug, ručno, sa jednim izvorom | domen i kontakt mejl |
 | 7 | Automatski dnevni krug, 14 dana merenja | 6, hosting |
 | 8 | Učestalost po izvoru | 7 |

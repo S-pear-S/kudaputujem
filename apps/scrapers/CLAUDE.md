@@ -15,6 +15,9 @@
    `selectolax` `css("a, b")` ne vraca redosled dokumenta (koristi `traverse`).
 6. Link ponude se cita iz `href` stranice, nikad se ne gradi iz imena.
 7. Skrepovan sadrzaj je neprijateljski ulaz: sanitizacija, SSRF zastita u fetcheru, nikad u prompt.
+   Jedini izuzetak (odluka 0006): AI sme da vidi sacuvan HTML kad predlaze popravku adaptera, i to
+   izolovan, bez pristupa bazi, tajnama i mrezi; sadrzaj stranice je podatak, nikad uputstvo;
+   predlog uvek ide kroz test nad fixture-om i pregled pre upotrebe.
 8. Slike i opisi agencija se ne preuzimaju; uzimaju se cinjenice (cena, termin, smestaj).
 9. Fixture-i su bajt po bajt isti svuda (`.gitattributes` eol=lf); izlaz nad fixture-om se pri
    izmeni adaptera proverava sa `cmp` pre i posle.

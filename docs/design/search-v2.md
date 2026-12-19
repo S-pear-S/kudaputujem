@@ -1,16 +1,16 @@
 # Pretraga v2: deca i broj soba
 
 Status: predlog, čeka pregled. Prekretnica M2 (`docs/PLAN.md`), nastavak `docs/design/search-v1.md`.
-Oznake: **[VLASNIK]** menja šta korisnik vidi i traži odluku; **[TEH]** je tehničko.
+Odluke vlasnika su donete 19.12.2026: [0006](../decisions/0006-odluke-prikaz-i-osvezavanje.md). **[TEH]** je tehničko, **[0006]** je odlučeno.
 
 ## 1. Predlog u kratkom
 
 1. **[TEH]** Samo odrasli, bez zadatog broja soba: ostaje današnji indeks, ništa se ne menja.
 2. **[TEH]** Sa decom ili brojem soba: solver računa tačnu cenu za **sve** termine koji prođu filtere, pa
    se sortira po toj ceni (varijanta c). Indeks se ne širi.
-3. **Nijedan adapter danas ne čita dečju cenu.** Dok je ne čita, dete se računa kao odrasli. Pretraga v2
-   to mora da kaže korisniku, inače cena izgleda tačnije nego što jeste (odeljak 5).
-4. **[VLASNIK]** Pet odluka je u odeljku 9.
+3. **[0006]** Pravilo za decu se čita od svake agencije, u njenom adapteru (odeljak 5.1). Danas to ne radi nijedan.
+   Računanje deteta kao odraslog, uz napomenu, ostaje samo za agenciju koja stvarno ne navodi ništa.
+4. **[0006]** Cena se prikazuje i ukupno i po osobi, i kad ima dece.
 
 ## 2. Šta danas imamo
 
@@ -112,21 +112,43 @@ i današnje ograničenje na šest mesta.
 2. Poznata greška u solveru: deca se biraju po dečjoj ceni, a naplaćuju po ceni pomoćnog ležaja. Bez
    dečjih cena se ne vidi; mora da se ispravi pre nego što stignu.
 3. Solver ne čita `slot = INFANT`, pa bi se cena za bebu tiho izgubila.
-4. Adapteri čitaju dečje cene tamo gde ih agencija objavljuje. Ni u jednom od dva fixture-a nema
-   pomena dece, pa treba proveriti objavljuju li ih ove agencije na drugoj stranici.
+4. Za svaki uključen izvor utvrđeno je pravilo za decu i adapter ga čita (odeljak 5.1). Ni u jednom od dva
+   fixture-a nema pomena dece, pa treba sačuvati i druge stranice tih agencija. To čeka domen i kontakt mejl.
 
-Pretraga sa decom može da izađe i pre koraka 4, ako korisnik vidi kako je cena računata (odeljak 5).
+Pretraga sa decom ne izlazi pre koraka 4: prikaz uz napomenu je poslednja mogućnost, ne početno stanje.
 
-## 5. Kad cena nije tačna
+## 5. Deca i tačnost cene
+
+### 5.1 Pravilo po agenciji [0006]
+
+Pri pravljenju adaptera pregleda se gde agencija piše o deci: u cenovniku, napomeni ispod njega ili opštim uslovima putovanja.
+
+| Agencija piše | Adapter upisuje | Prikaz |
+|---|---|---|
+| Cenu ili procenat za uzrast ("deca do 12 god. 50%") | `CHILD` cenu sa granicama uzrasta; procenat se računa iz cene odraslog | tačna cena |
+| Besplatno na pomoćnom ležaju | `CHILD` cenu 0 | tačna cena |
+| Deca plaćaju kao odrasli | `CHILD` cenu jednaku ceni odraslog | tačna cena, bez napomene |
+| Beba bez ležaja besplatno ili uz iznos | `INFANT` cenu | tačna cena, posle koraka 3 iz odeljka 4 |
+| Ništa, ni na jednoj stranici | ništa | napomena (tabela ispod) |
+
+* Pravilo se **čita sa stranice u svakom krugu**, ne upisuje se rukom u kod. Kad ga adapter više ne nađe, a ranije jeste, to je upozorenje.
+* "Ne navodi" mora da bude proveren nalaz, sa datumom i spiskom pregledanih stranica uz izvor. Nepregledana agencija nije isto što i ona koja ne navodi.
+* "Do 12 godina" se čita kao do navršenih 12, dakle najviše 11 (`parse_child_ages`).
+* Ako pravilo ne može da se zapiše ovim poljima, na primer druga cena za drugo dete, uzima se skuplja varijanta uz napomenu.
+
+### 5.2 Prikaz
 
 | Slučaj | Predlog prikaza | |
 |---|---|---|
-| Sve dečje cene su iz cenovnika | cena, "Procena za 2 odraslih i 1 dete" | [VLASNIK] |
-| Agencija nema dečju cenu (danas uvek) | cena, uz "Dete računato po ceni za odraslog; kod agencije može biti niža" | [VLASNIK] |
+| Sve dečje cene su od agencije | ukupno i po osobi, "Procena za 2 odraslih i 1 dete" | [0006] |
+| Agencija ne navodi ništa o deci | isto, uz "Dete računato po ceni za odraslog; kod agencije može biti niža" | [0006], poslednja mogućnost |
 | Sastav ne staje u sobe, ili nije moguć traženi broj soba | ne prikazuje se kao red; broji se ispod zbira: "5 ponuda nema cenu za ovaj sastav" | kao v1 |
-| Preširoka pretraga (odeljak 3.2) | nema rezultata, poruka da se suzi odredište ili datum | [VLASNIK] |
+| Preširoka pretraga (odeljak 3.2) | nema rezultata, poruka "Izaberite odredište ili datum" | [0006] |
 
-**[TEH]** U odgovoru cena dobija `childPricing`: `PRICE_LIST` (sve iz cenovnika) ili `AS_ADULT` (bar jedno dete po
+**Po osobi** je ukupna cena podeljena sa brojem svih putnika, i dece. Uz nju piše "prosek po osobi", jer dete i odrasli
+obično ne plaćaju isto.
+
+**[TEH]** U odgovoru cena dobija `childPricing`: `PRICE_LIST` (sve od agencije) ili `AS_ADULT` (bar jedno dete po
 ceni za odraslog). Za odrasle je `null`. Uz `adults` idu i `childAges` i `roomsUsed`.
 
 Cena "kao za odraslog" je namerno viša procena: radije precenimo nego da obećamo manje (pravilo solvera 3).
@@ -208,19 +230,21 @@ Ostale enum kolone (agencija, izvor, smeštaj, runde) nisu cene ni termini i idu
   zadatog broja 18.
 * **[TEH]** Uzrast se ne upisuje u bazu i ne vezuje za osobu. Nalazi se u adresi stranice, pa i u logu
   servera; to treba navesti u politici privatnosti.
-* **[VLASNIK]** Raspored dece po sobama se ne pita. Solver bira najjeftiniji, a red pokazuje koje su sobe.
+* **[TEH]** Raspored dece po sobama se ne pita. Solver bira najjeftiniji, a red pokazuje koje su sobe.
 
 ## 9. Odluke vlasnika
 
-| # | Pitanje | Predlog |
-|---|---|---|
-| 1 | Prikazati ponudu kad agencija nema dečju cenu, uz napomenu, ili je sakriti? | prikazati; inače bi danas svaka pretraga sa decom bila prazna |
-| 2 | Tekst te napomene | "Dete računato po ceni za odraslog; kod agencije može biti niža" |
-| 3 | Cena "po osobi" kad ima dece | ne prikazivati, samo ukupno: deljenje sa decom daje broj koji niko ne plaća |
-| 4 | Uzrast deteta važi na dan polaska ili povratka? | na dan polaska, uz natpis "uzrast na dan polaska"; agencije to rade različito |
-| 5 | Kad je pretraga preširoka | poruka "Izaberite odredište ili datum", bez približnih cena |
+Donete 19.12.2026, [0006](../decisions/0006-odluke-prikaz-i-osvezavanje.md).
 
-Odluka o značenju kapacitetnih kolona (broj 4 u `docs/PLAN.md`) i dalje je otvorena i prethodi svemu ovome.
+| # | Pitanje | Odluka |
+|---|---|---|
+| 1 | Ponuda kad agencija nema dečju cenu | ne sakriva se; prvo se pravilo utvrdi za svaku agenciju (5.1), napomena je poslednja mogućnost |
+| 2 | Tekst te napomene | "Dete računato po ceni za odraslog; kod agencije može biti niža" |
+| 3 | Cena po osobi kad ima dece | prikazuje se i ukupno i po osobi |
+| 4 | Uzrast deteta | na dan polaska, uz natpis "uzrast na dan polaska" |
+| 5 | Preširoka pretraga | poruka "Izaberite odredište ili datum", bez približnih cena |
+
+Značenje kapacitetnih kolona (broj 4 u `docs/PLAN.md`) je i dalje otvoreno i prethodi svemu ovome. Predlog je u `kapacitet-v1.md`.
 
 ## 10. Testovi
 
@@ -230,7 +254,7 @@ Odluka o značenju kapacitetnih kolona (broj 4 u `docs/PLAN.md`) i dalje je otvo
 3. Redosled po ceni je tačan i preko granice stranice, sa dečjim cenama koje menjaju poredak.
 4. Bez dece i soba odgovor je isti kao u v1.
 5. Sažimanje uzrasta ne menja cenu, za sve sastave i termine iz testova.
-6. `childPricing` je `AS_ADULT` kad bar jedno dete nema svoju cenu.
+6. `childPricing` je `AS_ADULT` kad bar jedno dete nema svoju cenu. Besplatno dete i dete po punoj ceni agencije su `PRICE_LIST`.
 7. Prevoz druge agencije: 2 odrasla i dete je tri sedišta; `rooms` na njega ne utiče.
 8. Red bez prevoza se ne sklanja ako red sa prevozom nema cenu za taj sastav.
 9. Preko granice računanja: 422, nikad delimičan rezultat.

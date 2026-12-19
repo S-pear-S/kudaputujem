@@ -69,15 +69,16 @@ kes uz svaku javnu rutu (Z51).
 ### M5. Rad bez nadzora
 Runa koja prezivi pad, idempotency kljuc i outbox (NALOG Faza 6, odluka vlasnika 3), raspored
 krugova, pracenje zdravlja izvora (SUSPECT, DEGRADED), rok cuvanja `raw_document` (odluka 2),
-domen i kontakt mejl u User-Agentu, hosting (odluka na kraju, posle merenja obima), objava.
-**Izlaz:** sajt javno radi i sam se osvezava svaki dan.
+domen i kontakt mejl u User-Agentu, hosting (odluka na kraju, posle merenja obima).
+**Izlaz:** sajt radi na serveru i sam se osvezava svaki dan, ali jos nije javan.
 
 ### M6. Izgled i UI (poslednja prekretnica)
 Pocinje tek kad su M0 do M5 tehnicki zavrsene. Izvore i skillove za izgled daje vlasnik. Obuhvata
 izgled svih strana, i na telefonu, i kontrast teksta.
 **Do tada se UI radi samo funkcionalno:** postojece komponente i stil, bez rada na bojama, rasporedu,
 slovima i animacijama. Spisak funkcija, velicina i redosled: `docs/design/funkcije-v1.md`.
-**Izlaz:** vlasnik je pregledao i prihvatio izgled svake strane.
+Posle toga sledi **objava** (odluka vlasnika, `docs/decisions/0006-odluke-prikaz-i-osvezavanje.md`).
+**Izlaz:** vlasnik je pregledao i prihvatio izgled svake strane, i sajt je javan.
 
 ### Kasnije, ne sada
 Avio ponude (kad postoji izvor), provera cene uzivo za otvorenu ponudu, lead forma (samo ako
@@ -109,7 +110,7 @@ projekat postane velik), drugi trzisni regioni.
 | 5 | Rok cuvanja `raw_document` (pitanje i za pravnika) | M5 |
 | 6 | Oblik trajnog izvrsavanja rune | M5 |
 | 7 | Hosting | M5, posle merenja obima |
-| 8 | Objava pre ili posle M6 (izlaz M5 danas kaze da sajt javno radi, a izgled dolazi posle) | M5 |
+| 8 | ZATVORENO 19.12.2026: objava je posle M6 (`docs/decisions/0006-odluke-prikaz-i-osvezavanje.md`) | - |
 
 ## 5. Glavni rizici
 
