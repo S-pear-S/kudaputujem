@@ -29,6 +29,19 @@ iz `docker-compose.yml`, nije tajna.
 
 ## 2. API (isti prozor)
 
+Prvo proveriti da li je port 8080 slobodan. Ova komanda ispisuje program koji ga drži; ako ne
+ispiše ništa, port je slobodan:
+
+```powershell
+Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue |
+  ForEach-Object { Get-CimInstance Win32_Process -Filter "ProcessId=$($_.OwningProcess)" } |
+  Select-Object ProcessId, Name, CommandLine | Format-List
+```
+
+Ako je zauzet, ugasiti taj program (`Ctrl+C` u njegovom prozoru, ili `Stop-Process -Id <ProcessId>`
+kad je sigurno da je to stara kopija API-ja). Dok je port zauzet, sajt radi, ali mu odgovara taj drugi
+program, možda nad drugim podacima.
+
 ```powershell
 $env:PREVIEW_TODAY = "2026-08-16"
 .venv\Scripts\python.exe -m uvicorn travelapi.app:app --port 8080
@@ -79,4 +92,4 @@ gasi i razvojnu bazu.
   pokrenuti `preview_seed.py`.
 * **Nema rezultata posle `pytest`:** testovi rade nad istom bazom i brišu ove ponude. Ponovo
   pokrenuti `preview_seed.py`.
-* **Port 8080 je zauzet:** druga kopija API-ja još radi; ugasiti je.
+* **`WinError 10048` pri pokretanju API-ja:** port 8080 je zauzet, vidi korak 2.
