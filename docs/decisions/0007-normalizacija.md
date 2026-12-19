@@ -16,7 +16,7 @@ duplikata.
 |---|---|
 | 1, vrsta, zvezdice i nepoznato mesto | uradjeno; dopuna ADR 0003 |
 | 1, ime od jedne reci ("Marija") samo predlaze | nije: i dalje se spaja ako se vrsta i zvezdice ne protive |
-| 1, slicnost samo predlaze | nije: od 0,90 u istom mestu i dalje spaja, ako se vrsta i zvezdice ne protive |
+| 1, slicnost samo predlaze | uradjeno (V15): od 0,90 u istom mestu pravi predlog u `accommodation_proposal`; predlaze se i isto ime druge vrste ili zvezdica |
 | 2 | vec vazi |
 | 3 i 4 | nije; smestaj koji ceka ima drugo ime u stanju `PENDING`, ali komanda i red za potvrdu ne postoje |
 | 5 | nije; uz to treba izuzetak u pravilu 7 u `apps/scrapers/CLAUDE.md` |

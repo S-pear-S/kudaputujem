@@ -8,13 +8,15 @@ objekta i zvezdice ne protive (`docs/design/normalizacija-v1.md`, 4.4).
 Kanonizacija (`travelcore.normalize.text.canonical_accommodation_name`) skida zvezdice i
 reči hotel/vila/apartmani, pa se poredi ostatak.
 
-Prag je namerno visok i traži se ISTA destinacija i slična kategorija. Pogrešno spojen
-hotel je najgori bug u ovom domenu: korisnik vidi cenu jednog, a rezerviše drugi objekat.
+Slično ime samo predlaže spajanje, a odlučuje vlasnik (`docs/decisions/0007-normalizacija.md`).
+Pogrešno spojen hotel je najgori bug u ovom domenu: korisnik vidi cenu jednog, a rezerviše
+drugi objekat.
 """
 
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from decimal import Decimal
 
 import psycopg
@@ -28,6 +30,9 @@ from .. import db
 log = logging.getLogger(__name__)
 
 SIMILARITY_THRESHOLD = 0.90
+"""Od ove sličnosti naviše se predlaže. Sličnost sama nikad ne spaja (ADR 0007)."""
+
+MAX_PROPOSALS = 3
 
 
 def resolve_or_create(
@@ -53,31 +58,51 @@ def resolve_or_create(
     ):
         return current_id
 
-    candidates = [
-        row
-        for row in _same_name(conn, canonical, destination_id)
-        if _compatible(accommodation, row)
-    ]
-    if len(candidates) == 1:
-        _fill_unknown(conn, candidates[0]["id"], accommodation)
-        found: int = candidates[0]["id"]
-        return found
-
-    # Više kandidata koji se ne protive, ili nepoznato mesto: ne pogađa se, odluka čeka čoveka.
-    unsure = bool(candidates) or destination_id is None
-    status = AliasStatus.PENDING if unsure else AliasStatus.CONFIRMED
-    if not unsure:
-        fuzzy_hit = _fuzzy_hit(conn, canonical, destination_id, accommodation)
-        if fuzzy_hit is not None:
-            _fill_unknown(conn, fuzzy_hit, accommodation)
-            _remember_alias(
-                conn, fuzzy_hit, source_id, destination_id, accommodation, canonical, status
-            )
-            return fuzzy_hit
+    match = _match(conn, accommodation, canonical, destination_id)
+    if match.accommodation_id is not None:
+        _fill_unknown(conn, match.accommodation_id, accommodation)
+        return match.accommodation_id
 
     created = _create(conn, accommodation, destination_id, canonical)
-    _remember_alias(conn, created, source_id, destination_id, accommodation, canonical, status)
+    _remember_alias(
+        conn, created, source_id, destination_id, accommodation, canonical, match.status
+    )
+    _propose(conn, created, match.proposals)
     return created
+
+
+@dataclass(frozen=True)
+class _Match:
+    """`accommodation_id` samo kad važe sva sigurna pravila (`normalizacija-v1.md`, 4.4)."""
+
+    accommodation_id: int | None
+    #: Smeštaj sa kojim je možda isti, i sličnost imena. O njima odlučuje vlasnik (ADR 0007).
+    proposals: dict[int, Decimal]
+    #: Za ime novog smeštaja. `PENDING` ime ne učestvuje u automatskom spajanju.
+    status: AliasStatus
+
+
+def _match(
+    conn: psycopg.Connection[db.Row],
+    accommodation: AccommodationIn,
+    canonical: str,
+    destination_id: int | None,
+) -> _Match:
+    if destination_id is None:
+        # Dva nepoznata mesta nisu isto mesto, pa nema ni sa čim da se uporedi.
+        return _Match(None, {}, AliasStatus.PENDING)
+
+    same_name = _same_name(conn, canonical, destination_id)
+    candidates = [row["id"] for row in same_name if _compatible(accommodation, row)]
+    if len(candidates) == 1:
+        return _Match(candidates[0], {}, AliasStatus.CONFIRMED)
+
+    similar = _similar_names(conn, canonical, destination_id)
+    proposals = similar | {row["id"]: Decimal(1) for row in same_name}
+    # Isto ime druge vrste ili zvezdica je po svemu što znamo drugi objekat: predlaže se, ali
+    # njegovo ime ostaje u upotrebi.
+    unsure = bool(candidates or similar)
+    return _Match(None, proposals, AliasStatus.PENDING if unsure else AliasStatus.CONFIRMED)
 
 
 def _stars(name: str, stars: float | Decimal | None) -> float | None:
@@ -138,14 +163,9 @@ def _still_fits(
 
 
 def _same_name(
-    conn: psycopg.Connection[db.Row], canonical: str, destination_id: int | None
+    conn: psycopg.Connection[db.Row], canonical: str, destination_id: int
 ) -> list[db.Row]:
-    """Smeštaji sa istim skraćenim imenom u istom mestu (ADR 0003).
-
-    Dva nepoznata mesta nisu isto mesto, pa se bez mesta ne nudi nijedan kandidat.
-    """
-    if destination_id is None:
-        return []
+    """Smeštaji sa istim skraćenim imenom u istom mestu (ADR 0003)."""
     return conn.execute(
         """
         SELECT id, name, kind, stars FROM accommodation
@@ -185,30 +205,58 @@ def _fill_unknown(
     )
 
 
-def _fuzzy_hit(
-    conn: psycopg.Connection[db.Row],
-    canonical: str,
-    destination_id: int | None,
-    accommodation: AccommodationIn,
-) -> int | None:
-    if destination_id is None:
-        return None  # bez destinacije ne spajamo, previše rizično
+def _numbers(name: str) -> list[str]:
+    return sorted(token for token in name.split() if token.isdigit())
 
-    row = conn.execute(
+
+def _similar_names(
+    conn: psycopg.Connection[db.Row], canonical: str, destination_id: int
+) -> dict[int, Decimal]:
+    """Smeštaji sličnog, ali ne istog skraćenog imena u istom mestu, sa sličnošću.
+
+    Drugi broj u imenu ("Sun Beach" i "Sun Beach 2") je drugi objekat, i ne predlaže se.
+    """
+    rows = conn.execute(
         """
-        SELECT id, name, kind, stars, similarity(norm_text(name), %(canonical)s) AS score
-        FROM accommodation
-        WHERE destination_id = %(destination_id)s
-          AND norm_text(name) %% %(canonical)s
-        ORDER BY score DESC
-        LIMIT 1
+        SELECT accommodation_id, normalized,
+               similarity(normalized, %(canonical)s)::numeric(4, 3) AS score
+        FROM accommodation_alias
+        WHERE destination_id = %(destination_id)s AND accommodation_id IS NOT NULL
+          AND status <> 'REJECTED' AND normalized <> %(canonical)s
+          AND similarity(normalized, %(canonical)s) >= %(threshold)s
+        ORDER BY score, accommodation_id DESC
         """,
-        {"canonical": canonical, "destination_id": destination_id},
-    ).fetchone()
-    if row is None or row["score"] < SIMILARITY_THRESHOLD:
-        return None
+        {
+            "canonical": canonical,
+            "destination_id": destination_id,
+            "threshold": SIMILARITY_THRESHOLD,
+        },
+    ).fetchall()
+    # Najbliži su poslednji, pa kod dva imena istog smeštaja ostaje veća sličnost.
+    scores = {
+        row["accommodation_id"]: row["score"]
+        for row in rows
+        if _numbers(row["normalized"]) == _numbers(canonical)
+    }
+    return dict(sorted(scores.items(), key=lambda item: -item[1])[:MAX_PROPOSALS])
 
-    return row["id"] if _compatible(accommodation, row) else None
+
+def _propose(
+    conn: psycopg.Connection[db.Row], accommodation_id: int, proposals: dict[int, Decimal]
+) -> None:
+    for candidate_id, similarity in proposals.items():
+        conn.execute(
+            """
+            INSERT INTO accommodation_proposal (accommodation_id, candidate_id, similarity)
+            VALUES (%(accommodation_id)s, %(candidate_id)s, %(similarity)s)
+            ON CONFLICT DO NOTHING
+            """,
+            {
+                "accommodation_id": accommodation_id,
+                "candidate_id": candidate_id,
+                "similarity": similarity,
+            },
+        )
 
 
 def _create(

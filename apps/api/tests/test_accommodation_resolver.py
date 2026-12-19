@@ -82,7 +82,7 @@ def _resolve(accommodation: AccommodationIn, destination_id: int | None, source_
 
 
 def _unique() -> str:
-    return f"Marija {uuid.uuid4().hex[:8]}"
+    return f"Marija x{uuid.uuid4().hex[:8]}"
 
 
 def test_villa_and_hotel_with_same_name_stay_apart(source_id: int, other_source_id: int) -> None:
@@ -244,3 +244,78 @@ def test_same_offer_keeps_its_accommodation_every_day(source_id: int) -> None:
     first = day("Vila Sunce")
     assert day("Vila Sunce") == first
     assert day("Vila Sunce, nov naslov") == first
+
+
+# --- ADR 0007, tačka 1: sličnost samo predlaže
+
+
+def _proposals(accommodation_id: int) -> list[tuple[int, str, str]]:
+    from travelapi import db
+
+    with db.transaction() as conn:
+        rows = conn.execute(
+            "SELECT candidate_id, similarity, status FROM accommodation_proposal"
+            " WHERE accommodation_id = %(id)s ORDER BY candidate_id",
+            {"id": accommodation_id},
+        ).fetchall()
+    return [(row["candidate_id"], str(row["similarity"]), row["status"]) for row in rows]
+
+
+def test_similar_name_only_proposes(source_id: int, other_source_id: int) -> None:
+    unique = f"x{uuid.uuid4().hex}"
+    first = AccommodationIn(name=f"{unique} Panorama Beach", kind=AccommodationKind.OTHER)
+    second = AccommodationIn(name=f"{unique} Panorama Beachs", kind=AccommodationKind.OTHER)
+
+    first_id = _resolve(first, _SITONIJA_ID, source_id)
+    second_id = _resolve(second, _SITONIJA_ID, other_source_id)
+
+    assert first_id != second_id
+    assert _alias_statuses(second_id) == ["PENDING"]
+    ((candidate_id, similarity, status),) = _proposals(second_id)
+    assert (candidate_id, status) == (first_id, "PENDING")
+    assert 0.9 <= float(similarity) < 1
+
+
+def test_similarity_ignores_the_word_hotel(source_id: int, other_source_id: int) -> None:
+    """Ranije se skraćeno ime poredilo sa punim, pa "Hotel" obori sličnost ispod praga."""
+    unique = f"x{uuid.uuid4().hex[:12]}"
+    first = AccommodationIn(name=f"Hotel Apartments Resort {unique} Panorama Beach")
+    second = AccommodationIn(name=f"{unique} Panorama Beachs")
+    first_id = _resolve(first, _SITONIJA_ID, source_id)
+    second_id = _resolve(second, _SITONIJA_ID, other_source_id)
+    assert [p[0] for p in _proposals(second_id)] == [first_id]
+
+
+def test_different_number_is_not_even_proposed(source_id: int, other_source_id: int) -> None:
+    unique = f"x{uuid.uuid4().hex}"
+    first = _resolve(AccommodationIn(name=f"Sun Beach {unique}"), _SITONIJA_ID, source_id)
+    second = _resolve(AccommodationIn(name=f"Sun Beach {unique} 2"), _SITONIJA_ID, other_source_id)
+    assert first != second
+    assert _proposals(second) == []
+    assert _alias_statuses(second) == ["CONFIRMED"]
+
+
+def test_safe_rules_still_merge(source_id: int, other_source_id: int) -> None:
+    name = f"Porto x{uuid.uuid4().hex[:8]}"
+    first = _resolve(AccommodationIn(name=f"Hotel {name} 3*"), _SITONIJA_ID, source_id)
+    second = _resolve(AccommodationIn(name=f"{name} HOTEL"), _SITONIJA_ID, other_source_id)
+    assert first == second
+
+
+def test_same_name_of_another_kind_is_proposed(source_id: int, other_source_id: int) -> None:
+    name = _unique()
+    villa = AccommodationIn(name=f"Vila {name}", kind=AccommodationKind.VILLA)
+    hotel = AccommodationIn(name=f"Hotel {name}", kind=AccommodationKind.HOTEL)
+    villa_id = _resolve(villa, _SITONIJA_ID, source_id)
+    hotel_id = _resolve(hotel, _SITONIJA_ID, other_source_id)
+    assert _proposals(hotel_id) == [(villa_id, "1.000", "PENDING")]
+
+
+def test_every_possible_candidate_is_proposed(source_id: int, other_source_id: int) -> None:
+    name = _unique()
+    villa = AccommodationIn(name=f"Vila {name}", kind=AccommodationKind.VILLA)
+    hotel = AccommodationIn(name=f"Hotel {name}", kind=AccommodationKind.HOTEL)
+    known = [_resolve(a, _SITONIJA_ID, source_id) for a in (villa, hotel)]
+    bare = AccommodationIn(name=name, kind=AccommodationKind.OTHER)
+    bare_id = _resolve(bare, _SITONIJA_ID, other_source_id)
+    assert [p[0] for p in _proposals(bare_id)] == known
