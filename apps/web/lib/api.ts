@@ -19,6 +19,11 @@ const QUERY_KEYS: Record<keyof SearchParams, true> = {
   pageSize: true,
 };
 
+// Next ne gleda `Cache-Control` iz odgovora API-ja. Sa `revalidate` posle isteka roka prvom
+// posetiocu ipak daje stari odgovor, ma koliko star, pa tek onda traži nov. Zato bez keša ovde:
+// stara cena je gora od jednog zahteva više. Keš, ako zatreba, ide u API.
+const NO_STORE: RequestCache = 'no-store';
+
 // Deca, sobe i noćenja dolaze u M2. Forma ih ne šalje, ali stari link može da ih nosi.
 // Prosleđuju se da bi API vratio 422: bez njih bi stigla cena za pogrešan sastav putnika,
 // bez ikakvog upozorenja.
@@ -52,8 +57,7 @@ export async function fetchOffers(params: SearchParams): Promise<SearchOutcome> 
 
   try {
     const res = await fetch(url, {
-      // Pretraga se kešira 5 minuta — cene se retko menjaju, upiti se ponavljaju.
-      next: { revalidate: 300 },
+      cache: NO_STORE,
     });
     if (!res.ok) {
       console.error(`Pretraga: API je vratio ${res.status} za ${url}`);
@@ -71,7 +75,7 @@ export async function fetchOffers(params: SearchParams): Promise<SearchOutcome> 
 export async function fetchDestinationName(slug: string): Promise<string | null> {
   try {
     const res = await fetch(`${API_BASE_URL}/api/destinations?q=${encodeURIComponent(slug)}`, {
-      next: { revalidate: 3600 },
+      cache: NO_STORE,
     });
     if (!res.ok) return null;
     const { data } = (await res.json()) as DestinationsResponse;

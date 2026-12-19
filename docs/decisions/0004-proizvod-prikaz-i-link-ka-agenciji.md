@@ -22,6 +22,7 @@ Zamenjuje "Poslovni model" iz CLAUDE.md odeljka 1 (lead forma) za sve faze do da
 ## Posledice za plan
 
 * `apps/web/app/api/lead/route.ts` i tabele `lead`/`lead_event` se ne razvijaju; ne brisu se.
+* Dopuna: lead ruta u webu je obrisana 19.12.2026 (ZADATAK 033); tabele `lead`/`lead_event` ostaju do odluke vlasnika.
 * Faza 5 iz NALOG-kudaputujem.md: lead ruta ispada, ostaje polje za destinaciju, generisani
   tipovi i ispravka API_URL.
 * Model podataka mora da nosi stabilan dubinski link po ponudi i po terminu (`offer.url` i

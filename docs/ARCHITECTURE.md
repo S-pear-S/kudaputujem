@@ -42,7 +42,7 @@ Faza 2 (kad bude vredelo): live provera cene samo za ponudu koju korisnik otvori
                        │  departure_price_index  (denormalizovane cene)       │
                        │        ↓                                             │
                        │  /api/search   ← Redis keš                           │
-                       │  /api/offers/{id}, /api/destinations, /api/leads     │
+                       │  /api/offers/{id}, /api/destinations                 │
                        └──────────────────────────────────────────────────────┘
                                                     ▲
                                                     │
@@ -50,6 +50,10 @@ Faza 2 (kad bude vredelo): live provera cene samo za ponudu koju korisnik otvori
                        │  apps/web  (Next.js, SSR za SEO)                     │
                        └──────────────────────────────────────────────────────┘
 ```
+
+Kod nas su pretraga, poređenje i kombinovanje agencija. Za rezervaciju i plaćanje korisnik ide dubinskim
+linkom na tačnu ponudu na sajtu agencije. Lične podatke ne prikupljamo, pa nema ni rute koja ih prima
+(`decisions/0004-proizvod-prikaz-i-link-ka-agenciji.md`).
 
 ## 3. Zašto dva jezika
 

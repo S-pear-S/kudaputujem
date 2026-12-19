@@ -79,6 +79,4 @@ gasi i razvojnu bazu.
   pokrenuti `preview_seed.py`.
 * **Nema rezultata posle `pytest`:** testovi rade nad istom bazom i brišu ove ponude. Ponovo
   pokrenuti `preview_seed.py`.
-* **Rezultat je star:** sajt pamti odgovore na disku, i posle gašenja. Prvo otvaranje može da
-  pokaže stari odgovor; osvežiti stranicu. Odgovor mlađi od 5 minuta se ne traži ponovo.
 * **Port 8080 je zauzet:** druga kopija API-ja još radi; ugasiti je.

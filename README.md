@@ -1,7 +1,10 @@
 # Kuda putujem — metapretraživač turističkih ponuda (Srbija)
 
 Agregator ponuda srpskih turističkih agencija: aranžmani (prevoz + smeštaj), samo prevoz i samo smeštaj.
-Podaci se skidaju skreperima u naš indeks, korisnik pretražuje indeks, a kontakt ide preko lead forme.
+Podaci se skidaju skreperima u naš indeks, a korisnik kod nas pretražuje i poredi ponude. Rezervacija i
+plaćanje su kod agencije: vodimo ga dubinskim linkom na tačnu ponudu. Može i da kombinuje agencije, npr.
+smeštaj od jedne i prevoz od druge. Ne prikupljamo lične podatke
+([odluka 0004](docs/decisions/0004-proizvod-prikaz-i-link-ka-agenciji.md)).
 
 ## Stack
 
@@ -17,7 +20,7 @@ Podaci se skidaju skreperima u naš indeks, korisnik pretražuje indeks, a konta
 ## Struktura
 
 ```
-apps/api        Kotlin backend: public search API, ingest API, admin API, lead API
+apps/api        Kotlin backend: public search API, ingest API, admin API
 apps/scrapers   Python: adapteri po izvoru, recon alat, runner
 apps/web        Next.js frontend
 docs/           arhitektura, model podataka, katalog izvora, pravne napomene

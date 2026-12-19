@@ -18,9 +18,11 @@ export default async function PretragaPage({ searchParams }: PageProps) {
   const params = await searchParams;
 
   const slug = params.destinationSlug;
-  const destinationName = slug ? ((await fetchDestinationName(slug)) ?? slug) : '';
-
-  const outcome = await fetchOffers(params);
+  const [foundName, outcome] = await Promise.all([
+    slug ? fetchDestinationName(slug) : null,
+    fetchOffers(params),
+  ]);
+  const destinationName = foundName ?? slug ?? '';
   const transportMode = params.transportMode === 'OWN' ? 'OWN' : 'AGENCY';
 
   return (
