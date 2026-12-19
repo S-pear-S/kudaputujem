@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import SearchError from '@/components/SearchError';
-import { fetchOffers } from '@/lib/api';
+import { fetchOffer, fetchOffers } from '@/lib/api';
+import { requestHeaders } from './setup';
 
 describe('poruka o grešci', () => {
   it.each([
@@ -36,6 +37,20 @@ describe('fetchOffers', () => {
       ok: false,
       failure: { status: 429, retryAfter: 30 },
     });
+  });
+
+  it.each([
+    ['pretraga', () => fetchOffers({})],
+    ['detalji', () => fetchOffer('1')],
+  ])('%s prosleđuje adresu posetioca', async (_, load) => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 500 }));
+    const sent = (call: number) =>
+      new Headers(fetchMock.mock.calls[call][1].headers).get('X-Forwarded-For');
+    await load();
+    expect(sent(0)).toBeNull();
+    requestHeaders.set('X-Forwarded-For', '9.9.9.9, 1.1.1.1');
+    await load();
+    expect(sent(1)).toBe('9.9.9.9, 1.1.1.1');
   });
 
   it('kad API ne odgovara, status je prazan', async () => {

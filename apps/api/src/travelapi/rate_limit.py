@@ -5,9 +5,11 @@ OGRANIČENJA, prihvaćena za sada:
 * Brojači su u memoriji procesa. Svaki uvicorn worker broji za sebe i restart ih briše.
   Za više procesa treba zajedničko skladište.
 * Prozor je fiksan, pa na prelazu dva minuta kratkotrajno prođe do duplo više zahteva.
-* Adresa je ona sa koje je konekcija stigla. `X-Forwarded-For` se ne čita, jer ga klijent
-  može izmisliti. Iza proxy-ja uvicorn mora da dobije `--forwarded-allow-ips`, inače svi
-  posetioci dele jedno ograničenje.
+
+Adresa posetioca je `request.client`. `X-Forwarded-For` ovaj kod ne čita, jer ga svako može
+izmisliti: čita ga uvicorn, i to samo na konekciji sa adrese iz `FORWARDED_ALLOW_IPS`
+(podrazumevano 127.0.0.1). Tu moraju da budu web server, koji prosleđuje zaglavlje svog
+posetioca, i proxy ispred API-ja. Bez njih posetioci dele jedno ograničenje.
 """
 
 from __future__ import annotations

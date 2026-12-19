@@ -194,6 +194,8 @@ class OfferCard(ApiOut):
 
 
 class SearchResponse(ApiOut):
+    #: Traženo mesto, da forma dobije ime bez još jednog zahteva. `None` bez mesta.
+    destination: DestinationOut | None
     #: Prvo aktivne ponude, pa istekle i popunjene.
     data: list[OfferCard]
     #: Samo aktivne ponude.

@@ -1,4 +1,5 @@
-import type { DestinationsResponse, OfferDetail, SearchParams, SearchResponse } from './types';
+import { headers } from 'next/headers';
+import type { OfferDetail, SearchParams, SearchResponse } from './types';
 
 // Adresa API-ja. Čita se samo na serveru; forma je dobija kao prop, pa nema NEXT_PUBLIC_
 // varijante. Zato adresa mora da bude dostupna i iz pregledača.
@@ -27,6 +28,13 @@ const QUERY_KEYS: Record<keyof SearchParams, true> = {
 // posetiocu ipak daje stari odgovor, ma koliko star, pa tek onda traži nov. Zato bez keša ovde:
 // stara cena je gora od jednog zahteva više. Keš, ako zatreba, ide u API.
 const NO_STORE: RequestCache = 'no-store';
+
+/** API ograničava broj zahteva po posetiocu, a konekcija mu stiže sa adrese web servera. Zaglavlje
+ * ide neizmenjeno: koje adrese u njemu važe odlučuje API (`rate_limit.py`). */
+async function visitorHeaders(): Promise<HeadersInit> {
+  const forwarded = (await headers()).get('X-Forwarded-For');
+  return forwarded ? { 'X-Forwarded-For': forwarded } : {};
+}
 
 // Deca i sobe dolaze u M2. Forma ih ne šalje, ali stari link može da ih nosi.
 // Prosleđuju se da bi API vratio 422: bez njih bi stigla cena za pogrešan sastav putnika,
@@ -60,9 +68,7 @@ export async function fetchOffers(params: SearchParams): Promise<SearchOutcome> 
   const url = `${API_BASE_URL}/api/search${qs ? `?${qs}` : ''}`;
 
   try {
-    const res = await fetch(url, {
-      cache: NO_STORE,
-    });
+    const res = await fetch(url, { cache: NO_STORE, headers: await visitorHeaders() });
     if (!res.ok) {
       console.error(`Pretraga: API je vratio ${res.status} za ${url}`);
       const retryAfter = Number(res.headers.get('Retry-After')) || null;
@@ -88,7 +94,7 @@ export async function fetchOffer(
   }).toString();
   const url = `${API_BASE_URL}/api/offers/${id}${query && `?${query}`}`;
   try {
-    const res = await fetch(url, { cache: NO_STORE });
+    const res = await fetch(url, { cache: NO_STORE, headers: await visitorHeaders() });
     if (!res.ok) {
       if (res.status !== 404) console.error(`Detalji: API je vratio ${res.status} za ${url}`);
       return { ok: false, status: res.status };
@@ -97,19 +103,5 @@ export async function fetchOffer(
   } catch (err) {
     console.error(`Detalji: API nije dostupan na ${API_BASE_URL}`, err);
     return { ok: false, status: null };
-  }
-}
-
-/** Ime destinacije za formu, jer adresa stranice nosi samo slug. */
-export async function fetchDestinationName(slug: string): Promise<string | null> {
-  try {
-    const res = await fetch(`${API_BASE_URL}/api/destinations?q=${encodeURIComponent(slug)}`, {
-      cache: NO_STORE,
-    });
-    if (!res.ok) return null;
-    const { data } = (await res.json()) as DestinationsResponse;
-    return data.find((d) => d.slug === slug)?.nameSr ?? null;
-  } catch {
-    return null; // forma tada pokazuje slug, a grešku API-ja prijavljuje sama pretraga
   }
 }

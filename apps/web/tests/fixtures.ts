@@ -83,6 +83,7 @@ export function results(changes: Partial<SearchResponse> = {}): SearchResponse {
     hasNext: false,
     unpricedOffers: 0,
     unavailableOffers: 0,
+    destination: null,
     ...changes,
   };
 }

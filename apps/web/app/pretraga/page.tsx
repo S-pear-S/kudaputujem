@@ -2,7 +2,7 @@ import OfferCard from '@/components/OfferCard';
 import ResultControls from '@/components/ResultControls';
 import SearchError from '@/components/SearchError';
 import SearchForm from '@/components/SearchForm';
-import { API_BASE_URL, fetchDestinationName, fetchOffers } from '@/lib/api';
+import { API_BASE_URL, fetchOffers } from '@/lib/api';
 import { resultsHref } from '@/lib/refinements';
 import type { SearchParams, SearchResponse, TransportMode } from '@/lib/types';
 import { plural } from '@/lib/utils';
@@ -19,12 +19,10 @@ export const metadata = {
 export default async function PretragaPage({ searchParams }: PageProps) {
   const params = await searchParams;
 
-  const slug = params.destinationSlug;
-  const [foundName, outcome] = await Promise.all([
-    slug ? fetchDestinationName(slug) : null,
-    fetchOffers(params),
-  ]);
-  const destinationName = foundName ?? slug ?? '';
+  const outcome = await fetchOffers(params);
+  // Uz grešku nema imena, pa forma pokazuje slug iz adrese.
+  const destinationName =
+    (outcome.ok && outcome.result.destination?.nameSr) || (params.destinationSlug ?? '');
   const transportMode = params.transportMode === 'OWN' ? 'OWN' : 'AGENCY';
 
   return (

@@ -126,7 +126,8 @@ def search(params: SearchParams, today: date) -> SearchResponse:
     with db.transaction() as conn:
         # Zbir i stranica moraju da vide isto stanje i kad ingest upisuje između dva upita.
         conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
-        where, args = _filters(conn, params, today)
+        root = _requested_destination(conn, params)
+        where, args = _filters(conn, params, today, root)
         shown = _SHOWN.format(where=where)
 
         counts = conn.execute(
@@ -196,6 +197,7 @@ def search(params: SearchParams, today: date) -> SearchResponse:
     total: int = counts["priced"]
     listed: int = total + counts["unavailable"]
     return SearchResponse(
+        destination=root,
         data=[_card(row, params.adults, options.get(row["departure_id"], [])) for row in rows],
         total=total,
         page=params.page,
@@ -208,7 +210,10 @@ def search(params: SearchParams, today: date) -> SearchResponse:
 
 
 def _filters(
-    conn: psycopg.Connection[db.Row], params: SearchParams, today: date
+    conn: psycopg.Connection[db.Row],
+    params: SearchParams,
+    today: date,
+    root: DestinationOut | None,
 ) -> tuple[str, dict[str, Any]]:
     conditions = [
         _SHOWABLE,
@@ -249,9 +254,9 @@ def _filters(
     if params.price_max is not None:
         conditions.append("i.total_rsd <= %(price_max)s")
         args["price_max"] = _eur_to_rsd(conn, params.price_max)
-    if params.destination_id is not None or params.destination_slug is not None:
+    if root is not None:
         conditions.append("o.destination_id = ANY(%(destination_ids)s)")
-        args["destination_ids"] = _destination_subtree(conn, params)
+        args["destination_ids"] = _destination_subtree(conn, root.id)
     return " AND ".join(conditions), args
 
 
@@ -263,22 +268,34 @@ def _eur_to_rsd(conn: psycopg.Connection[db.Row], amount: Decimal) -> Decimal:
     return (amount * rate.rsd).quantize(_CENTS, rounding=ROUND_HALF_UP)
 
 
-def _destination_subtree(conn: psycopg.Connection[db.Row], params: SearchParams) -> list[int]:
+def _requested_destination(
+    conn: psycopg.Connection[db.Row], params: SearchParams
+) -> DestinationOut | None:
+    if params.destination_id is None and params.destination_slug is None:
+        return None
+    column = "id = %(id)s" if params.destination_id is not None else "slug = %(slug)s"
+    row = conn.execute(
+        f"SELECT id, name_sr, slug, country_code FROM destination WHERE {column}",
+        {"id": params.destination_id, "slug": params.destination_slug},
+    ).fetchone()
+    if row is None:
+        raise NotFoundError("Odredište", code="destination_not_found")
+    return DestinationOut(**row)
+
+
+def _destination_subtree(conn: psycopg.Connection[db.Row], root_id: int) -> list[int]:
     """Destinacija sa svim podređenim mestima."""
-    root = "id = %(id)s" if params.destination_id is not None else "slug = %(slug)s"
     rows = conn.execute(
-        f"""
+        """
         WITH RECURSIVE subtree AS (
-            SELECT id FROM destination WHERE {root}
+            SELECT id FROM destination WHERE id = %(id)s
             UNION
             SELECT d.id FROM destination d JOIN subtree t ON d.parent_id = t.id
         )
         SELECT id FROM subtree
         """,
-        {"id": params.destination_id, "slug": params.destination_slug},
+        {"id": root_id},
     ).fetchall()
-    if not rows:
-        raise NotFoundError("Odredište", code="destination_not_found")
     return [row["id"] for row in rows]
 
 

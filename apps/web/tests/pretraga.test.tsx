@@ -16,12 +16,9 @@ beforeEach(() => {
 });
 
 async function open(result: SearchResponse | Response, params: SearchParams = {}) {
-  fetchMock.mockImplementation(async (url: string) => {
-    if (url.includes('/api/destinations')) {
-      return Response.json({ data: [{ slug: 'hanioti', nameSr: 'Hanioti' }] });
-    }
-    return result instanceof Response ? result : Response.json(result);
-  });
+  fetchMock.mockImplementation(async () =>
+    result instanceof Response ? result : Response.json(result),
+  );
   render(await PretragaPage({ searchParams: Promise.resolve(params) }));
 }
 
@@ -150,10 +147,18 @@ it('greška API-ja nije prazan rezultat', async () => {
   expect(screen.queryByText(/Nema rezultata/)).toBeNull();
 });
 
-it('forma dobija ime destinacije, jer adresa nosi samo slug', async () => {
-  await open(results({ data: [offer()] }), { destinationSlug: 'hanioti' });
-  const input = screen.getByRole('combobox', { name: 'Destinacija' }) as HTMLInputElement;
-  expect(input.value).toBe('Hanioti');
+const destinationInput = () =>
+  screen.getByRole('combobox', { name: 'Destinacija' }) as HTMLInputElement;
+
+it('jedna pretraga je jedan zahtev, a ime mesta stiže u odgovoru', async () => {
+  await open(results({ destination: offer().destination }), { destinationSlug: 'hanioti' });
+  expect(destinationInput().value).toBe('Hanioti');
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it('uz grešku forma čuva mesto iz adrese', async () => {
+  await open(new Response(null, { status: 503 }), { destinationSlug: 'hanioti' });
+  expect(destinationInput().value).toBe('hanioti');
 });
 
 it('nema loading.tsx, jer sa njim promena adrese ne osvežava listu', () => {

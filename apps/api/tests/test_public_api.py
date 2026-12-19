@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 
 import pytest
+import uvicorn
 from fastapi.testclient import TestClient
 
 needs_db = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="nema DATABASE_URL")
@@ -82,6 +83,49 @@ def test_adrese_se_broje_odvojeno() -> None:
     assert limiter.retry_after("1.1.1.1", 1, now=0) is None
     assert limiter.retry_after("2.2.2.2", 1, now=0) is None
     assert limiter.retry_after("1.1.1.1", 1, now=0) == 60
+
+
+def _behind_uvicorn(address: str) -> TestClient:
+    """Aplikacija kako je uvicorn stvarno pokreće, sa konekcijom sa te adrese."""
+    config = uvicorn.Config(
+        "travelapi.app:app", forwarded_allow_ips="127.0.0.1,10.0.0.5", log_config=None
+    )
+    config.load()
+    return TestClient(config.loaded_app, client=(address, 50000))
+
+
+def test_posetioci_preko_web_servera_imaju_odvojena_ogranicenja(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from travelapi.config import settings
+
+    monkeypatch.setattr(settings, "api_rate_limit_per_minute", 2)
+    monkeypatch.setattr("travelapi.rate_limit.time.monotonic", lambda: 1000.0)
+    web = _behind_uvicorn("10.0.0.5")
+
+    def codes(forwarded: str) -> list[int]:
+        headers = {"X-Forwarded-For": forwarded}
+        return [web.get(_INVALID, headers=headers).status_code for _ in range(3)]
+
+    assert codes("1.1.1.1") == [422, 422, 429]
+    assert codes("2.2.2.2") == [422, 422, 429]
+    # Proxy dopisuje pravu adresu na kraj; ono što je posetilac sam poslao ostaje levo od nje.
+    assert codes("9.9.9.9, 1.1.1.1") == [429] * 3
+    # I kad zahtev weba prođe kroz proxy, adresa web servera se preskače.
+    assert codes("2.2.2.2, 10.0.0.5") == [429] * 3
+
+
+def test_lazno_zaglavlje_spolja_se_ignorise(monkeypatch: pytest.MonkeyPatch) -> None:
+    from travelapi.config import settings
+
+    monkeypatch.setattr(settings, "api_rate_limit_per_minute", 2)
+    monkeypatch.setattr("travelapi.rate_limit.time.monotonic", lambda: 1000.0)
+    stranger = _behind_uvicorn("6.6.6.6")
+    codes = [
+        stranger.get(_INVALID, headers={"X-Forwarded-For": f"1.1.1.{n}"}).status_code
+        for n in range(3)
+    ]
+    assert codes == [422, 422, 429]
 
 
 @needs_db

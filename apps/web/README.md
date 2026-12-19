@@ -7,6 +7,19 @@ koje web čita; `NEXT_PUBLIC_API_BASE_URL` ne postoji u kodu. Server ga prosleđ
 destinacija traži direktno od API-ja. Zato adresa mora da bude dostupna i iz pregledača, a adresa
 weba upisana u `cors_allowed_origins` u API-ju. Za početnu stranicu vrednost se čita pri `npm run build`.
 
+## Adresa posetioca
+
+API ograničava broj zahteva po posetiocu. Web mu zato uz svaki zahtev prosleđuje `X-Forwarded-For` koji je sam dobio.
+Da to radi i da ne može da se lažira, u produkciji treba:
+
+* ispred weba stoji proxy koji pravu adresu posetioca dopisuje na kraj zaglavlja. Next sam to ne radi: kad je otvoren
+  pravo prema internetu, zadržava ono što posetilac pošalje;
+* API se pokreće sa `FORWARDED_ALLOW_IPS`, spiskom adresa kojima uvicorn veruje: web server i svaki proxy ispred weba i
+  API-ja. Podrazumevano je samo `127.0.0.1`, što je dovoljno na jednom računaru. Nikad `*`. Zaglavlje sa bilo koje druge adrese
+  se ne čita.
+
+Ako je spisak nepotpun, svi posetioci dele jedno ograničenje.
+
 ## Tipovi iz API-ja
 
 `lib/api-types.ts` je generisan, ne menja se ručno. Posle izmene odgovora ili parametara API-ja:

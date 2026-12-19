@@ -743,6 +743,7 @@ export interface components {
         };
         /** SearchResponse */
         SearchResponse: {
+            destination: components["schemas"]["DestinationOut"] | null;
             /** Data */
             data: components["schemas"]["OfferCard"][];
             /** Total */

@@ -88,8 +88,7 @@ class Settings(BaseSettings):
 
     # javni /api/*
     cors_allowed_origins: list[str] = ["http://localhost:3000"]
-    # Po IP adresi. SSR pozivi iz Next.js-a dolaze sa JEDNE adrese, adrese web servera, pa
-    # ova vrednost važi za sve takve posetioce zajedno.
+    # Po IP adresi posetioca, i kad zahtev stigne preko web servera (vidi rate_limit.py).
     api_rate_limit_per_minute: int = 120
 
     # Koliko RSD za jedinicu valute kad u `exchange_rate` nema kursa. Služi SAMO za

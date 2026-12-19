@@ -122,6 +122,9 @@ def test_vila_penny_za_dvoje(client: TestClient) -> None:
         client, destinationSlug="hanioti", dateFrom="2027-05-20", dateTo="2027-05-20", adults=2
     )
     (card,) = body.pop("data")
+    destination = body.pop("destination")
+    assert destination == card["destination"]
+    assert (destination["slug"], destination["nameSr"]) == ("hanioti", "Hanioti")
     assert body == {
         "total": 1,
         "page": 1,
@@ -627,7 +630,7 @@ def test_sklanjanje_smestaja_se_radi_jednim_spajanjem(client: TestClient) -> Non
     from travelapi.search.models import SearchParams
 
     with db.transaction() as conn:
-        where, args = service._filters(conn, SearchParams(), date(2026, 8, 16))
+        where, args = service._filters(conn, SearchParams(), date(2026, 8, 16), None)
         shown = service._SHOWN.format(where=where)
         rows = conn.execute(f"EXPLAIN WITH {shown} SELECT id FROM shown", args).fetchall()
     plan = "\n".join(row["QUERY PLAN"] for row in rows)
