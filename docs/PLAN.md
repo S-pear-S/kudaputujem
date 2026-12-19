@@ -29,7 +29,7 @@ slojeve, pa se tek onda siri). Najrizicniji spoj ide prvi. Sadrzaj NALOG faza se
 se rasporedjuje u prekretnice.
 
 ### M0. Temelj (u toku, skoro gotov)
-Kapije za git (commit-msg), petlja Cowork i Claude Code, odvojena test baza, dozvola kao podatak
+Kapije za git (commit-msg), petlja planera i izvrsioca, odvojena test baza, dozvola kao podatak
 (V5), tacnost cene u adapterima (C1, R2). **Izlaz:** pun pytest prolazi na test bazi, nijedna
 cena sa separatorom hiljada nije pogresna.
 
@@ -78,12 +78,12 @@ projekat postane velik), drugi trzisni regioni.
 
 ## 3. Kako radimo
 
-* **Uloge.** Vlasnik: proizvodne i pravne odluke, spajanje grane. Cowork: plan, zadaci, pregled
-  svakog rezultata sa dokazom. Claude Code: izvrsavanje u petlji preko `.agent-posta/RAD.md`.
+* **Uloge.** Vlasnik: proizvodne i pravne odluke, spajanje grane. Planer: plan, zadaci, pregled
+  svakog rezultata sa dokazom. Izvrsilac: izvrsavanje u petlji preko `.agent-posta/RAD.md`.
 * **Velicina zadatka.** Jedan zadatak je jedan proverljiv korak, oko pola sata ljudskog rada,
   jedan commit (ili mali niz commitova sa jasnom granicom). Plan, pa jedan korak, pa test, pa
   pregled (blok 33.11).
-* **Dokaz, ne izvestaj.** Svaki zadatak nosi komandu za proveru, a Cowork je sam ponavlja nad
+* **Dokaz, ne izvestaj.** Svaki zadatak nosi komandu za proveru, a planer je sam ponavlja nad
   gitom (Z59). Kapija i test se dokazuju tako sto se pokaze da padaju kad treba (Z63).
 * **Plan se proverava, ne samo pise.** Istrazivanja o agentima pokazuju da agenti cesto ne prate
   zadati plan i da su dugi zadaci i dalje slaba tacka, pa se plan razbija na kratke zadatke sa
@@ -95,7 +95,7 @@ projekat postane velik), drugi trzisni regioni.
 
 | # | Odluka | Potrebna pre |
 |---|---|---|
-| 1 | Verdikt uslova koriscenja za soleazur i oktopod (Cowork cita uslove i predlaze) | zivog skrepovanja |
+| 1 | Verdikt uslova koriscenja za soleazur i oktopod (planer cita uslove i predlaze) | zivog skrepovanja |
 | 2 | Domen i kontakt mejl za User-Agent | zivog skrepovanja, M5 |
 | 3 | Nacin prikaza rezultata i kombinovanja | M4 (deo vec u M1) |
 | 4 | Jedno znacenje kapacitetnih kolona | M2 |
@@ -116,8 +116,8 @@ projekat postane velik), drugi trzisni regioni.
 ## 6. Sledeci zadaci (detalji, redosled)
 
 1. 009: tacnost cene u adapterima (u radu).
-2. Jedan izvor istine: docs/PROJEKAT.md, CLAUDE.md skracen na orijentaciju.
-3. Vlasnik: verdikt uslova za soleazur i oktopod (Cowork priprema predlog).
+2. Jedan izvor istine: docs/ISTORIJA.md, CLAUDE.md skracen na orijentaciju.
+3. Vlasnik: verdikt uslova za soleazur i oktopod (planer priprema predlog).
 4. M1: Python `/api/search` za minimalan upit, sa testom nad test bazom.
 5. M1: forma sa poljem destinacije i lista rezultata sa dubinskim linkom.
 6. M1: generisani tipovi, CORS, API_URL, pa prikaz od kraja do kraja nad fixture podacima.
