@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, Query, Response
 
 from ..config import settings
+from ..response_cache import cache
 from . import service
 from .models import SearchParams, SearchResponse
 
@@ -20,14 +21,9 @@ def today_in_belgrade() -> date:
     return settings.preview_today or datetime.now(ZoneInfo("Europe/Belgrade")).date()
 
 
-@router.get("/search")
+@router.get("/search", response_model=SearchResponse)
 def search(
     params: Annotated[SearchParams, Query()],
     today: Annotated[date, Depends(today_in_belgrade)],
-    response: Response,
-) -> SearchResponse:
-    result = service.search(params, today)
-    # Samo uspešan odgovor; greška se ne kešira. Vary jer CORS zaglavlje zavisi od origina.
-    response.headers["Cache-Control"] = f"public, max-age={settings.search_cache_seconds}"
-    response.headers["Vary"] = "Origin"
-    return result
+) -> Response:
+    return cache.get_or_make((params, today), lambda: service.search(params, today))

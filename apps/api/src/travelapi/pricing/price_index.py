@@ -26,6 +26,7 @@ from psycopg.types.json import Jsonb
 from travelcore.enums import FxSource, PriceSlot, PricingBasis
 
 from .. import db
+from ..response_cache import data_changed
 from .exchange import Rate, latest_rate
 from .occupancy import MAX_ADULTS, OccupancySolver, PriceOption, Solution
 
@@ -131,6 +132,8 @@ def apply_latest_rates() -> dict[str, int]:
                 },
             ).rowcount
             log.info("Kurs %s je sada %s, redova: %d", currency, rate.rsd, changed[currency])
+        if changed:
+            data_changed(conn)
     return changed
 
 
@@ -160,6 +163,8 @@ def rebuild_all() -> int:
     for offer_id in offer_ids:
         with db.transaction() as conn:
             total += rebuild_offer(conn, offer_id)
+    with db.transaction() as conn:
+        data_changed(conn)
     log.info("Indeks cena: %d ponuda, %d redova", len(offer_ids), total)
     return total
 

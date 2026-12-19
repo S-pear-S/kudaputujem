@@ -1,0 +1,153 @@
+"""Keš gotovih odgovora javnih ruta, u memoriji procesa (docs/design/brzina-v1.md, odeljak 7).
+
+Ponude se menjaju jednom dnevno, pa isti upit između dva kruga ima isti odgovor. Sve se odbacuje kad
+se promeni verzija podataka u bazi: na kraju uspešnog kruga i posle primene novog kursa. Verzija je
+u bazi, a ne u memoriji, jer kurs primenjuje poseban program, a API može da radi u više procesa.
+
+Uz verziju se čita i spisak uključenih izvora: agencija koja traži uklanjanje nestaje odmah.
+
+Ono što se menja bez nove verzije (broj klikova, svežina) kasni najviše koliko i rok. Rok zajedno sa
+rokom na CDN-u iznosi sat i po, koliko je vlasnik dozvolio (ADR 0006, tačka 19).
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from collections import OrderedDict
+from collections.abc import Callable, Hashable
+from threading import Lock
+
+import psycopg
+from fastapi import Response
+from pydantic import BaseModel
+
+from . import db
+from .config import settings
+
+log = logging.getLogger(__name__)
+
+_Version = tuple[int, tuple[int, ...]]
+
+
+def data_changed(conn: psycopg.Connection[db.Row]) -> None:
+    """Poziva se u transakciji koja je promenila podatke, pa verzija važi tek sa njima."""
+    conn.execute("UPDATE data_version SET version = version + 1")
+
+
+def _read_version() -> _Version | None:
+    with db.public_transaction() as conn:
+        row = conn.execute(
+            """
+            SELECT version, ARRAY(
+                SELECT s.id FROM source s JOIN agency a ON a.id = s.agency_id
+                WHERE s.is_enabled AND a.is_active ORDER BY s.id
+            ) AS sources
+            FROM data_version
+            """
+        ).fetchone()
+    return None if row is None else (row["version"], tuple(row["sources"]))
+
+
+class ResponseCache:
+    def __init__(self) -> None:
+        self._lock = Lock()  # rute rade u više niti
+        self._version: _Version | None = None
+        self._checked_at = float("-inf")
+        #: Od najdavnije traženog: (kad je nastao, telo odgovora).
+        self._entries: OrderedDict[Hashable, tuple[float, bytes]] = OrderedDict()
+        self._size = 0
+
+    def get_or_make(self, key: Hashable, make: Callable[[], BaseModel]) -> Response:
+        """Odgovor iz keša, ili nov. `key` mora da sadrži sve od čega odgovor zavisi."""
+        if settings.response_cache_seconds <= 0:
+            return _response(_render(make()))
+        version = self._current_version()
+        body = self._get(key)
+        if body is None:
+            body = _render(make())
+            self._put(key, body, version)
+        return _response(body)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._checked_at = float("-inf")
+            self._drop_all()
+
+    def _current_version(self) -> _Version | None:
+        now = time.monotonic()
+        with self._lock:
+            if now - self._checked_at < settings.response_cache_check_seconds:
+                return self._version
+            self._checked_at = now
+        try:
+            version = _read_version()
+        except psycopg.Error as error:
+            # Sačuvani odgovori važe do svog roka i kad baza ne stiže da odgovori.
+            log.warning("Verzija podataka nije pročitana: %s", type(error).__name__)
+            return self._version
+        with self._lock:
+            if version != self._version:
+                self._drop_all()
+                self._version = version
+            return version
+
+    def _get(self, key: Hashable) -> bytes | None:
+        with self._lock:
+            entry = self._entries.get(key)
+            if entry is None:
+                return None
+            created_at, body = entry
+            if time.monotonic() - created_at >= settings.response_cache_seconds:
+                self._remove(key)
+                return None
+            self._entries.move_to_end(key)
+            return body
+
+    def _put(self, key: Hashable, body: bytes, version: _Version | None) -> None:
+        if len(body) > settings.response_cache_max_bytes:
+            return
+        with self._lock:
+            if version != self._version:
+                return  # podaci su se promenili dok je odgovor računat
+            self._remove(key)
+            self._entries[key] = (time.monotonic(), body)
+            self._size += len(body)
+            while self._size > settings.response_cache_max_bytes:
+                self._remove(next(iter(self._entries)))
+
+    def _remove(self, key: Hashable) -> None:
+        entry = self._entries.pop(key, None)
+        if entry is not None:
+            self._size -= len(entry[1])
+
+    def _drop_all(self) -> None:
+        self._entries.clear()
+        self._size = 0
+
+
+def _render(result: BaseModel) -> bytes:
+    return result.model_dump_json(by_alias=True).encode()
+
+
+def _response(body: bytes) -> Response:
+    """Samo uspešan odgovor nosi ova zaglavlja; greška se nigde ne čuva."""
+    return Response(
+        body,
+        media_type="application/json",
+        headers={
+            "Cache-Control": f"public, max-age={settings.search_cache_seconds}",
+            # Posebno zaglavlje, jer `s-maxage` na Cloudflare-u isključuje `stale-while-revalidate`.
+            "CDN-Cache-Control": (
+                f"public, max-age={settings.cdn_cache_seconds}, "
+                f"stale-while-revalidate={settings.cdn_stale_seconds}"
+            ),
+            # CORS zaglavlje inače ide samo uz zahtev koji ima Origin. Cloudflare ne gleda `Vary:
+            # Origin`, pa bi odgovor sačuvan bez njega svima pokvario predloge mesta.
+            "Access-Control-Allow-Origin": settings.cors_allowed_origins[0],
+            "Vary": "Origin",
+        },
+    )
+
+
+cache = ResponseCache()

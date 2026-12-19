@@ -23,6 +23,7 @@ from .. import db
 from ..common.from_db import from_db
 from ..config import settings
 from ..errors import BadRequestError, NotFoundError
+from ..response_cache import data_changed
 from .models import FinishRunRequest, FinishRunResponse, StartRunRequest, StartRunResponse
 
 log = logging.getLogger(__name__)
@@ -193,6 +194,8 @@ def finish(run_id: int, request: FinishRunRequest) -> FinishRunResponse:
         )
 
         _update_source_health(conn, source_id, final_status)
+        if final_status is CrawlStatus.OK:
+            data_changed(conn)
 
     message = _finish_message(final_status, expired, items_seen, len(request.failed_pages))
     log.info("Runda %d završena: %s (%s)", run_id, final_status.value, message)

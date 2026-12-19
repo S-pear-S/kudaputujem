@@ -103,3 +103,11 @@ def fresh_clicks() -> Iterator[None]:
     seen.reset()
     yield
     seen.reset()
+
+
+@pytest.fixture(autouse=True)
+def without_response_cache(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Testovi menjaju bazu i odmah ponavljaju isti upit. Keš proverava test_response_cache.py."""
+    from travelapi.config import settings
+
+    monkeypatch.setattr(settings, "response_cache_seconds", 0)

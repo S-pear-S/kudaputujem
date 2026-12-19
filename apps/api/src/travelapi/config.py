@@ -86,7 +86,15 @@ class Settings(BaseSettings):
     # Rok za jedan upit i za čekanje na slobodnu vezu, samo na javnim rutama. Posle njega ide 503.
     public_query_timeout_seconds: float = 5
 
-    # Koliko sekundi browser sme da čuva odgovor pretrage i predloga destinacija.
+    # Keš odgovora javnih ruta. Posetilac sme da vidi odgovor star najviše sat i po
+    # (docs/decisions/0006, tačka 19), pa zbir prva tri roka ne sme da pređe 5400 s.
+    response_cache_seconds: int = 1500  # u memoriji API-ja; 0 isključuje keš
+    cdn_cache_seconds: int = 300
+    cdn_stale_seconds: int = 3600  # CDN još toliko sme da da star odgovor dok traži nov
+    response_cache_max_bytes: int = 32 * 1024 * 1024
+    # Koliko često se proverava da li su podaci promenjeni.
+    response_cache_check_seconds: float = 5
+    # Koliko sekundi browser sme da čuva odgovor.
     search_cache_seconds: int = 60
 
     # javni /api/*

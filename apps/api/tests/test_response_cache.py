@@ -1,0 +1,309 @@
+"""Keš odgovora u memoriji API-ja (docs/design/brzina-v1.md, odeljak 7)."""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Iterator
+from datetime import date, timedelta
+from decimal import Decimal
+from typing import Any
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import BaseModel
+from travelcore.enums import BoardType, ProductKind, TransportType
+from travelcore.models import AccommodationIn, DepartureIn, IngestBatch, OfferIn, PriceIn
+
+DATABASE_URL = os.environ.get("DATABASE_URL")
+pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="nema DATABASE_URL")
+
+_SLUG = "soleazur-grcka"
+_JULY = date(2097, 7, 1)
+_WEB = "http://localhost:3000"
+_today = {"value": date(2097, 1, 1)}
+
+
+@pytest.fixture(autouse=True)
+def caching(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Ostali testovi rade bez keša (conftest.py). Ovde se verzija proverava na svaki zahtev."""
+    from travelapi.config import settings
+    from travelapi.response_cache import cache
+
+    monkeypatch.setattr(settings, "response_cache_seconds", 1500)
+    monkeypatch.setattr(settings, "response_cache_check_seconds", 0)
+    cache.clear()
+    yield
+    cache.clear()
+
+
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    from travelapi.app import app
+    from travelapi.config import settings
+    from travelapi.search.router import today_in_belgrade
+
+    _today["value"] = date(2097, 1, 1)
+    app.dependency_overrides[today_in_belgrade] = lambda: _today["value"]
+    yield TestClient(app, headers={"X-Api-Key": settings.ingest_api_key})
+    app.dependency_overrides.clear()
+
+
+def _execute(query: str, **args: Any) -> list[dict[str, Any]]:
+    from travelapi import db
+
+    with db.transaction() as conn:
+        cursor = conn.execute(query, args)
+        return cursor.fetchall() if cursor.description else []
+
+
+def _start(client: TestClient) -> int:
+    run_id: int = client.post("/internal/runs", json={"source_slug": _SLUG}).json()["run_id"]
+    return run_id
+
+
+def _finish(client: TestClient, run_id: int, **fields: Any) -> str:
+    response = client.post(f"/internal/runs/{run_id}/finish", json=fields)
+    status: str = response.json()["status"]
+    return status
+
+
+@pytest.fixture
+def offer_id(client: TestClient) -> int:
+    offer = OfferIn(
+        source_slug=_SLUG,
+        external_id="kes",
+        title="Stari naslov",
+        url="https://primer.rs/kes",
+        destination_raw="Hanioti",
+        product_kind=ProductKind.PACKAGE,
+        accommodation=AccommodationIn(name="Vila Plava Laguna"),
+        board_type=BoardType.BB,
+        transport_type=TransportType.BUS,
+        departures=[
+            DepartureIn(
+                start_date=_JULY,
+                end_date=_JULY + timedelta(days=10),
+                transport_type=TransportType.BUS,
+                prices=[PriceIn(room_code="1/2", amount=Decimal(100), currency="EUR")],
+            )
+        ],
+    )
+    batch = IngestBatch(run_id=_start(client), source_slug=_SLUG, offers=[offer])
+    result = client.post("/internal/ingest/offers", json=batch.model_dump(mode="json"))
+    assert result.json()["failed"] == 0, result.text
+    found: int = _execute("SELECT id FROM offer WHERE title = 'Stari naslov'")[0]["id"]
+    return found
+
+
+def _titles(client: TestClient, offer_id: int, **params: Any) -> tuple[str, str]:
+    (card,) = client.get("/api/search", params=params).json()["data"]
+    return card["title"], client.get(f"/api/offers/{offer_id}", params=params).json()["title"]
+
+
+_OLD = ("Stari naslov", "Stari naslov")
+_NEW = ("Nov naslov", "Nov naslov")
+
+
+def _rename() -> None:
+    _execute("UPDATE offer SET title = 'Nov naslov' WHERE title = 'Stari naslov'")
+
+
+def test_isti_upit_drugi_put_je_iz_kesa(client: TestClient, offer_id: int) -> None:
+    assert _titles(client, offer_id) == _OLD
+    _rename()
+    assert _titles(client, offer_id) == _OLD
+    assert _titles(client, offer_id, adults=2) == _OLD  # podrazumevana vrednost je isti upit
+    assert _titles(client, offer_id, adults=4) == _NEW  # drugi upit ima svoj odgovor
+
+
+def test_predlozi_mesta_su_iz_kesa(client: TestClient) -> None:
+    def name() -> str:
+        found: str = client.get("/api/destinations?q=hanioti").json()["data"][0]["nameSr"]
+        return found
+
+    assert name() == "Hanioti"
+    _execute("UPDATE destination SET name_sr = 'Hanioti 2' WHERE slug = 'hanioti'")
+    try:
+        assert name() == "Hanioti"
+    finally:
+        _execute("UPDATE destination SET name_sr = 'Hanioti' WHERE slug = 'hanioti'")
+
+
+@pytest.mark.parametrize(
+    ("fields", "status", "titles"),
+    [
+        ({"status": "OK", "force": True}, "OK", _NEW),
+        ({"status": "FAILED"}, "FAILED", _OLD),
+        ({"status": "OK", "pages_fetched": 1, "failed_pages": ["a", "b"]}, "SUSPECT", _OLD),
+    ],
+)
+def test_kes_se_brise_na_kraju_uspesnog_kruga(
+    client: TestClient, offer_id: int, fields: dict[str, Any], status: str, titles: tuple[str, str]
+) -> None:
+    run_id = _execute("SELECT max(id) AS id FROM crawl_run")[0]["id"]
+    assert _titles(client, offer_id) == _OLD
+    _rename()
+    assert _finish(client, run_id, **fields) == status
+    assert _titles(client, offer_id) == titles
+
+
+def test_kes_se_brise_kad_se_primeni_nov_kurs(client: TestClient, offer_id: int) -> None:
+    from travelapi.pricing.price_index import apply_latest_rates
+
+    apply_latest_rates()
+    assert _titles(client, offer_id) == _OLD
+    _rename()
+    assert apply_latest_rates() == {}
+    assert _titles(client, offer_id) == _OLD  # kurs je isti
+    _execute(
+        "INSERT INTO exchange_rate (currency, rate_date, rate_rsd) "
+        "VALUES ('EUR', DATE '2097-01-01', 118)"
+    )
+    try:
+        assert "EUR" in apply_latest_rates()
+        assert _titles(client, offer_id) == _NEW
+    finally:
+        _execute("DELETE FROM exchange_rate WHERE rate_date = DATE '2097-01-01'")
+
+
+def test_uklonjena_agencija_nestaje_odmah(client: TestClient, offer_id: int) -> None:
+    """Uklanjanje na zahtev agencije ne čeka istek keša (ADR 0006, posledice)."""
+    assert _titles(client, offer_id) == _OLD
+    _execute("UPDATE source SET is_enabled = FALSE WHERE slug = %(slug)s", slug=_SLUG)
+    try:
+        assert client.get("/api/search").json()["data"] == []
+        assert client.get(f"/api/offers/{offer_id}").status_code == 404
+    finally:
+        _execute("UPDATE source SET is_enabled = TRUE WHERE slug = %(slug)s", slug=_SLUG)
+
+
+def test_nov_dan_je_nov_odgovor(client: TestClient, offer_id: int) -> None:
+    assert _titles(client, offer_id) == _OLD
+    _rename()
+    _today["value"] += timedelta(days=1)
+    assert _titles(client, offer_id) == _NEW
+
+
+def test_odgovor_iz_kesa_je_istovetan(
+    client: TestClient, offer_id: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from travelapi.config import settings
+
+    for path in ("/api/search", f"/api/offers/{offer_id}", "/api/destinations?q=ha"):
+        first, second = client.get(path), client.get(path)
+        monkeypatch.setattr(settings, "response_cache_seconds", 0)
+        plain = client.get(path)
+        monkeypatch.setattr(settings, "response_cache_seconds", 1500)
+        assert first.content == second.content == plain.content
+        assert dict(first.headers) == dict(second.headers) == dict(plain.headers)
+
+
+@pytest.mark.parametrize("origin", [None, _WEB, "https://zlo.rs"])
+def test_zaglavlja_za_cdn(client: TestClient, offer_id: int, origin: str | None) -> None:
+    for path in ("/api/search", f"/api/offers/{offer_id}", "/api/destinations?q=ha"):
+        headers = client.get(path, headers={"Origin": origin} if origin else {}).headers
+        assert headers["cache-control"] == "public, max-age=60"
+        assert headers["cdn-cache-control"] == "public, max-age=300, stale-while-revalidate=3600"
+        # Cloudflare ne gleda `Vary: Origin`: jedan odgovor bez ovoga bi svima pokvario predloge.
+        assert headers["access-control-allow-origin"] == _WEB
+    missing = client.get("/api/offers/9223372036854775807").headers
+    assert "cdn-cache-control" not in missing
+    assert "cache-control" not in missing
+
+
+def test_ukupna_starost_je_najvise_sat_i_po() -> None:
+    from travelapi.config import Settings
+
+    fields = Settings.model_fields
+    total = sum(
+        fields[name].default
+        for name in ("response_cache_seconds", "cdn_cache_seconds", "cdn_stale_seconds")
+    )
+    assert total <= 90 * 60
+
+
+class _Body(BaseModel):
+    text: str
+
+
+def _count(calls: list[str], text: str) -> _Body:
+    calls.append(text)
+    return _Body(text=text)
+
+
+def test_rok_i_velicina(monkeypatch: pytest.MonkeyPatch) -> None:
+    from travelapi.config import settings
+    from travelapi.response_cache import ResponseCache
+
+    now = 1000.0
+    monkeypatch.setattr("travelapi.response_cache.time.monotonic", lambda: now)
+    cache, calls = ResponseCache(), list[str]()
+
+    def get(key: str, size: int = 10) -> None:
+        cache.get_or_make(key, lambda: _count(calls, key * size))
+
+    get("a")
+    now += 1499
+    get("a")
+    assert len(calls) == 1
+    now += 2
+    get("a")
+    assert len(calls) == 2
+
+    # Staje dva od tri: izlazi onaj koji najduže nije tražen.
+    monkeypatch.setattr(settings, "response_cache_max_bytes", 250)
+    calls.clear()
+    cache.clear()
+    for key in ("a", "b", "a", "c", "a", "c", "b"):
+        get(key, 100)
+    assert [call[0] for call in calls] == ["a", "b", "c", "b"]
+    get("d", 1000)  # veći od celog keša: ne ulazi i ne izbacuje ostale
+    get("b", 100)
+    assert len(calls) == 5
+
+
+def test_greska_se_ne_pamti() -> None:
+    from travelapi.response_cache import ResponseCache
+
+    cache, calls = ResponseCache(), list[str]()
+
+    def fail() -> _Body:
+        raise ValueError
+
+    with pytest.raises(ValueError):
+        cache.get_or_make("a", fail)
+    cache.get_or_make("a", lambda: _count(calls, "a"))
+    assert calls == ["a"]
+
+
+def test_odgovor_racunat_preko_kraja_kruga_se_ne_pamti() -> None:
+    """Upit je pročitao staro stanje, a krug je završen pre nego što je odgovor upisan u keš."""
+    from travelapi import db
+    from travelapi.response_cache import ResponseCache, data_changed
+
+    cache, calls = ResponseCache(), list[str]()
+
+    def slow() -> _Body:
+        with db.transaction() as conn:
+            data_changed(conn)
+        cache.get_or_make("drugi", lambda: _Body(text="drugi posetilac vidi novu verziju"))
+        return _count(calls, "staro")
+
+    cache.get_or_make("a", slow)
+    cache.get_or_make("a", lambda: _count(calls, "novo"))
+    assert calls == ["staro", "novo"]
+
+
+def test_bez_provere_verzije_sajt_i_dalje_radi(monkeypatch: pytest.MonkeyPatch) -> None:
+    from travelapi.response_cache import ResponseCache
+
+    cache, calls = ResponseCache(), list[str]()
+    cache.get_or_make("a", lambda: _count(calls, "a"))
+
+    def broken() -> None:
+        raise psycopg.OperationalError("baza ne radi")
+
+    monkeypatch.setattr("travelapi.response_cache._read_version", broken)
+    cache.get_or_make("a", lambda: _count(calls, "a"))
+    assert calls == ["a"]
