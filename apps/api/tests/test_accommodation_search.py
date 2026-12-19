@@ -173,6 +173,21 @@ def test_tacno_pa_pocetak_pa_rec_pa_slicno(client: TestClient) -> None:
     ]
 
 
+@pytest.mark.parametrize("q", ["zaharla", "захарла", "vila zaharla", "lasi"])
+def test_greska_u_jednoj_reci_imena(client: TestClient, q: str) -> None:
+    """Agencija u ime upisuje i mesto, pa celo ime nije slično upisanoj reči."""
+    _ingest(client, "Prva", AccommodationIn(name="Vila Zaharula, Lassi"))
+    assert [(a["name"], a["similar"]) for a in _suggest(client, q)] == [
+        ("Vila Zaharula, Lassi", True)
+    ]
+
+
+def test_slicno_celo_ime_je_ispred_slicne_reci(client: TestClient) -> None:
+    for name in ("Amazon Marinna Beach", "Marinna"):
+        _ingest(client, name, AccommodationIn(name=name))
+    assert _names(client, "marina") == ["Marinna", "Amazon Marinna Beach"]
+
+
 def test_smestaj_koji_ceka_odluku_se_ne_nudi(client: TestClient) -> None:
     # Ime od jedne reči se ne spaja samo, nego čeka vlasnika (ADR 0007).
     sure = _ingest(client, "Prva", AccommodationIn(name="Vila Marijana"))

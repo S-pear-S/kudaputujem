@@ -31,24 +31,30 @@ class AccommodationSuggestion(ApiOut):
 # Ime koje čeka odluku (PENDING) je možda duplikat, pa se po njemu ne nudi. Smeštaj bez poznatog
 # mesta nikad nema potvrđeno ime.
 #
+# Sličnost se meri prema najsličnijim rečima imena, a ne prema celom: agencija u ime upisuje i mesto
+# ("Vila Zaharula, Lassi"). Sličnost celog imena samo odlučuje između jednakih.
+#
 # Red u `best` je isti kao na kraju, pa Postgres broji ponude samo dok ne nađe dovoljno smeštaja sa
 # aktivnom ponudom, a ne za svaki koji počinje na upisano slovo.
 _SUGGEST = f"""
     WITH match AS (
-        SELECT accommodation_id, name, similarity(name, %(q)s) AS score, {MATCH_RANK} AS rank
+        SELECT accommodation_id, name, {MATCH_RANK} AS rank,
+               strict_word_similarity(%(q)s, name) AS score
         FROM (
             SELECT accommodation_id, normalized AS name FROM accommodation_alias
             WHERE status = 'CONFIRMED' AND accommodation_id IS NOT NULL
         ) n
     ), best AS (
-        SELECT accommodation_id, name, rank, CASE WHEN rank = 3 THEN -score END AS distance
+        SELECT accommodation_id, name, rank,
+               CASE WHEN rank = 3 THEN -score END AS distance,
+               CASE WHEN rank = 3 THEN -similarity(name, %(q)s) END AS whole_distance
         FROM (
             SELECT DISTINCT ON (accommodation_id) *
             FROM match
             WHERE rank < 3 OR score >= %(min_similarity)s::real
-            ORDER BY accommodation_id, rank, score DESC
+            ORDER BY accommodation_id, rank, score DESC, similarity(name, %(q)s) DESC
         ) one
-        ORDER BY rank, distance, name, accommodation_id
+        ORDER BY rank, distance, whole_distance, name, accommodation_id
     )
     SELECT acc.id, acc.name, acc.kind, acc.stars, p.name_sr AS place, c.name_sr AS country,
            active.offers AS active_offers, b.rank = 3 AS similar
@@ -68,7 +74,7 @@ _SUGGEST = f"""
           )
     ) active
     WHERE active.offers > 0
-    ORDER BY b.rank, b.distance, b.name, b.accommodation_id
+    ORDER BY b.rank, b.distance, b.whole_distance, b.name, b.accommodation_id
     LIMIT %(limit)s
 """
 
@@ -76,7 +82,7 @@ _SUGGEST = f"""
 def suggest_accommodations(
     conn: psycopg.Connection[db.Row], q: str, today: date
 ) -> list[AccommodationSuggestion]:
-    """Isto pravilo kao za mesta, nad skraćenim imenom: "hotel" i "vila" nisu deo imena."""
+    """Isto pravilo i prag kao za mesta, nad skraćenim imenom: "hotel" i "vila" nisu deo imena."""
     canonical = canonical_accommodation_name(q)
     if not canonical:
         return []
