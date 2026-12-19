@@ -93,16 +93,15 @@ WITHOUT_TRANSPORT = "(o.product_kind = 'ACCOMMODATION' OR d.transport_type IN ('
 # Uslov na `c` je unutar NOT EXISTS, a ne `OR` ispred njega: samo tako ga Postgres izvršava kao
 # jedno spajanje, umesto da za svaki red čita ceo skup (docs/design/brzina-v1.md).
 #
+# Kroz ove korake prolaze svi vidljivi termini, pa nose samo kolone za filter i sortiranje. Sa
+# naslovima i sobama bi skup izašao iz radne memorije na disk.
+#
 # Neaktivan termin izlazi samo kad ponuda nema nijedan aktivan koji odgovara filterima.
 _SHOWN = f"""
     matching AS (
-        SELECT o.id, o.title, o.slug, o.url, o.last_seen_at, o.accommodation_id, o.destination_id,
-               a.id AS agency_id, a.name AS agency_name, a.slug AS agency_slug,
-               d.id AS departure_id, d.start_date, d.end_date, d.nights,
-               d.transport_type, COALESCE(d.board_type, o.board_type) AS board_type,
-               d.departure_place_raw,
-               NOT {WITHOUT_TRANSPORT} AS transport_included,
-               i.total_rsd, i.total_amount, i.currency, i.plan, st.state,
+        SELECT o.id, o.agency_id, o.accommodation_id, o.last_seen_at,
+               d.id AS departure_id, d.start_date, d.nights,
+               NOT {WITHOUT_TRANSPORT} AS transport_included, i.total_rsd, st.state,
                bool_or(st.state = 'ACTIVE') OVER (PARTITION BY o.id) AS offer_is_active
         {FROM} {DEPARTURE_STATE} WHERE {{where}}
     ), candidate AS (
@@ -148,50 +147,52 @@ def search(params: SearchParams, today: date) -> SearchResponse:
         where, args = _filters(conn, params, today, root)
         shown = _SHOWN.format(where=where)
 
-        counts = conn.execute(
-            f"""
-            WITH {shown}
-            SELECT count(DISTINCT id) FILTER (WHERE offer_is_active) AS matching,
-                   count(DISTINCT id) FILTER (
-                       WHERE offer_is_active AND total_rsd IS NOT NULL
-                   ) AS priced,
-                   count(DISTINCT id) FILTER (
-                       WHERE NOT offer_is_active AND total_rsd IS NOT NULL
-                   ) AS unavailable
-            FROM shown
-            """,
-            args,
-        ).fetchone()
-        if counts is None:  # pragma: no cover — agregat bez GROUP BY uvek vraća jedan red
-            raise RuntimeError("brojanje ponuda nije vratilo red")
-
         direction = params.sort_dir.sql
-        # Ponudu predstavlja najjeftiniji termin, a kod sortiranja po datumu prvi po redu.
+        order = f"offer_is_active DESC, {params.sort_by.sql} {direction} NULLS LAST, id"
+        # Ponudu predstavlja najjeftiniji termin, a kod sortiranja po datumu prvi po redu. Termin
+        # bez cene je na redu tek kad ponuda nema nijedan sa cenom; takva se broji, a ne izlazi.
         shown_first = f"start_date {direction}, " if params.sort_by is SortBy.DATE else ""
-        rows = conn.execute(
+        found = conn.execute(
             f"""
-            WITH {shown}, chosen AS (
+            WITH {shown}, chosen AS MATERIALIZED (
                 SELECT DISTINCT ON (id)
-                       *, count(*) OVER (PARTITION BY id) AS matching_departures
-                FROM shown WHERE total_rsd IS NOT NULL
-                ORDER BY id, {shown_first}total_rsd, start_date, departure_id
+                       *, count(total_rsd) OVER (PARTITION BY id) AS matching_departures
+                FROM shown
+                ORDER BY id, total_rsd IS NULL, {shown_first}total_rsd, start_date, departure_id
+            ), totals AS (
+                SELECT count(*) FILTER (WHERE offer_is_active) AS matching,
+                       count(*) FILTER (WHERE offer_is_active AND total_rsd IS NOT NULL) AS priced,
+                       count(*) FILTER (
+                           WHERE NOT offer_is_active AND total_rsd IS NOT NULL
+                       ) AS unavailable
+                FROM chosen
             ), page AS (
-                SELECT * FROM chosen
-                ORDER BY offer_is_active DESC, {params.sort_by.sql} {direction} NULLS LAST, id
+                SELECT *, row_number() OVER (ORDER BY {order}) AS position
+                FROM chosen WHERE total_rsd IS NOT NULL
+                ORDER BY {order}
                 LIMIT %(limit)s OFFSET %(offset)s
+            ), card AS (
+                SELECT page.*, o.title, o.slug, o.url, o.destination_id,
+                       a.name AS agency_name, a.slug AS agency_slug,
+                       d.end_date, d.transport_type, d.departure_place_raw,
+                       COALESCE(d.board_type, o.board_type) AS board_type,
+                       i.total_amount, i.currency, i.plan,
+                       acc.name AS accommodation_name, acc.stars,
+                       dest.name_sr AS destination_name, dest.slug AS destination_slug,
+                       dest.country_code,
+                       {HAS_MANDATORY_SURCHARGES.format(
+                           offer="page.id", departure="page.departure_id"
+                       )},
+                       {CLICKS.format(offer="page.id")}
+                FROM page
+                JOIN offer o ON o.id = page.id
+                JOIN agency a ON a.id = o.agency_id
+                JOIN departure d ON d.id = page.departure_id
+                JOIN departure_price_index i ON i.departure_id = d.id AND i.pax = %(adults)s
+                LEFT JOIN accommodation acc ON acc.id = o.accommodation_id
+                LEFT JOIN destination dest ON dest.id = o.destination_id
             )
-            SELECT page.*,
-                   acc.name AS accommodation_name, acc.stars,
-                   dest.name_sr AS destination_name, dest.slug AS destination_slug,
-                   dest.country_code,
-                   {HAS_MANDATORY_SURCHARGES.format(
-                       offer="page.id", departure="page.departure_id"
-                   )},
-                   {CLICKS.format(offer="page.id")}
-            FROM page
-            LEFT JOIN accommodation acc ON acc.id = page.accommodation_id
-            LEFT JOIN destination dest ON dest.id = page.destination_id
-            ORDER BY offer_is_active DESC, {params.sort_by.sql} {direction} NULLS LAST, page.id
+            SELECT * FROM totals LEFT JOIN card ON TRUE ORDER BY position
             """,
             {
                 **args,
@@ -199,6 +200,9 @@ def search(params: SearchParams, today: date) -> SearchResponse:
                 "offset": (params.page - 1) * params.page_size,
             },
         ).fetchall()
+        counts = found[0]
+        # Zbir stiže i kad je strana prazna, u jednom redu bez ponude.
+        rows = [row for row in found if row["id"] is not None]
 
         options: dict[int, list[TransportOptionOut]] = {}
         if params.transport_mode is TransportMode.AGENCY:
