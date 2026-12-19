@@ -96,19 +96,22 @@ GR:
       aliases: [halkidiki, chalkidiki, halkidiki grcka]
       children:
         - { name_sr: Kasandra, kind: REGION, aliases: [kasandra, kassandra] }
-        - { name_sr: Sitonija, kind: REGION, aliases: [sitonija, sithonia] }
+        - name_sr: Sitonija
+          kind: REGION
+          aliases: [sitonija, sithonia]
+          children:
+            - { name_sr: Neos Marmaras, kind: RESORT }
+            - { name_sr: Sarti, kind: RESORT }
+            - { name_sr: Nikiti, kind: RESORT }
+            - { name_sr: Toroni, kind: RESORT }
+            - { name_sr: Vurvuru, kind: RESORT, aliases: [vurvuru, vourvourou] }
         - { name_sr: Atos, kind: REGION, aliases: [atos, athos] }
         - { name_sr: Hanioti, kind: RESORT, aliases: [hanioti, chaniotis] }
         - { name_sr: Pefkohori, kind: RESORT, aliases: [pefkohori, pefkochori] }
         - { name_sr: Polihrono, kind: RESORT }
         - { name_sr: Kalitea, kind: RESORT, aliases: [kalitea, kallithea] }
         - { name_sr: Nea Kalikratija, kind: RESORT }
-        - { name_sr: Neos Marmaras, kind: RESORT }
-        - { name_sr: Sarti, kind: RESORT }
-        - { name_sr: Nikiti, kind: RESORT }
-        - { name_sr: Toroni, kind: RESORT }
         - { name_sr: Metamorfozis, kind: RESORT }
-        - { name_sr: Vurvuru, kind: RESORT, aliases: [vurvuru, vourvourou] }
         - { name_sr: Ouranopolis, kind: RESORT }
     - name_sr: Olimpska regija
       kind: REGION
