@@ -1,0 +1,106 @@
+import { render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import PretragaPage from '@/app/pretraga/page';
+import type { SearchParams, SearchResponse } from '@/lib/types';
+import { offer, results } from './fixtures';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+
+const fetchMock = vi.fn();
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  vi.stubGlobal('fetch', fetchMock);
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+
+async function open(result: SearchResponse | Response, params: SearchParams = {}) {
+  fetchMock.mockImplementation(async (url: string) => {
+    if (url.includes('/api/destinations')) {
+      return Response.json({ data: [{ slug: 'hanioti', nameSr: 'Hanioti' }] });
+    }
+    return result instanceof Response ? result : Response.json(result);
+  });
+  render(await PretragaPage({ searchParams: Promise.resolve(params) }));
+}
+
+const pages = () => screen.queryByRole('navigation', { name: 'Strane' });
+const href = (name: string) => screen.getByRole('link', { name }).getAttribute('href');
+
+describe('broj ponuda', () => {
+  it.each([
+    [1, '1 ponuda.'],
+    [3, '3 ponude.'],
+    [12, '12 ponuda.'],
+    [21, '21 ponuda.'],
+  ])('%i', async (total, text) => {
+    await open(results({ total }));
+    expect(screen.getByText(text, { exact: false })).toBeTruthy();
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+  });
+
+  it('kaže koliko ponuda nema cenu', async () => {
+    await open(results({ unpricedOffers: 2 }));
+    expect(
+      screen.getByText('2 ponude nemaju cenu za traženi broj odraslih.', { exact: false }),
+    ).toBeTruthy();
+  });
+});
+
+describe('strane', () => {
+  it('nema ih kad sve stane na jednu', async () => {
+    await open(results());
+    expect(pages()).toBeNull();
+  });
+
+  it('čuvaju ostale parametre i označavaju tekuću', async () => {
+    await open(results({ total: 50, page: 2, totalPages: 3, hasNext: true }), {
+      destinationSlug: 'hanioti',
+      adults: '3',
+      page: '2',
+    });
+    expect(href('‹ Prethodna')).toBe('/pretraga?destinationSlug=hanioti&adults=3&page=1');
+    expect(href('Sledeća ›')).toBe('/pretraga?destinationSlug=hanioti&adults=3&page=3');
+    expect(screen.getByRole('link', { current: 'page' }).textContent).toBe('2');
+  });
+
+  it('na prvoj nema prethodne, na poslednjoj nema sledeće', async () => {
+    await open(results({ total: 200, page: 10, totalPages: 10 }), { page: '10' });
+    expect(screen.queryByRole('link', { name: 'Sledeća ›' })).toBeNull();
+    const numbers = [...(pages()?.querySelectorAll('a') ?? [])].map((a) => a.textContent);
+    expect(numbers).toEqual(['‹ Prethodna', '4', '5', '6', '7', '8', '9', '10']);
+  });
+});
+
+describe('prazan rezultat', () => {
+  it('predlaže širu pretragu', async () => {
+    await open(results({ data: [] }));
+    expect(screen.getByText('Nema rezultata za zadate kriterijume')).toBeTruthy();
+    expect(screen.getByText(/Probajte druge datume/)).toBeTruthy();
+    expect(pages()).toBeNull();
+  });
+
+  it('razlikuje ponude bez cene od nikakvih ponuda', async () => {
+    await open(results({ data: [], unpricedOffers: 1 }));
+    expect(screen.getByText('1 ponuda nema cenu za traženi broj odraslih.')).toBeTruthy();
+    expect(screen.queryByText(/Probajte druge datume/)).toBeNull();
+  });
+
+  it('za stranu posle poslednje vodi na prvu', async () => {
+    await open(results({ data: [], total: 5, page: 9 }), { adults: '2', page: '9' });
+    expect(screen.getByText('Ova strana ne postoji')).toBeTruthy();
+    expect(href('Nazad na prvu stranu')).toBe('/pretraga?adults=2&page=1');
+  });
+});
+
+it('greška API-ja nije prazan rezultat', async () => {
+  await open(new Response(null, { status: 500 }));
+  expect(screen.getByRole('alert').textContent).toContain('Pretraga trenutno nije dostupna');
+  expect(screen.queryByText(/Nema rezultata/)).toBeNull();
+});
+
+it('forma dobija ime destinacije, jer adresa nosi samo slug', async () => {
+  await open(results({ data: [offer()] }), { destinationSlug: 'hanioti' });
+  const input = screen.getByRole('combobox', { name: 'Destinacija' }) as HTMLInputElement;
+  expect(input.value).toBe('Hanioti');
+});
