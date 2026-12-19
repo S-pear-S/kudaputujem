@@ -136,6 +136,12 @@ GR:
     - { name_sr: Krf, name_en: Corfu, kind: ISLAND, aliases: [krf, corfu, kerkira] }
     - { name_sr: Zakintos, name_en: Zakynthos, kind: ISLAND, aliases: [zakintos, zakynthos, zante] }
     - { name_sr: Lefkada, kind: ISLAND, aliases: [lefkada, lefkas] }
+    - name_sr: Kefalonija
+      name_en: Kefalonia
+      kind: ISLAND
+      aliases: [kefalonija, kefalonia]
+      children:
+        - { name_sr: Lassi, kind: RESORT, aliases: [lassi] }
     - { name_sr: Krit, name_en: Crete, kind: ISLAND, aliases: [krit, crete, kreta] }
     - { name_sr: Rodos, name_en: Rhodes, kind: ISLAND, aliases: [rodos, rhodes] }
     - { name_sr: Kos, kind: ISLAND }

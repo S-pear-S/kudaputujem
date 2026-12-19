@@ -256,9 +256,21 @@ def test_destinacija_ukljucuje_podredjena_mesta(client: TestClient) -> None:
         return set(_titles(_search(client, destinationSlug=slug, adults=4)))
 
     ridos = {RIDOS_OWN, RIDOS_BUS}
-    assert found("grcka") == found("halkidiki") == {PENNY, *ridos}
+    assert found("halkidiki") == {PENNY, *ridos}
     assert found("sitonija") == found("neos-marmaras") == ridos
     assert found("hanioti") == {PENNY}
+
+
+@pytest.mark.usefixtures("catalog")
+def test_kefalonija_se_nalazi_i_po_grckoj(client: TestClient) -> None:
+    kefalonija = _search(client, destinationSlug="kefalonija")
+    assert set(_titles(kefalonija)) == {ANDREW_OWN, ANDREW_PLANE, ZAHARULA_PLANE}
+    assert kefalonija["unpricedOffers"] == 2  # Eleanna i Zaharula sopstvenim prevozom
+    assert {c["destination"]["slug"] for c in kefalonija["data"]} == {"kefalonija"}
+
+    greece = _search(client, destinationSlug="grcka")
+    assert set(_titles(greece)) == {PENNY, ANDREW_OWN, ANDREW_PLANE, ZAHARULA_PLANE}
+    assert greece["total"] + greece["unpricedOffers"] == 8  # sve ponude iz oba fixture-a
 
 
 @pytest.mark.usefixtures("catalog")
