@@ -122,8 +122,8 @@ def test_spore_pretrage_ostavljaju_veze_ostalim_stranama(
     assert elapsed < 1
 
 
-def _slow_down_searches(monkeypatch: pytest.MonkeyPatch, *, narrow: bool) -> None:
-    """Usporava samo pretrage sa mestom ili smeštajem, ili samo one bez njih."""
+def _slow_down_searches(monkeypatch: pytest.MonkeyPatch, *slugs: str | None) -> None:
+    """Usporava samo pretrage tih mesta; `None` je pretraga bez mesta i bez smeštaja."""
     from travelapi.search import service
     from travelapi.search.models import SearchParams
 
@@ -131,8 +131,8 @@ def _slow_down_searches(monkeypatch: pytest.MonkeyPatch, *, narrow: bool) -> Non
 
     def filters(conn: Any, params: SearchParams, *args: Any) -> tuple[str, dict[str, Any]]:
         where, values = original(conn, params, *args)
-        is_narrow = bool(params.destination_slug or params.accommodation_id)
-        return (f"{where} AND {_SLOW} = 1" if is_narrow is narrow else where), values
+        slow = params.accommodation_id is None and params.destination_slug in slugs
+        return (f"{where} AND {_SLOW} = 1" if slow else where), values
 
     monkeypatch.setattr(service, "_filters", filters)
 
@@ -149,7 +149,7 @@ def test_pretrage_bez_mesta_ostavljaju_tri_veze_ostalim_pretragama(
         ).fetchone()
     assert row is not None
     monkeypatch.setattr(settings, "public_query_timeout_seconds", 3)
-    _slow_down_searches(monkeypatch, narrow=False)
+    _slow_down_searches(monkeypatch, None)
     with ThreadPoolExecutor(10) as executor:
         broad = [executor.submit(client.get, "/api/search") for _ in range(10)]
         time.sleep(1)
@@ -172,9 +172,35 @@ def test_pretrage_sa_mestom_smeju_svih_sest_veza(
     from travelapi.config import settings
 
     monkeypatch.setattr(settings, "public_query_timeout_seconds", 3)
-    _slow_down_searches(monkeypatch, narrow=True)
+    _slow_down_searches(monkeypatch, "hanioti")
     with ThreadPoolExecutor(10) as executor:
         for _ in range(10):
             executor.submit(client.get, "/api/search?destinationSlug=hanioti")
         time.sleep(1)
         assert len(_slow_queries()) == 6
+
+
+@pytest.mark.parametrize("broad", [0, 5])
+def test_pretrage_cele_zemlje_ostavljaju_dve_veze_mestu_i_smestaju(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, broad: int
+) -> None:
+    """Četiri veze su zajedno za zemlje i za pretrage bez mesta."""
+    from travelapi.config import settings
+
+    monkeypatch.setattr(settings, "public_query_timeout_seconds", 3)
+    _slow_down_searches(monkeypatch, None, "grcka")
+    paths = ["/api/search"] * broad + ["/api/search?destinationSlug=grcka"] * 8
+    with ThreadPoolExecutor(len(paths)) as executor:
+        heavy = [executor.submit(client.get, path) for path in paths]
+        time.sleep(1)
+        assert len(_slow_queries()) == 4
+        started = time.monotonic()
+        codes = [
+            client.get(f"/api/search?destinationSlug={slug}").status_code
+            for slug in ("hanioti", "halkidiki")
+        ]
+        elapsed = time.monotonic() - started
+        assert not any(search.done() for search in heavy)
+        assert {search.result().status_code for search in heavy} == {503}
+    assert codes == [200, 200]
+    assert elapsed < 1

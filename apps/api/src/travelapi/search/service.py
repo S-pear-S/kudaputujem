@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from threading import BoundedSemaphore
@@ -43,8 +43,10 @@ _MAX_TRANSPORT_OPTIONS = 10
 _MAX_CONCURRENT = 6
 _slots = BoundedSemaphore(_MAX_CONCURRENT)
 
-#: Pretraga bez mesta i bez smeštaja traje i po nekoliko sekundi. Sme da zauzme najviše ovoliko
-#: od tih šest, pa uskim pretragama uvek ostaju tri.
+#: Od tih šest, pretrage cele zemlje i one bez mesta zajedno zauzimaju najviše četiri, pa mestu i
+#: smeštaju uvek ostaju dve. Pretraga bez mesta traje najduže i sme da zauzme najviše tri.
+_MAX_HEAVY = 4
+_heavy_slots = BoundedSemaphore(_MAX_HEAVY)
 _MAX_BROAD = 3
 _broad_slots = BoundedSemaphore(_MAX_BROAD)
 
@@ -146,13 +148,32 @@ def _slot(slots: BoundedSemaphore, timeout: float) -> Iterator[None]:
 
 @contextmanager
 def _search_slot(params: SearchParams, timeout: float) -> Iterator[None]:
-    if params.is_narrow:
-        with _slot(_slots, timeout):
-            yield
+    if params.accommodation_id is not None:
+        limits = [_slots]
+    elif not params.has_destination:
+        limits = [_broad_slots, _heavy_slots, _slots]
+    elif _is_country(params, timeout):
+        limits = [_heavy_slots, _slots]
     else:
-        # Prvo mesto među teškim pretragama: dok ga čeka, ne drži mesto uskim.
-        with _slot(_broad_slots, timeout), _slot(_slots, timeout):
-            yield
+        limits = [_slots]
+    # Od najužeg ograničenja: pretraga koja čeka svoj red tako ne drži mesto ostalima.
+    with ExitStack() as held:
+        for slots in limits:
+            held.enter_context(_slot(slots, timeout))
+        yield
+
+
+def _is_country(params: SearchParams, timeout: float) -> bool:
+    """Poseban kratak upit: odluka mora da padne pre nego što pretraga zauzme vezu."""
+    with db.public_transaction(timeout) as conn:
+        row = conn.execute(
+            """
+            SELECT 1 FROM destination
+            WHERE (id = %(id)s OR slug = %(slug)s) AND kind = 'COUNTRY'
+            """,
+            {"id": params.destination_id, "slug": params.destination_slug},
+        ).fetchone()
+    return row is not None
 
 
 def search(params: SearchParams, today: date, *, timeout: float | None = None) -> SearchResponse:
@@ -321,7 +342,7 @@ def _eur_to_rsd(conn: psycopg.Connection[db.Row], amount: Decimal) -> Decimal:
 def _requested_destination(
     conn: psycopg.Connection[db.Row], params: SearchParams
 ) -> DestinationOut | None:
-    if params.destination_id is None and params.destination_slug is None:
+    if not params.has_destination:
         return None
     column = "id = %(id)s" if params.destination_id is not None else "slug = %(slug)s"
     row = conn.execute(

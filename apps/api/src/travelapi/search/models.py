@@ -99,13 +99,8 @@ class SearchParams(BaseModel):
         return self
 
     @property
-    def is_narrow(self) -> bool:
-        """Traži se jedno mesto ili jedan smeštaj."""
-        return not (
-            self.destination_id is None
-            and self.destination_slug is None
-            and self.accommodation_id is None
-        )
+    def has_destination(self) -> bool:
+        return self.destination_id is not None or self.destination_slug is not None
 
 
 def _is_reversed(low: Decimal | int | None, high: Decimal | int | None) -> bool:
