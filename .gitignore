@@ -15,11 +15,7 @@ node_modules/
 out/
 *.tsbuildinfo
 
-# Gradle / JVM
-.gradle/
 build/
-!gradle/wrapper/gradle-wrapper.jar
-*.class
 
 # Okruženje
 .env
