@@ -455,6 +455,13 @@ export interface components {
          * PriceIn
          * @description Jedna cena za jednu kombinaciju sobe i slota.
          *
+         *     `capacity_adults` su osnovni ležajevi, `capacity_extra` pomoćni, a `capacity_total` je uvek
+         *     njihov zbir. Dovoljno je zadati dva: treći se izračuna, a protivrečan se odbija. Kad je
+         *     zadat samo `capacity_total`, svi ležajevi su osnovni.
+         *
+         *     `min_paying` je koliko osoba se najmanje naplaćuje kad soba nije puna. Prazno znači da
+         *     agencija to ne navodi (`docs/design/kapacitet-v1.md`).
+         *
          *     Primeri:
          *         1/2 po osobi 349 EUR
          *             room_code="1/2", capacity_adults=2, slot=ADULT,
@@ -483,6 +490,8 @@ export interface components {
             capacity_extra: number;
             /** Capacity Total */
             capacity_total?: number | null;
+            /** Min Paying */
+            min_paying?: number | null;
             /** @default ADULT */
             slot: components["schemas"]["PriceSlot"];
             /** @default PER_PERSON_PER_STAY */

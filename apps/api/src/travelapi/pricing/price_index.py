@@ -43,8 +43,8 @@ def rebuild_offer(conn: psycopg.Connection[db.Row], offer_id: int) -> int:
     options = conn.execute(
         """
         SELECT d.id AS departure_id, d.nights, p.room_code, p.room_name, p.capacity_adults,
-               p.capacity_extra, p.slot, p.pricing_basis, p.amount, p.currency,
-               p.child_age_from, p.child_age_to
+               p.capacity_extra, p.capacity_total, p.min_paying, p.slot, p.pricing_basis,
+               p.amount, p.currency, p.child_age_from, p.child_age_to
         FROM departure d
         JOIN price_option p ON p.departure_id = d.id
         WHERE d.offer_id = %(offer_id)s
@@ -105,6 +105,8 @@ def _price_option(row: db.Row) -> PriceOption:
         room_name=row["room_name"],
         capacity_adults=row["capacity_adults"],
         capacity_extra=row["capacity_extra"],
+        capacity_total=row["capacity_total"],
+        min_paying=row["min_paying"],
         slot=PriceSlot(row["slot"]),
         pricing_basis=PricingBasis(row["pricing_basis"]),
         amount=row["amount"],

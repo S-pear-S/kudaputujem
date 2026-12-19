@@ -1,6 +1,6 @@
 # Značenje kapacitetnih kolona
 
-Status: predlog, odlučuje planer (odluka 4 u `docs/PLAN.md`). Nema koda.
+Status: prihvaćeno i urađeno 19.12.2026, sa `min_paying`. Odeljak "Danas" opisuje stanje pre izmene.
 
 ## Danas
 

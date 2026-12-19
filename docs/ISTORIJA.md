@@ -107,7 +107,6 @@ Vlasnik: kruska (GitHub `S-pear-S`), student RAF-a, Beograd.
   **R6** `docs/ARCHITECTURE.md` i `README.md` zastareli.
 * Bug u rangiranju dece u solveru (bira po child_price, naplacuje po extra_bed_price), namerno
   prenet iz Kotlina, ceka zaseban commit.
-* Tri kapacitetne kolone bez jednog znacenja; `aux_beds` kod oktopoda se gubi (odluka vlasnika).
 * `fuzzyHit` poredi kanonsko ime sa sirovim, pa fuzzy grana za hotele retko radi.
 * `_expire_unseen` u deljenoj bazi deaktivira test ponude iz ranijih krugova (ispravno ponasanje).
 * Kotlin radi samo sa JDK 21 (`JAVA_HOME` je 25); ne popravljati, brise se.

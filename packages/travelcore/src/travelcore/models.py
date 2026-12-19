@@ -59,6 +59,13 @@ class RawOffer(BaseModel):
 class PriceIn(BaseModel):
     """Jedna cena za jednu kombinaciju sobe i slota.
 
+    `capacity_adults` su osnovni ležajevi, `capacity_extra` pomoćni, a `capacity_total` je uvek
+    njihov zbir. Dovoljno je zadati dva: treći se izračuna, a protivrečan se odbija. Kad je
+    zadat samo `capacity_total`, svi ležajevi su osnovni.
+
+    `min_paying` je koliko osoba se najmanje naplaćuje kad soba nije puna. Prazno znači da
+    agencija to ne navodi (`docs/design/kapacitet-v1.md`).
+
     Primeri:
         1/2 po osobi 349 EUR
             room_code="1/2", capacity_adults=2, slot=ADULT,
@@ -73,9 +80,10 @@ class PriceIn(BaseModel):
 
     room_code: str
     room_name: str | None = None
-    capacity_adults: int = 2
-    capacity_extra: int = 0
+    capacity_adults: int = Field(default=2, ge=1)
+    capacity_extra: int = Field(default=0, ge=0)
     capacity_total: int | None = None
+    min_paying: int | None = Field(default=None, ge=1)
 
     slot: PriceSlot = PriceSlot.ADULT
     pricing_basis: PricingBasis = PricingBasis.PER_PERSON_PER_STAY
@@ -112,6 +120,19 @@ class PriceIn(BaseModel):
     def _fill_capacity_total(self) -> PriceIn:
         if self.capacity_total is None:
             self.capacity_total = self.capacity_adults + self.capacity_extra
+        elif "capacity_adults" not in self.model_fields_set:
+            self.capacity_adults = self.capacity_total - self.capacity_extra
+        elif "capacity_extra" not in self.model_fields_set:
+            self.capacity_extra = self.capacity_total - self.capacity_adults
+        if (
+            self.capacity_adults < 1
+            or self.capacity_extra < 0
+            or self.capacity_total != self.capacity_adults + self.capacity_extra
+        ):
+            raise ValueError(
+                f"kapacitet {self.capacity_total} nije zbir osnovnih ({self.capacity_adults}) "
+                f"i pomoćnih ležajeva ({self.capacity_extra})"
+            )
         if self.slot is PriceSlot.CHILD and self.child_age_to is None:
             # Ako agencija ne kaže do koliko godina, uzimamo standard za srpsko tržište.
             self.child_age_to = 11

@@ -6,7 +6,7 @@ kroz Chrome, iz DOM-a. Sve vrednosti u ovim testovima su doslovno sa sajta
 
 Testira se ono što ruši naivni parser:
   - dve `CSSTableGenerator` tabele su dve DUŽINE boravka, ne dva prevoza
-  - `Broj plativih osoba` je merodavan za kapacitet, ne izvedeni iz oznake sobe
+  - `Broj plativih osoba` nije broj ležajeva, nego `min_paying`
   - `1/2 STD` i `1/2 STD RENOV*` dele razlomak ali NISU ista soba
   - `*` iza cene je uslovan period; `*` u imenu sobe nije deo cene
   - `-` u koloni pomoćnih ležaja znači nula
@@ -29,6 +29,7 @@ from travelcore.enums import (
     SurchargeUnit,
     TransportType,
 )
+from travelcore.models import PriceIn
 
 from travelscrape.adapters.oktopod import _extract_ac_surcharge as extract_ac_surcharge
 from travelscrape.adapters.oktopod import detail_urls_from_sitemap, parse_hotel_page
@@ -98,12 +99,50 @@ def test_nema_dva_termina_sa_istim_datumima_u_istoj_ponudi(offers):
 # ------------------------------------------------------- broj plativih osoba
 
 
-def test_broj_plativih_osoba_je_merodavan_za_kapacitet(offers):
-    """'1/3+1 STD' ima 'Broj plativih osoba'=4 — svi plaćaju punu cenu, ne 3."""
+def test_lezajevi_i_plative_osobe_su_odvojeni(offers):
+    """'1/3+1 STD': tri osnovna i jedan pomoćni ležaj, a plaćaju se četiri osobe."""
     prices = _prices_for(offers[0], "1/3+1-std")
     assert prices
-    assert all(p.capacity_adults == 4 for p in prices)
-    assert all(p.capacity_extra == 0 for p in prices)
+    assert {(p.capacity_adults, p.capacity_extra, p.capacity_total) for p in prices} == {(3, 1, 4)}
+    assert {p.min_paying for p in prices} == {4}
+
+
+def _room(label: str, aux: str, payable: str) -> list[PriceIn]:
+    """Cene jednog reda cenovnika sa zadatim ćelijama."""
+    html = (
+        "<title>VILA PROBA / HANIOTI — Oktopod Travel</title>"
+        '<table class="CSSTableGenerator"><tr><td>autobuski prevoz</td></tr>'
+        "<tr><td>Struktura</td></tr><tr><td>10</td></tr><tr><td>20.05. 30.05.</td></tr>"
+        f"<tr><td>{label}</td><td>{aux}</td><td>{payable}</td><td>100</td></tr></table>"
+    )
+    offers = parse_hotel_page(html, URL, reference=REFERENCE)
+    return [p for o in offers for d in o.departures for p in d.prices]
+
+
+@pytest.mark.parametrize(
+    ("label", "aux", "payable", "expected"),
+    [
+        ("1/2 STD", "-", "2", (2, 0, 2)),
+        ("1/2+1", "2", "4", (2, 2, 4)),  # kolona ima prednost kad je potvrđuju plative osobe
+        ("1/2+1", "?", "3", (2, 1, 3)),  # kolona se ne čita, ostaje oznaka
+    ],
+)
+def test_pomocni_lezajevi_iz_kolone(label, aux, payable, expected, caplog):
+    (price,) = _room(label, aux, payable)
+    assert (price.capacity_adults, price.capacity_extra, price.min_paying) == expected
+    assert caplog.records == []
+
+
+def test_sporan_zbir_uzima_manji_kapacitet_uz_upozorenje(caplog):
+    (price,) = _room("1/2+1", "2", "3")
+    assert (price.capacity_adults, price.capacity_extra, price.min_paying) == (2, 1, 3)
+    assert "1/2+1" in caplog.text
+
+
+@pytest.mark.parametrize(("label", "payable"), [("STD", "4"), ("1/2 STD", "?"), ("1/2 STD", "-")])
+def test_nejasan_red_se_preskace_uz_upozorenje(label, payable, caplog):
+    assert _room(label, "-", payable) == []
+    assert "preskočen" in caplog.text
 
 
 def test_std_i_renov_su_razlicite_sobe(offers):

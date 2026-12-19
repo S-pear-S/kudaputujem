@@ -24,13 +24,13 @@ soleazur adaptera: `departure` ima UNIQUE `(offer_id, start_date, end_date,
 departure_place_raw)`, pa dve tabele sa istim terminom i različitim prevozom moraju
 dati dva različita offer-a. U ovom fixture-u obe tabele su `BUS`.
 
-## `Broj plativih osoba`, ne izvedeni kapacitet
+## Ležajevi i `Broj plativih osoba`
 
-Za `1/3+1 STD` piše `4` — sva četiri gosta plaćaju PUNU cenu iz ćelije, bez popusta
-za pomoćni ležaj. To je suprotno od onoga što `parse_room_code()` pretpostavlja
-(hotelska notacija `1/N+K` obično znači da je `K` pomoćni ležaj sa drugom cenom).
-Zato se `capacity_adults` uzima direktno iz kolone „Broj plativih osoba", a ne iz
-oznake sobe. Oznaka sobe (`room_code`) se i dalje čita iz teksta, samo za prikaz.
+Za `1/3+1 STD` piše jedan pomoćni ležaj i `4` plative osobe: sva četiri gosta plaćaju PUNU
+cenu iz ćelije, bez popusta za pomoćni ležaj. Osnovni ležajevi se čitaju iz oznake sobe,
+pomoćni iz kolone, a broj plativih osoba ide u `min_paying`: troje u toj sobi plaća četiri
+mesta. Da li agencija to stvarno naplaćuje stranica ne kaže, pa se uzima skuplja varijanta
+(`docs/design/kapacitet-v1.md`).
 
 ## Format cene
 
@@ -86,6 +86,7 @@ from travelcore.enums import (
 from travelcore.models import AccommodationIn, DepartureIn, OfferIn, PriceIn, SurchargeIn
 from travelcore.normalize.dates import parse_date_range
 from travelcore.normalize.money import PriceParseError, parse_amount, parse_price_cell
+from travelcore.normalize.rooms import RoomCapacity, parse_room_code
 from travelcore.normalize.text import slugify
 
 from travelscrape.core import BaseAdapter, HttpFetcher, register
@@ -122,7 +123,8 @@ class _RoomPrice:
     room_raw: str
     room_code: str
     capacity_adults: int
-    aux_beds: int
+    capacity_extra: int
+    min_paying: int
     amount: Decimal
     conditional: bool
 
@@ -270,6 +272,24 @@ def _parse_int(text: str) -> int | None:
     return int(text) if text.isdigit() else None
 
 
+def _extra_beds(room_raw: str, label: RoomCapacity, column: int | None, payable: int) -> int:
+    """Pomoćni ležajevi iz kolone. Kad se ona ne slaže sa oznakom sobe, važi samo ako je
+    potvrđuje broj plativih osoba; inače se uzima manji kapacitet, uz upozorenje."""
+    if column is None:
+        return label.extra
+    if column == label.extra or label.adults + column == payable:
+        return column
+    log.warning(
+        "%s: %r ne odgovara koloni sa %d pomoćnih ležajeva i %d plativih osoba, "
+        "uzet je manji kapacitet",
+        OktopodAdapter.source_slug,
+        room_raw,
+        column,
+        payable,
+    )
+    return min(column, label.extra)
+
+
 def _parse_table(
     table: Node, reference: date
 ) -> tuple[TransportType, list[_Period | None], list[list[_RoomPrice | None]]]:
@@ -290,11 +310,18 @@ def _parse_table(
         room_raw = _cell_text(cells[0])
         if not room_raw:
             continue
-        aux_beds = _parse_int(_cell_text(cells[1])) or 0
+        label = parse_room_code(room_raw)
         payable = _parse_int(_cell_text(cells[2]))
-        if payable is None:
-            # Bez pouzdanog broja plativih osoba ne izmišljamo kapacitet.
+        if not label.confident or not payable:
+            # Kapacitet i broj plativih osoba se ne izmišljaju.
+            log.warning(
+                "%s: soba preskočena, oznaka %r, plativih osoba %r",
+                OktopodAdapter.source_slug,
+                room_raw,
+                _cell_text(cells[2]),
+            )
             continue
+        extra_beds = _extra_beds(room_raw, label, _parse_int(_cell_text(cells[1])), payable)
 
         code = _room_code(room_raw)
         price_cells = cells[3:]
@@ -313,8 +340,9 @@ def _parse_table(
                 _RoomPrice(
                     room_raw=room_raw,
                     room_code=code,
-                    capacity_adults=payable,
-                    aux_beds=aux_beds,
+                    capacity_adults=label.adults,
+                    capacity_extra=extra_beds,
+                    min_paying=payable,
                     amount=amount,
                     conditional=conditional,
                 )
@@ -409,28 +437,16 @@ def parse_hotel_page(html: str, url: str, reference: date | None = None) -> list
                     PriceIn(
                         room_code=p.room_code,
                         room_name=p.room_raw,
-                        # capacity_adults ovde NIJE "koliko odraslih staje u
-                        # osnovne ležaje" (kako ga OccupancySolver inače čita) —
-                        # to je oktopodov "Broj plativih osoba", koliko osoba
-                        # SE NAPLAĆUJE. Za oktopod je cena po plativoj osobi ista
-                        # bez obzira na koji ležaj gost spava, pa se ova dva
-                        # pojma slučajno poklapaju: capacity_extra=0, sve osobe
-                        # u "osnovnom" ležaju, solver pomnoži cenu sa tim brojem
-                        # i dobije isti rezultat kao oktopodov obračun. Prvi
-                        # izvor koji upiše STVARAN broj osnovnih ležaja i pravu
-                        # decu na pomoćnim daje DRUGAČIJU logiku za istu kolonu —
-                        # vidi CLAUDE.md §7 Faza B, "capacity_adults/_extra/_total
-                        # nemaju zajedničko značenje preko izvora" i integracioni
-                        # test test_oktopod_solver_integration.py (poruka 12).
                         capacity_adults=p.capacity_adults,
-                        capacity_extra=0,
+                        capacity_extra=p.capacity_extra,
+                        min_paying=p.min_paying,
                         slot=PriceSlot.ADULT,
                         pricing_basis=PricingBasis.PER_PERSON_PER_STAY,
                         board_type=BoardType.RO,
                         amount=p.amount,
                         currency="EUR",
                         notes=(
-                            f"pomoćni ležaji: {p.aux_beds}"
+                            f"pomoćni ležaji: {p.capacity_extra}"
                             + (", uslovan period" if p.conditional else "")
                         ),
                     )

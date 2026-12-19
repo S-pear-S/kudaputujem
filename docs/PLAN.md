@@ -106,7 +106,7 @@ projekat postane velik), drugi trzisni regioni.
 | 1 | Verdikt uslova koriscenja za soleazur i oktopod (planer cita uslove i predlaze) | zivog skrepovanja |
 | 2 | Domen i kontakt mejl za User-Agent | zivog skrepovanja, M5 |
 | 3 | Nacin prikaza rezultata i kombinovanja | M4 (deo vec u M1) |
-| 4 | Jedno znacenje kapacitetnih kolona | M2 |
+| 4 | ZATVORENO 19.12.2026: znacenje kapacitetnih kolona, uz `min_paying` (`docs/design/kapacitet-v1.md`) | - |
 | 5 | Rok cuvanja `raw_document` (pitanje i za pravnika) | M5 |
 | 6 | Oblik trajnog izvrsavanja rune | M5 |
 | 7 | Hosting | M5, posle merenja obima |

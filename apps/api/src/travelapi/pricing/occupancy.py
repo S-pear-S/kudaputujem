@@ -19,6 +19,8 @@ grupu putnika mora izračunati.
    Ovo je namerno konzervativno: radije precenimo nego da prikažemo nižu cenu od stvarne.
 4. **Deca sa najvećim popustom idu prva na pomoćne ležaje.**
 5. **Apartmani (`UNIT`) se plaćaju celi**, bez obzira na broj gostiju, do kapaciteta.
+6. **Kad agencija navodi najmanji broj plativih osoba (`min_paying`)**, a u sobi je manje
+   gostiju, razlika se doplaćuje po ceni odraslog.
 
 ## Šta NE znamo
 
@@ -73,6 +75,10 @@ class PriceOption:
     room_name: str | None = None
     child_age_from: int | None = None
     child_age_to: int | None = None
+    #: Iz baze uvek stiže. `None` znači da se računa iz ležajeva (vidi `_capacity_total`).
+    capacity_total: int | None = None
+    #: Koliko osoba se najmanje naplaćuje; `None` kad agencija to ne navodi.
+    min_paying: int | None = None
 
 
 @dataclass(frozen=True)
@@ -203,7 +209,8 @@ class _RoomType:
     code: str
     name: str | None
     capacity_adults: int
-    capacity_extra: int
+    capacity_total: int
+    min_paying: int
     adult_price: Decimal | None
     extra_bed_price: Decimal | None
     single_supplement: Decimal | None
@@ -213,8 +220,8 @@ class _RoomType:
     child_brackets: tuple[_ChildBracket, ...]
 
     @property
-    def capacity_total(self) -> int:
-        return self.capacity_adults + self.capacity_extra
+    def capacity_extra(self) -> int:
+        return self.capacity_total - self.capacity_adults
 
     def child_price(self, age: int) -> Decimal | None:
         matching = [b.amount for b in self.child_brackets if b.age_from <= age <= b.age_to]
@@ -227,6 +234,15 @@ class _Result:
     rooms: list[RoomAssignment]
 
 
+def _capacity_total(group: list[PriceOption], capacity_adults: int) -> int:
+    """Najveći navedeni kapacitet sobe. Kad ga nijedan red ne navodi, računa se kao u Kotlinu:
+    najviše osnovnih plus najviše pomoćnih ležajeva preko svih redova."""
+    stated = [o.capacity_total for o in group if o.capacity_total is not None]
+    if stated:
+        return max(*stated, capacity_adults)
+    return capacity_adults + max(max(o.capacity_extra for o in group), 0)
+
+
 def _build_room_types(options: list[PriceOption]) -> list[_RoomType]:
     groups: dict[str, list[PriceOption]] = {}
     for option in options:
@@ -234,6 +250,7 @@ def _build_room_types(options: list[PriceOption]) -> list[_RoomType]:
 
     room_types: list[_RoomType] = []
     for code, group in groups.items():
+        capacity_adults = max(max(o.capacity_adults for o in group), 1)
         name = next((o.room_name for o in group if o.room_name is not None), None)
         child_brackets = tuple(
             _ChildBracket(
@@ -248,8 +265,9 @@ def _build_room_types(options: list[PriceOption]) -> list[_RoomType]:
             _RoomType(
                 code=code,
                 name=name,
-                capacity_adults=max(max(o.capacity_adults for o in group), 1),
-                capacity_extra=max(max(o.capacity_extra for o in group), 0),
+                capacity_adults=capacity_adults,
+                capacity_total=_capacity_total(group, capacity_adults),
+                min_paying=max(o.min_paying or 0 for o in group),
                 adult_price=min(
                     (o.amount for o in group if o.slot == PriceSlot.ADULT), default=None
                 ),
@@ -339,6 +357,9 @@ def _room_cost(
         if room_type.single_supplement is None:
             return None
         cost += room_type.single_supplement
+
+    # pravilo 6
+    cost += adult_price * max(room_type.min_paying - occupants, 0)
 
     if room_type.person_per_night:
         cost *= Decimal(nights)

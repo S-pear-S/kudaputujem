@@ -433,7 +433,10 @@ def test_prevoz_bez_cene_za_trazeni_broj_se_ipak_prikazuje(
     client: TestClient, without_ridos_bus: str
 ) -> None:
     double = _bus("Bus", date(2026, 9, 7))
-    double.departures[0].prices[0].capacity_adults = 3
+    price = double.departures[0].prices[0]
+    double.departures[0].prices[0] = price.model_copy(
+        update={"capacity_adults": 3, "capacity_total": 3}
+    )
     _ingest(client, "oktopod-grcka", [double], without_ridos_bus)
     (option,) = _ridos_own(client)["transportOptions"]
     assert option["price"] is None

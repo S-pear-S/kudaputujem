@@ -265,12 +265,14 @@ def _insert_price(
         INSERT INTO price_option (
             departure_id, offer_id, room_code, room_name, capacity_adults, capacity_extra,
             capacity_total, slot, pricing_basis, board_type, child_age_from, child_age_to,
-            amount, currency, original_amount, discount_label, is_promo, min_stay_nights, notes
+            amount, currency, original_amount, discount_label, is_promo, min_stay_nights, notes,
+            min_paying
         ) VALUES (
             %(departure_id)s, %(offer_id)s, %(room_code)s, %(room_name)s, %(capacity_adults)s,
             %(capacity_extra)s, %(capacity_total)s, %(slot)s, %(pricing_basis)s, %(board_type)s,
             %(child_age_from)s, %(child_age_to)s, %(amount)s, %(currency)s, %(original_amount)s,
-            %(discount_label)s, %(is_promo)s, %(min_stay_nights)s, %(notes)s
+            %(discount_label)s, %(is_promo)s, %(min_stay_nights)s, %(notes)s,
+            %(min_paying)s
         )
         """,
         {
@@ -293,6 +295,7 @@ def _insert_price(
             "is_promo": price.is_promo,
             "min_stay_nights": price.min_stay_nights,
             "notes": price.notes,
+            "min_paying": price.min_paying,
         },
     )
 

@@ -326,9 +326,8 @@ def test_capacity_total_se_racuna_nezavisno_max_adults_plus_max_extra(
     """Isti room_code sa DVA reda različitog kapaciteta (podatak sa sajta nije
     dosledan — moguće u praksi): jedan red (ADULT, capacity_adults=2,
     capacity_extra=0) implicira kapacitet 2, drugi (EXTRA_BED,
-    capacity_adults=1, capacity_extra=2) implicira kapacitet 3. `_RoomType`
-    (isto kao Kotlin `RoomType`) NIKAD ne čita `capacity_total` kao zaseban
-    podatak (`PriceOption` ga uopšte i nema kao polje) — uvek ga računa kao
+    capacity_adults=1, capacity_extra=2) implicira kapacitet 3. Kad nijedan red
+    ne navodi `capacity_total`, solver ga (isto kao Kotlin `RoomType`) računa kao
     `max(capacity_adults preko svih redova) + max(capacity_extra preko svih
     redova)`, nezavisno po koloni. Ovde: max(2,1)+max(0,2) = 2+2 = 4 — veći
     kapacitet nego što ijedan pojedinačan red stvarno tvrdi. 4 odrasla STANU
@@ -362,3 +361,45 @@ def test_memoizacija_sa_zadatim_rooms_daje_ispravan_minimum(
     assert result is not None
     _assert_money(result.total, "1696.00")
     assert result.room_count == 3
+
+
+# ------------------------------------------- najmanje plativih osoba (min_paying)
+
+
+def _min_paying(
+    code: str, adults: int, extra: int, amount: str, min_paying: int | None
+) -> PriceOption:
+    return PriceOption(
+        room_code=code,
+        capacity_adults=adults,
+        capacity_extra=extra,
+        capacity_total=adults + extra,
+        min_paying=min_paying,
+        slot=PriceSlot.ADULT,
+        pricing_basis=PricingBasis.PER_PERSON_PER_STAY,
+        amount=Decimal(amount),
+        currency="EUR",
+    )
+
+
+@pytest.mark.parametrize(("min_paying", "total"), [(None, "300.00"), (4, "400.00")])
+def test_troje_u_sobi_za_cetiri_placa_najmanji_broj(
+    solver: OccupancySolver, min_paying: int | None, total: str
+) -> None:
+    options = [_min_paying("1/3+1", 3, 1, "100", min_paying)]
+    result = solver.solve(options, Party(adults=3), nights=7)
+    assert result is not None
+    _assert_money(result.total, total)
+
+
+def test_puna_soba_ne_placa_nista_preko(solver: OccupancySolver) -> None:
+    options = [_min_paying("1/3+1", 3, 1, "100", 4)]
+    result = solver.solve(options, Party(adults=4), nights=7)
+    assert result is not None
+    _assert_money(result.total, "400.00")
+
+
+def test_kapacitet_sobe_je_capacity_total(solver: OccupancySolver) -> None:
+    """Redovi iste sobe sa različitim ležajevima: zbir najvećih (3 + 1) ne postoji na sajtu."""
+    options = [_min_paying("1/3", 3, 0, "100", None), _min_paying("1/3", 2, 1, "100", None)]
+    assert solver.solve(options, Party(adults=4, rooms=1), nights=7) is None

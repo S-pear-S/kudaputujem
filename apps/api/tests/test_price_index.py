@@ -116,6 +116,8 @@ def _expected(offer: OfferIn) -> dict[tuple[date, date, int], str]:
                 room_code=p.room_code,
                 capacity_adults=p.capacity_adults,
                 capacity_extra=p.capacity_extra,
+                capacity_total=p.capacity_total,
+                min_paying=p.min_paying,
                 slot=p.slot,
                 pricing_basis=p.pricing_basis,
                 amount=p.amount,
@@ -174,6 +176,34 @@ def test_cena_po_jedinici_i_noci(write: Write) -> None:
         )
     )
     assert _totals(offer_id)[4] == "420.00"
+
+
+def test_apartman_sa_samo_ukupnim_kapacitetom_je_jedna_jedinica(write: Write) -> None:
+    offer_id = write(
+        _offer(
+            PriceIn(
+                room_code="Apartman",
+                capacity_total=4,
+                slot=PriceSlot.UNIT,
+                pricing_basis=PricingBasis.PER_UNIT_PER_NIGHT,
+                amount=Decimal("60"),
+            ),
+            nights=1,
+        )
+    )
+    row = next(row for row in _index(offer_id) if row["pax"] == 4)
+    assert (str(row["total_amount"]), row["rooms_used"]) == ("60.00", 1)
+
+
+def test_najmanji_broj_plativih_prolazi_kroz_bazu(write: Write) -> None:
+    room = PriceIn(
+        room_code="1/3+1",
+        capacity_adults=3,
+        capacity_extra=1,
+        min_paying=4,
+        amount=Decimal("100"),
+    )
+    assert _totals(write(_offer(room)))[3] == "400.00"
 
 
 def test_ponovljen_ingest_ne_ostavlja_stare_redove(write: Write) -> None:
