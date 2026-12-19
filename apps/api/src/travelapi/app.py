@@ -28,7 +28,7 @@ log = logging.getLogger(__name__)
 
 
 class ApiKeyMiddleware(BaseHTTPMiddleware):
-    """Štiti `/internal/` i `/admin/` `X-Api-Key` zaglavljem — prevod `ApiKeyFilter.kt`.
+    """Štiti `/internal/` i `/admin/` `X-Api-Key` zaglavljem.
 
     Namerno nije pun auth sistem: dva statička ključa, dve zone (§8 pravilo 16 — namerno
     odvojeni, skreper koji procuri ne sme da briše agencije). Poređenje ide preko

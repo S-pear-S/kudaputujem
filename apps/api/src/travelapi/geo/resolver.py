@@ -1,6 +1,6 @@
 """Mapira sirovo ime destinacije sa sajta agencije na kanonsku destinaciju.
 
-Prevod `geo/DestinationResolver.kt`. Postupak, redom:
+Postupak, redom:
     1. tačno poklapanje u `destination_alias` (normalizovan oblik)
     2. tačno poklapanje imena destinacije
     3. trigram sličnost iznad praga, uz istu zemlju ako je poznata
@@ -13,8 +13,7 @@ pogrešno spajanje je štetno. Vidi §4.5.
 Funkcije primaju `conn` umesto da same otvaraju transakciju — pozivalac (`OfferWriter`,
 korak 4 sledeći deo) upisuje celu ponudu u JEDNOJ transakciji (§9, `pool.connection()` je
 već tačno jedna transakcija), a `DestinationResolver`/`AccommodationResolver` su unutrašnji
-koraci tog upisa, ne sopstvene transakcione granice — isto ponašanje kao Kotlinov
-`@Transactional` na ugnježdenom pozivu (REQUIRED propagacija se pridružuje spoljnoj).
+koraci tog upisa, ne sopstvene transakcione granice.
 """
 
 from __future__ import annotations
@@ -31,7 +30,7 @@ from .. import db
 log = logging.getLogger(__name__)
 
 SIMILARITY_THRESHOLD = 0.82
-"""Ispod ovoga ne spajamo automatski. Dobijeno testiranjem na stvarnim imenima (Kotlin)."""
+"""Ispod ovoga ne spajamo automatski. Dobijeno testiranjem na stvarnim imenima."""
 
 
 @dataclass(frozen=True)

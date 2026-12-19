@@ -1,4 +1,4 @@
-"""`POST /internal/ingest/offers` — prevod ingest dela `IngestController.kt`."""
+"""`POST /internal/ingest/offers`."""
 
 from __future__ import annotations
 

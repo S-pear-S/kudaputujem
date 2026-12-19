@@ -51,12 +51,12 @@ class PricingBasis(StrEnum):
 
     @property
     def per_night(self) -> bool:
-        """Prepisano iz Kotlin `PricingBasis(val perNight: Boolean, ...)`."""
+        """Cena važi za jednu noć, ne za ceo boravak."""
         return self in (PricingBasis.PER_PERSON_PER_NIGHT, PricingBasis.PER_UNIT_PER_NIGHT)
 
     @property
     def per_unit(self) -> bool:
-        """Prepisano iz Kotlin `PricingBasis(..., val perUnit: Boolean)`."""
+        """Cena važi za celu jedinicu, ne po osobi."""
         return self in (PricingBasis.PER_UNIT_PER_STAY, PricingBasis.PER_UNIT_PER_NIGHT)
 
 

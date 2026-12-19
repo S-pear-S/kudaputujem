@@ -11,8 +11,7 @@
   licnih podataka osim kolacica analitike uz pristanak (`docs/decisions/0004-proizvod-prikaz-i-link-ka-agenciji.md`,
   `docs/decisions/0005-prikaz-rezultata-i-prevoz.md`). Cilj: sto vise agencija, bez kontakta, legalno.
 - Paketi: `packages/travelcore` (enumi, modeli, normalizacija), `apps/scrapers` (skreperi),
-  `apps/api` (FastAPI, psycopg 3, alembic), `apps/web` (Next.js 15). Kotlin u `apps/api/src/main`
-  jos postoji do kraja M2; ne razvija se.
+  `apps/api` (FastAPI, psycopg 3, alembic), `apps/web` (Next.js 15).
 - Windows, `D:\Kiki\kudaputujem`, jedan `.venv` u korenu, Python 3.12.
 - Baza za testove: `docker compose --profile test up -d postgres-test`, pa `pytest` (conftest bira
   test bazu). Razvojnu bazu i njen volumen ne dirati.

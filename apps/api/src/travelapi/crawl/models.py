@@ -2,9 +2,7 @@
 
 `OfferIn`/`IngestBatch`/`IngestResult`/`RunSummary` dolaze direktno iz `travelcore.models` —
 to je OGLEDALO deljeno sa skreperom (§4.2). Ovi DTO-ovi nisu: `start_run`/`finish_run` oblik
-je API-only, isto kao u Kotlinu (`ingest/IngestDto.kt` je imao `StartRunRequest`/
-`StartRunResponse`/`FinishRunRequest`/`FinishRunResponse` samo u `apps/api`, ne u zajedničkom
-ugovoru), pa žive ovde, ne u `travelcore`.
+je API-only, nije deo zajedničkog ugovora, pa žive ovde, ne u `travelcore`.
 """
 
 from __future__ import annotations

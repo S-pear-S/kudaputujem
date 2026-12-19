@@ -3,7 +3,7 @@
 OGRANIČENJA, prihvaćena za sada:
 
 * Brojači su u memoriji procesa. Svaki uvicorn worker broji za sebe i restart ih briše.
-  Za više procesa treba zajedničko skladište (Redis je već u planu).
+  Za više procesa treba zajedničko skladište.
 * Prozor je fiksan, pa na prelazu dva minuta kratkotrajno prođe do duplo više zahteva.
 * Adresa je ona sa koje je konekcija stigla. `X-Forwarded-For` se ne čita, jer ga klijent
   može izmisliti. Iza proxy-ja uvicorn mora da dobije `--forwarded-allow-ips`, inače svi

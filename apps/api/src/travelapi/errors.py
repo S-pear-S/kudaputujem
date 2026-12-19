@@ -1,8 +1,8 @@
-"""Tipizovane greške — prevod `common/Errors.kt`.
+"""Tipizovane greške.
 
 Poruka je na srpskom (vidi je krajnji korisnik/skreper koji čita odgovor), `code` je na
-engleskom (čita ga log i, kasnije, frontend). Isti obrazac kao Kotlin `ApiException`
-hijerarhija + `GlobalExceptionHandler`, ovde kao FastAPI exception handleri.
+engleskom (čita ga log i, kasnije, frontend).
+Izuzetke u odgovor pretvaraju FastAPI exception handleri.
 """
 
 from __future__ import annotations
@@ -100,7 +100,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             timestamp=_now(),
             details=details,
         )
-        # /internal/* ostaje na 400 kao u Kotlinu; javni /api/* vraća 422 (search-v1.md).
+        # /internal/* vraća 400; javni /api/* vraća 422 (search-v1.md).
         is_public = request.url.path.startswith("/api/")
         return JSONResponse(
             status_code=422 if is_public else status.HTTP_400_BAD_REQUEST,

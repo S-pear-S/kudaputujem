@@ -1,7 +1,6 @@
-"""`AccommodationResolver` — ADR 0001 korak 4, poruka 16 (31.08.2026): svesno odstupanje
-od vernog Kotlin porta, ne prenete zamke kao svuda drugde u ovom portu.
+"""`AccommodationResolver` — ADR 0001 korak 4, poruka 16 (31.08.2026), i ADR 0003.
 
-Kotlinov `aliasHit` traži alias SAMO po `normalized`, bez filtera po destinaciji — "Vila
+Prva verzija upita je tražila alias SAMO po `normalized`, bez filtera po destinaciji — "Vila
 Marija" u Sitoniji i "Vila Marija" u Budvi bi postali isti `accommodation_id`, i cene dva
 različita hotela bi se tiho spojile. Prvi test ispod PADA na toj staroj upitnoj formi —
 provereno pre pisanja `resolver.py` (privremeni skript van repoa, kopija starog upita,

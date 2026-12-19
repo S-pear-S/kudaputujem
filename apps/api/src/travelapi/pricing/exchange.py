@@ -36,8 +36,8 @@ class Rate:
 def latest_rate(conn: psycopg.Connection[db.Row], currency: str) -> Rate | None:
     """Poslednji kurs iz baze, inače rezervni iz podešavanja uz upozorenje.
 
-    `None` za valutu koja nije ni u bazi ni u podešavanjima. Kotlin je tu uzimao kurs 1:1,
-    što bi takvu ponudu stavilo na vrh sortiranja po ceni.
+    `None` za valutu koja nije ni u bazi ni u podešavanjima. Kurs 1:1 se ne pretpostavlja,
+    jer bi takvu ponudu stavio na vrh sortiranja po ceni.
     """
     if currency == "RSD":
         return Rate(Decimal(1).quantize(_RATE_SCALE), None, FxSource.NONE)

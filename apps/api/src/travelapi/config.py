@@ -1,8 +1,7 @@
 """Sva podešavanja na jednom mestu — ADR 0001 korak 4.
 
-Prevod `ApiProperties.kt`, isti brojevi (application.yml), isti razlog da postoje na
-jednom mestu: kad konfiguracija fali, server treba da padne odmah pri pokretanju sa
-jasnom porukom, ne na prvom zahtevu. `DATABASE_URL` je isti izvor koji već koriste
+Kad konfiguracija fali, server treba da padne odmah pri pokretanju sa jasnom porukom, ne na
+prvom zahtevu. `DATABASE_URL` je isti izvor koji već koriste
 `alembic` (migrations/env.py) i `travelscrape`/`test_sql_parity.py` — jedna kopija
 konekcionog stringa.
 """
@@ -49,18 +48,17 @@ class Settings(BaseSettings):
         hide_input_in_errors=True,
     )
 
-    # Isti podrazumevani obrazac kao .env.example / docker-compose.yml — Kotlin
-    # ApiProperties.kt takođe daje dev-podrazumevane vrednosti svim poljima (§8 pravilo
-    # 16: dva statička ključa), ne zahteva ih. Test kolekcija ne sme da pukne samo zato
+    # Isti podrazumevani obrazac kao .env.example / docker-compose.yml: polja imaju razvojne
+    # vrednosti i nisu obavezna. Test kolekcija ne sme da pukne samo zato
     # što neki nepovezan test (npr. test_occupancy.py) uvozi nešto iz travelapi paketa.
     database_url: str = "postgresql://kudaputujem:promeni_me@localhost:5432/kudaputujem"
 
-    # Zaštita /internal/ i /admin/ — isti princip kao ApiKeyFilter.kt (§8 pravilo 16:
-    # namerno odvojeni ključevi, skreper koji procuri ne sme da briše agencije).
+    # Zaštita /internal/ i /admin/ (§8 pravilo 16: namerno
+    # odvojeni ključevi, skreper koji procuri ne sme da briše agencije).
     ingest_api_key: str = "dev-ingest-key"
     admin_api_key: str = "dev-admin-key"
 
-    # ingest (application.yml kudaputujem.ingest, CLAUDE.md §6 — brojevi se ne izmišljaju)
+    # ingest
     suspect_ratio: float = 0.5
     # Najveći udeo palih stranica posle koga krug nije pouzdan.
     suspect_failed_pages_ratio: float = 0.2
@@ -71,7 +69,7 @@ class Settings(BaseSettings):
     history_window: int = 5
     max_offers_per_batch: int = 500
 
-    # pretraga (application.yml kudaputujem.search, isti brojevi)
+    # pretraga
     search_default_page_size: int = 20
     search_max_page_size: int = 100
     search_max_staleness_hours: int = 96
@@ -90,8 +88,8 @@ class Settings(BaseSettings):
     api_rate_limit_per_minute: int = 120
 
     # Koliko RSD za jedinicu valute kad u `exchange_rate` nema kursa. Služi SAMO za
-    # poređenje cena u različitim valutama, nikad za prikaz. Isti brojevi kao Kotlin
-    # ExchangeRateService.kt. Valuta koje nema ni ovde ne dobija red u indeksu cena.
+    # poređenje cena u različitim valutama, nikad za prikaz.
+    # Valuta koje nema ni ovde ne dobija red u indeksu cena.
     fallback_rates_rsd: dict[str, Decimal] = {
         "EUR": Decimal("117.20"),
         "USD": Decimal("108.00"),

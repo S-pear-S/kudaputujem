@@ -46,7 +46,7 @@ podaci su prosli ceo put. Ovo je najrizicniji spoj, zato je prvi.
 Solver se povezuje sa upisom i pretragom (C3), `min_price` po osnovi obracuna (C2), model indeksa
 koji odgovara na upit sa decom i brojem soba (C4), CHECK ogranicenja nad cenama i terminima (C5),
 jedno znacenje kapacitetnih kolona (odluka vlasnika 4). Karakterizaciono poredjenje sa Kotlinom
-polje po polje, pa **brisanje Kotlina** (NALOG Faza 4, ADR 0001 korak 6).
+polje po polje, pa **brisanje Kotlina** (NALOG Faza 4, ADR 0001 korak 6; obrisan u zadatku 053).
 **Izlaz:** za 2 odrasla i dete od 5 godina cena na ekranu je jednaka ceni iz solvera i
 testovima pokrivena; Kotlin ne postoji u repou.
 

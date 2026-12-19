@@ -1,4 +1,4 @@
-"""`DestinationResolver` — prevod `geo/DestinationResolver.kt`, veran port (bez odstupanja)."""
+"""`DestinationResolver`: mapiranje sirovog imena na kanonsku destinaciju."""
 
 from __future__ import annotations
 

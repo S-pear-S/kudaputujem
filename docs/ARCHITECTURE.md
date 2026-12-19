@@ -66,4 +66,3 @@ duplikata, jer bi korisnik video cenu jednog, a kupio drugi (`decisions/0003-acc
 
 * Šemu menja samo alembic (`apps/api/migrations`), jednosmerno. Primenjena migracija se ne menja.
 * Nema posebnog keša. API dozvoljava pregledaču da odgovor čuva 60 sekundi, a web ne čuva rezultate pretrage.
-* Redis stoji u `docker-compose.yml` iz stare verzije i ništa ga ne koristi.

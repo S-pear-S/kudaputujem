@@ -1,8 +1,6 @@
 """Testovi za enume koji nose podatke (ADR 0001 korak 3, nalaz 2 iz poruke 9).
 
-`PricingBasis.per_night`/`per_unit` su prepisani iz Kotlin
-`enum class PricingBasis(val perNight: Boolean, val perUnit: Boolean)`.
-Vrednosti su doslovno prepisane iz Kotlin definicije, ne ponovo izvedene.
+Očekivane vrednosti za `PricingBasis.per_night`/`per_unit` su specifikacija.
 """
 
 from __future__ import annotations

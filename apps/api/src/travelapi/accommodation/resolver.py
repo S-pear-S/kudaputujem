@@ -1,8 +1,7 @@
 """Spaja isti hotel koji dolazi sa više sajtova pod različitim imenom.
 
-Nastao iz `accommodation/AccommodationResolver.kt`, uz svesna odstupanja: spaja se samo u
-istom mestu (`docs/decisions/0003-accommodation-resolver-destinacija.md`) i samo kad se vrsta
-objekta i zvezdice ne protive (`docs/design/normalizacija-v1.md`, 4.4).
+Spaja se samo u istom mestu (`docs/decisions/0003-accommodation-resolver-destinacija.md`) i
+samo kad se vrsta objekta i zvezdice ne protive (`docs/design/normalizacija-v1.md`, 4.4).
 
 "Hotel Porto Matina 3*", "PORTO MATINA HOTEL" i "porto matina" su isti objekat.
 Kanonizacija (`travelcore.normalize.text.canonical_accommodation_name`) skida zvezdice i

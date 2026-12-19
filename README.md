@@ -17,8 +17,6 @@ druge. Nema naloga ni plaćanja, a ni ličnih podataka osim kolačića analitike
 | `apps/web` | sajt | Next.js 15, TypeScript, Tailwind |
 | baza | ponude i indeks cena | PostgreSQL 16, u Dockeru |
 
-Kotlin u `apps/api/src/main` je stara verzija API-ja. Ne pokreće se i ne razvija, a briše se na kraju M2 (`docs/PLAN.md`).
-
 ## Pokretanje
 
 Potrebni su Python 3.12, Node i Docker Desktop. Komande su za PowerShell, iz korena repozitorijuma.

@@ -1,4 +1,4 @@
-"""Prima batch ponuda od skrepera — prevod `ingest/IngestService.kt`.
+"""Prima batch ponuda od skrepera.
 
 Jedna loša ponuda ne obara ceo batch — greška se broji i vraća u odgovoru sa
 `external_id`-jem, da skreper može tačno da kaže koja stranica je problem. Batch koji bi pao
@@ -9,12 +9,7 @@ Otpornost ovde pokriva ono što PYDANTIC ne može da proveri unapred: greške u 
 (constraint, konekcija) i eventualna poslovna pravila koja zavise od stanja baze, ne samo
 od oblika JSON-a. Ono što pydantic već validira pri parsiranju HTTP tela (obavezna polja,
 datumi u ispravnom redosledu, ...) nikad ne stigne ovamo kao pojedinačna loša stavka —
-FastAPI odbija CEO zahtev sa 422 pre nego što handler i vidi batch (isto ponašanje kao
-Kotlinov `@Valid @RequestBody`).
-
-`search`/`pricing/price_index` NISU deo ovog prolaza (ADR 0001 korak 4, cilj promenjen —
-CLAUDE.md §7) — Kotlinov poziv `priceIndex.rebuildForOffers(...)` na kraju NAMERNO izostaje,
-nije zaboravljen.
+ceo zahtev se odbija sa 400 (`errors.py`) pre nego što handler i vidi batch.
 """
 
 from __future__ import annotations

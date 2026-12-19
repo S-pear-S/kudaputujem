@@ -1,6 +1,6 @@
-"""psycopg 3 connection pool — zamena za Kotlinov `JdbcClient`/Hikari.
+"""psycopg 3 connection pool.
 
-Raw SQL, bez ORM-a (§3 tabela, isti princip kao Kotlin). `numeric` iz Postgresa stiže
+Raw SQL, bez ORM-a (§3 tabela). `numeric` iz Postgresa stiže
 kao `Decimal` (psycopg 3 default mapiranje), nikad `float` — pravilo 3.
 
 ## `pool.connection()` je već tačno jedna transakcija
@@ -12,8 +12,7 @@ provereno čitanjem izvora pre nego što se na to osloni bilo koji pozivalac. Za
 semantika: **jedan `with transaction() as conn:` blok = jedna transakcija.** Kad
 `OfferWriter` (korak 4, sledeći deo) upisuje ponude jednu po jednu unutar sopstvenog
 `with transaction():` bloka po ponudi, loša ponuda rollback-uje SAMO svoju transakciju —
-prethodno komitovane ponude u istom batch-u ostaju upisane. Isto ponašanje kao Kotlin
-`@Transactional fun write(offer: OfferIn, ...)` (jedna Spring transakcija po pozivu).
+prethodno komitovane ponude u istom batch-u ostaju upisane.
 
 ## Zašto lenji singleton, ne otvaranje pri importu
 

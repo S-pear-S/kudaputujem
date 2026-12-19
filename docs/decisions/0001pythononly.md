@@ -1,6 +1,6 @@
 # ADR 0001: Ceo backend je Python, Kotlin/Spring se uklanja
 
-Status: **prihvaćeno**, 17.08.2026.
+Status: **prihvaćeno**, 17.08.2026. Korak 6 (brisanje) urađen 19.12.2026, u zadatku 053.
 Zamenjuje: odluku iz `CLAUDE.md` §2 o Kotlin 2.1 + Spring Boot 3.4 API-ju.
 
 ## Kontekst

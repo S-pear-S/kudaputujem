@@ -1,8 +1,8 @@
 """Raspoređuje putnike po sobama tako da ukupna cena bude najmanja.
 
-Prevod `OccupancySolver.kt` (ADR 0001 korak 3). Ponašanje je namerno preneto
-DOSLOVNO, uključujući poznate zamke — vidi napomene uz `_room_cost` i
-`_STATE_KEY` niže. Ne "popravljaj" ništa ovde bez razgovora (CLAUDE.md pravilo 9).
+Ponašanje je utvrđeno testovima (`tests/test_occupancy.py`), uključujući poznate zamke —
+vidi napomene uz `_room_cost` i `key` u `_best` niže.
+Ne "popravljaj" ništa ovde bez razgovora (CLAUDE.md pravilo 9).
 
 Ovo je centralni algoritam domena. Agencija ne objavljuje "cenu za 4 osobe" nego
 cenu po rasporedu (`1/2`, `1/2+1`, `1/4`, `A2/4`), pa se ukupna cena za konkretnu
@@ -52,7 +52,7 @@ MAX_ROOMS = 6
 
 # Sentinela, NE None/math.inf. Poredi se sa >= i sabira sa drugim troškovima
 # (vidi _best) — inf bi se ponašao isto u poređenju, ali None bi pukao, a
-# proizvoljno velik Decimal drži istu aritmetiku kao Kotlin BigDecimal("999999999").
+# proizvoljno velik Decimal drži istu aritmetiku.
 _UNSOLVABLE = Decimal("999999999")
 
 _CENTS = Decimal("0.01")
@@ -85,8 +85,8 @@ class PriceOption:
 class Party:
     adults: int
     #: Prima bilo koji Sequence (npr. obična list) radi udobnosti pozivaoca,
-    #: ali se u __post_init__ zamrzava u tuple — isto kao Kotlinov List<Int>,
-    #: pozivalac ne može da izmeni sastav grupe posle konstrukcije.
+    #: ali se u __post_init__ zamrzava u tuple — pozivalac ne može da izmeni
+    #: sastav grupe posle konstrukcije.
     child_ages: Sequence[int] = ()
     #: Ako je zadat, rešenje mora imati tačno toliko soba. `None` = optimizuj.
     rooms: int | None = None
@@ -235,7 +235,7 @@ class _Result:
 
 
 def _capacity_total(group: list[PriceOption], capacity_adults: int) -> int:
-    """Najveći navedeni kapacitet sobe. Kad ga nijedan red ne navodi, računa se kao u Kotlinu:
+    """Najveći navedeni kapacitet sobe. Kad ga nijedan red ne navodi, računa se kao
     najviše osnovnih plus najviše pomoćnih ležajeva preko svih redova."""
     stated = [o.capacity_total for o in group if o.capacity_total is not None]
     if stated:
@@ -331,11 +331,10 @@ def _room_cost(
 
     # pravilo 4: deca sa najvećim popustom prva na pomoćne ležaje.
     #
-    # POZNATA GREŠKA, preneta doslovno iz Kotlina (ne popravljati ovde — CLAUDE.md
-    # ADR 0001 korak 3, zamka 4): redosled se bira po child_price (ili adult_price
-    # kao rezervi), ali se NAPLAĆUJE po extra_bed_price. Kad je extra_bed_price <
-    # adult_price, pohlepan izbor po child_price nije nužno optimalan po stvarnoj
-    # naplati. Popravka ide u zaseban commit posle koraka 3c.
+    # POZNATA GREŠKA (ne popravljati usput, vidi docs/ISTORIJA.md): redosled se bira po
+    # child_price (ili adult_price kao rezervi), ali se NAPLAĆUJE po extra_bed_price. Kad je
+    # extra_bed_price < adult_price, pohlepan izbor po child_price nije nužno optimalan po
+    # stvarnoj naplati. Popravka ide u zaseban commit.
     ranked = sorted(child_ages, key=_child_key)
     children_on_extra = ranked[: min(len(ranked), extra_slots)]
     children_in_base = ranked[len(children_on_extra) :]
@@ -433,7 +432,7 @@ def _make_best(
         if rooms_used >= limit:
             return _Result(_UNSOLVABLE, [])
 
-        # NAMERNO ne uključuje required_rooms u ključ (isto kao Kotlin StateKey) —
+        # NAMERNO ne uključuje required_rooms u ključ —
         # ispravno je SAMO zato što je required_rooms konstantan kroz ceo poziv
         # solve() (jedan memo po pozivu, jedno zatvorenje po pozivu). Ne deliti
         # memo između poziva sa različitim party.rooms.
@@ -470,8 +469,7 @@ def _make_best(
                                         child_ages=tuple(ages),
                                         # Zaokruženo OVDE, po sobi — total iznad ostaje
                                         # nezaokružen kroz rekurziju. Zbir cena po sobama
-                                        # zato ne mora biti jednak ukupnoj ceni. Nije bug,
-                                        # zatečeno ponašanje iz Kotlina, preneto doslovno.
+                                        # zato ne mora biti jednak ukupnoj ceni. Nije bug.
                                         amount=cost.quantize(_CENTS, rounding=ROUND_HALF_UP),
                                     ),
                                     *sub.rooms,

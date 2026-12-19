@@ -1,4 +1,4 @@
-"""Životni ciklus jedne runde skrepovanja — prevod `crawl/CrawlRunService.kt`.
+"""Životni ciklus jedne runde skrepovanja.
 
 ## Zašto postoji SUSPECT status
 

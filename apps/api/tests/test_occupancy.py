@@ -1,9 +1,8 @@
-"""Testovi za OccupancySolver, preveden iz OccupancySolverTest.kt (ADR 0001 korak 3).
+"""Testovi za OccupancySolver (ADR 0001 korak 3).
 
-Očekivane vrednosti su PREPISANE doslovno iz Kotlin testa, ne ponovo izračunate — to
-je verifikovana specifikacija (nezavisan Python prototip pre pisanja Kotlina, vidi
-CLAUDE.md §6). Ako neki test ne prolazi kad implementacija bude gotova, greška je u
-NOVOJ implementaciji, ne u ovim brojevima. Ne diraj očekivanja bez pitanja.
+Očekivane vrednosti su specifikacija, proverena nezavisnim prototipom pre prve verzije
+solvera. Ako neki test ne prolazi, greška je u implementaciji, ne u ovim brojevima. Ne diraj
+očekivanja bez pitanja.
 """
 
 from __future__ import annotations
@@ -214,9 +213,9 @@ def test_cena_po_osobi_se_racuna_na_ukupan_broj_putnika(solver: OccupancySolver)
 
 
 def test_per_person_deljenje_koje_se_ne_zavrsava_na_3_osobe() -> None:
-    """Nalaz 3 (poruka 9): Kotlin `divide(scale=2, HALF_UP)` zaokružuje jednom,
-    Python `(total / n).quantize(...)` zaokružuje posle deljenja na 28 cifara —
-    dva koraka umesto jednog. Testira Solution direktno, bez solvera, da se
+    """Nalaz 3 (poruka 9): `(total / n).quantize(...)` zaokružuje dvaput, pri deljenju
+    na 28 cifara i na 2 decimale, a rezultat mora biti kao da je zaokruženo jednom.
+    Testira Solution direktno, bez solvera, da se
     izoluje tačno ovo ponašanje od kombinatorike raspoređivanja.
 
     100.00 / 3 = 33.333(3)... -> ručno po HALF_UP na 2 decimale: treća decimala
@@ -257,7 +256,7 @@ def test_party_i_room_assignment_se_mogu_staviti_u_set() -> None:
 
 # ------------------------------------------------------------------------ 3c: prošireno
 #
-# Kotlin testovi (i port 3a/3b) NE pokrivaju: PER_PERSON_PER_NIGHT, PriceSlot.INFANT,
+# Testovi iznad NE pokrivaju: PER_PERSON_PER_NIGHT, PriceSlot.INFANT,
 # više dece različitog uzrasta u istoj sobi, nesklad capacity_total sa
 # capacity_adults+capacity_extra, memoizaciju kad je rooms zadat. Svih pet dole je
 # provereno protiv stvarnog solvera pre pisanja tvrdnje (ne pretpostavljeno) — nijedno
@@ -279,7 +278,7 @@ def test_per_person_per_night_mnozi_sa_brojem_nocenja(solver: OccupancySolver) -
 def test_infant_slot_se_ne_koristi_dete_pada_na_extra_bed_cenu(
     solver: OccupancySolver,
 ) -> None:
-    """PriceSlot.INFANT nema svoje polje u _RoomType (isto kao Kotlin RoomType) —
+    """PriceSlot.INFANT nema svoje polje u _RoomType —
     cena objavljena za INFANT slot se tiho ne koristi nigde. Dete bez CHILD
     bracket-a pada na extra_bed_price kao rezervu (isto pravilo kao za dete van
     opsega), NE na (mnogo nižu) INFANT cenu od "1" koja postoji u options.
@@ -327,7 +326,7 @@ def test_capacity_total_se_racuna_nezavisno_max_adults_plus_max_extra(
     dosledan — moguće u praksi): jedan red (ADULT, capacity_adults=2,
     capacity_extra=0) implicira kapacitet 2, drugi (EXTRA_BED,
     capacity_adults=1, capacity_extra=2) implicira kapacitet 3. Kad nijedan red
-    ne navodi `capacity_total`, solver ga (isto kao Kotlin `RoomType`) računa kao
+    ne navodi `capacity_total`, solver ga računa kao
     `max(capacity_adults preko svih redova) + max(capacity_extra preko svih
     redova)`, nezavisno po koloni. Ovde: max(2,1)+max(0,2) = 2+2 = 4 — veći
     kapacitet nego što ijedan pojedinačan red stvarno tvrdi. 4 odrasla STANU

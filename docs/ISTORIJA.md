@@ -55,13 +55,11 @@ Vlasnik: kruska (GitHub `S-pear-S`), student RAF-a, Beograd.
 * **Paketi:** `packages/travelcore` (enumi, modeli, normalizacija), `apps/scrapers`
   (`travelscrape`: fetch, pipeline, adapteri, CLI `run/snapshot/recon/sources`), `apps/api`
   (`travelapi` FastAPI: errors, db pool, crawl, geo i accommodation resolveri, ingest, pricing
-  solver i indeks cena, pretraga `GET /api/search` od zadatka 015; Kotlin pored njega jos postoji,
-  ali vise nije jedini koji servira pretragu), `apps/web` (Next.js 15, SSR).
+  solver i indeks cena, pretraga `GET /api/search` od zadatka 015), `apps/web` (Next.js 15, SSR).
 * **Stack:** Python 3.12, FastAPI, psycopg 3 + psycopg_pool i sirov SQL (SQLAlchemy samo kao pogon
-  alembica), alembic nad `.sql` fajlovima, PostgreSQL 16 (pg_trgm, unaccent, btree_gist), Redis 7
-  (kasnije), Next.js 15 + TypeScript + Tailwind, ruff, mypy --strict, import-linter, Docker
-  Compose. Hosting nije izabran.
-* **Baza:** 19 tabela (V1), geo seed iz `apps/api/src/main/resources/db/seed/geo.yaml` (V2),
+  alembica), alembic nad `.sql` fajlovima, PostgreSQL 16 (pg_trgm, unaccent, btree_gist),
+  Next.js 15 + TypeScript + Tailwind, ruff, mypy --strict, import-linter, Docker Compose. Hosting nije izabran.
+* **Baza:** 19 tabela (V1), geo seed iz `apps/api/data/geo.yaml` (V2),
   seed za agency i source (V3), accommodation_alias svestan destinacije (V4, ADR 0003), dozvola
   izvora (V5), mesta na Sitoniji (V6), verdikti za soleazur i oktopod (V7), Kefalonija (V8).
   Migracije su u `apps/api/migrations/sql/`.
@@ -108,7 +106,6 @@ Vlasnik: kruska (GitHub `S-pear-S`), student RAF-a, Beograd.
 * Bug u rangiranju dece u solveru (bira po child_price, naplacuje po extra_bed_price), namerno
   prenet iz Kotlina, ceka zaseban commit.
 * `_expire_unseen` u deljenoj bazi deaktivira test ponude iz ranijih krugova (ispravno ponasanje).
-* Kotlin radi samo sa JDK 21 (`JAVA_HOME` je 25); ne popravljati, brise se.
 * Kursna lista ima hardkodovanu rezervu; NBS sinhronizacija ne postoji.
 * psycopg 3: bukvalni `%` u SQL-u kroz SQLAlchemy puca (koristi sirov kursor); `%(x)s IS NULL`
   sa None trazi eksplicitan cast.
@@ -116,7 +113,7 @@ Vlasnik: kruska (GitHub `S-pear-S`), student RAF-a, Beograd.
 ## 7. Komande (okruzenje) (Windows, `D:\Kiki\kudaputujem`)
 
 ```
-docker compose up -d postgres redis                  # razvojna baza (ne dirati volumen)
+docker compose up -d postgres                        # razvojna baza (ne dirati volumen)
 docker compose --profile test up -d postgres-test    # test baza na 5433, podaci u memoriji
 .venv\Scripts\activate                               # jedan venv za sva tri paketa
 pytest                                               # broj iz izlaza; conftest bira test bazu
@@ -217,5 +214,5 @@ gore.
   na Srbiju, i (ako se ikad uvede) lead forma.
 * Ograda u API-ju iz 018: SSR deli jednu adresu za ogranicenje zahteva; iza proxy-ja treba
   `--forwarded-allow-ips`. Resava se pred objavu.
-* `geo.yaml` je u Kotlin stablu (`apps/api/src/main/resources/db/seed/`) i mora se premestiti pre
-  brisanja Kotlina.
+* `geo.yaml` ima dva mesta vise nego V2 (dodata kroz V6 i V8), pa bi `gen_geo_seed.py` prepisao
+  vec primenjenu V2. Ne pokretati ga bez promene izlaza na novu migraciju.

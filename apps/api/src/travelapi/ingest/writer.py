@@ -1,4 +1,4 @@
-"""Upisuje jednu ponudu sa svim terminima i cenama — prevod `ingest/OfferWriter.kt`.
+"""Upisuje jednu ponudu sa svim terminima i cenama.
 
 ## Termini se uparuju, ne brišu
 
@@ -10,14 +10,12 @@ vrati, isti red ponovo važi (`docs/design/funkcije-v1.md`, 1.1). Pretraga takve
 Cene, doplate i prevoz nemaju stabilan identitet na sajtu agencije: "1/2 349" sutra je
 "1/2 359". Zato se za termin na kom se bilo šta od toga promenilo cela ta lista zameni.
 
-## Zašto nema `offer.validate()` poziva kao u Kotlinu
+## Zašto nema `offer.validate()` poziva
 
-Kotlinov `OfferIn` je Jackson DTO — jakarta bean-validacija (`@field:NotBlank` i sl.) se
-pokreće automatski pri deserijalizaciji, ali pravila koja zavise od VIŠE polja (datum
-povratka pre datuma polaska, aranžman bez termina/smeštaja) nisu pokrivena anotacijama,
-pa `OfferWriter.write()` mora eksplicitno da pozove `offer.validate()`. Python `OfferIn`/
-`DepartureIn` (pydantic, `travelcore.models`) imaju ta ista pravila kao `@model_validator`,
-koji se pokreće automatski PRI KONSTRUKCIJI — dakle i pri parsiranju HTTP tela u FastAPI-ju.
+`OfferIn`/`DepartureIn` (pydantic, `travelcore.models`) i pravila koja zavise od VIŠE polja
+(datum povratka pre datuma polaska, aranžman bez termina/smeštaja) imaju kao
+`@model_validator`, koji se pokreće automatski PRI KONSTRUKCIJI — dakle i pri parsiranju
+HTTP tela u FastAPI-ju.
 Do trenutka kad `write()` dobije `offer: OfferIn`, ta pravila su već zagarantovano
 zadovoljena; drugi poziv bi bio mrtav kod, ne dodatna sigurnost.
 
