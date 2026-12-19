@@ -8,7 +8,7 @@ Status: predlog, čeka pregled. Nastavak `docs/PLAN.md` (M2 do M5). Izgled nije 
 ## 1. Stranica detalja ponude
 
 **A1, A2 i A3 su urađeni** (`apps/api/src/travelapi/offer/`, `apps/web/app/ponuda/`). Klik na red vodi na ovu stranicu, a dugme
-"Na sajt" ostaje u redu. Od A5 je urađen samo deo na detaljima; u rezultatima isteklih i popunjenih još nema.
+"Na sajt" ostaje u redu. **A5** je urađen i u rezultatima i na detaljima (zadatak 054).
 
 | # | Funkcija | Zavisi od | Veličina | Talas | |
 |---|---|---|---|---|---|
@@ -59,6 +59,7 @@ prikazuje, a praznina se nikad ne tumači kao "nije uključeno".
   (`apps/api/src/travelapi/ingest/writer.py`), a nestao ostaje u bazi sa poslednjom cenom.
 * **Ponuda** je nestala kad su svi njeni termini nestali; `offer.is_active` ostaje kao i do sada.
 * **U rezultatima** takvi redovi idu posle aktivnih, sa poslednjom cenom koja je jasno označena (npr. "poslednja cena pre isteka"), bez uticaja na broj pronađenih ponuda. Ne ulaze u poređenje ni u kombinacije.
+  Jedan red je i dalje jedna ponuda: dok ima aktivan termin koji odgovara filterima, red je aktivan, a ostali termini su na stranici detalja.
 * **Šta nije "nestala":** ponuda koju nismo videli jer je krug pao ili je SUSPECT. Ona ostaje aktivna do 96 sati, pa se sklanja bez oznake. Ponude agencije koja
   je tražila uklanjanje, ili je izvor isključen, nestaju odmah.
 * **Popunjena** danas ne može da se pojavi, jer nijedan adapter ne čita taj podatak. Prvo treba utvrditi kako ga koja agencija piše.

@@ -54,7 +54,8 @@ function Results({
   params: SearchParams;
   transportMode: TransportMode;
 }) {
-  const { total, unpricedOffers } = result;
+  const { total, unpricedOffers, unavailableOffers } = result;
+  const listed = total + unavailableOffers;
   const unpriced =
     unpricedOffers > 0 &&
     `${unpricedOffers} ${plural(unpricedOffers, 'ponuda nema', 'ponude nemaju', 'ponuda nema')} cenu za traženi broj odraslih.`;
@@ -63,9 +64,9 @@ function Results({
     return (
       <div className="border border-slate-200 rounded-xl p-6 text-sm text-slate-600">
         <p className="font-semibold text-slate-900 mb-1">
-          {total === 0 ? 'Nema rezultata za zadate kriterijume' : 'Ova strana ne postoji'}
+          {listed === 0 ? 'Nema rezultata za zadate kriterijume' : 'Ova strana ne postoji'}
         </p>
-        {total === 0 ? (
+        {listed === 0 ? (
           <p>{unpriced || 'Probajte druge datume, širu destinaciju ili drugi način prevoza.'}</p>
         ) : (
           <a href={pageHref(params, 1)} className="text-blue-600 font-medium">
@@ -79,7 +80,20 @@ function Results({
   return (
     <>
       <p className="text-sm text-slate-500 mb-4">
-        {total} {plural(total, 'ponuda', 'ponude', 'ponuda')}. {unpriced}
+        {total === 0
+          ? 'Nema aktivnih ponuda za zadate kriterijume.'
+          : `${total} ${plural(total, 'ponuda', 'ponude', 'ponuda')}.`}{' '}
+        {unpriced}
+        {unavailableOffers > 0 && (
+          <span className="block">
+            {`Na kraju: ${unavailableOffers} ${plural(
+              unavailableOffers,
+              'istekla ili popunjena ponuda',
+              'istekle ili popunjene ponude',
+              'isteklih ili popunjenih ponuda',
+            )}, sa poslednjom poznatom cenom.`}
+          </span>
+        )}
       </p>
 
       <div className="space-y-4">
@@ -95,8 +109,8 @@ function Results({
       )}
 
       <p className="mt-8 text-xs text-slate-400 text-center">
-        Prikazane su ponude viđene na sajtovima agencija u poslednjih 96 sati. Doplate nisu
-        uračunate u cenu.
+        Prikazane su ponude viđene na sajtovima agencija u poslednjih 96 sati, a istekle i popunjene
+        su označene. Doplate nisu uračunate u cenu.
       </p>
     </>
   );

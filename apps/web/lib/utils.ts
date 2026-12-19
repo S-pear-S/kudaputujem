@@ -1,6 +1,6 @@
 import { format, parseISO } from 'date-fns';
 import { srLatn } from 'date-fns/locale';
-import type { BoardType, RoomPrice, Surcharge, TransportType } from './types';
+import type { BoardType, DepartureState, RoomPrice, Surcharge, TransportType } from './types';
 
 export function formatDate(iso: string): string {
   return format(parseISO(iso), 'd. MMM yyyy.', { locale: srLatn });
@@ -38,6 +38,19 @@ export const BOARD_LABEL: Record<BoardType, string> = {
   AI: 'All inclusive',
   UAI: 'Ultra all inclusive',
   NONE: '',
+};
+
+/** Oznaka termina koji više ne može da se kupi. */
+export const STATE_LABEL: Record<DepartureState, string | null> = {
+  ACTIVE: null,
+  EXPIRED: 'Istekla',
+  SOLD_OUT: 'Popunjena',
+};
+
+export const LAST_PRICE_LABEL: Record<DepartureState, string | null> = {
+  ACTIVE: null,
+  EXPIRED: 'Poslednja cena pre isteka',
+  SOLD_OUT: 'Poslednja cena pre popunjavanja',
 };
 
 export const SLOT_LABEL: Record<RoomPrice['slot'], string> = {

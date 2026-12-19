@@ -9,6 +9,7 @@ pretrazi bio bi spor i brzo bi doveo do zabrane pristupa.
 
 Posledice:
 * Cena može da zastari. Uz ponudu piše "Ažurirano pre X", a ponuda koja nije viđena 96 sati se ne prikazuje.
+  Istekle i popunjene se još neko vreme vide iza aktivnih, označene i sa poslednjom cenom (odluka 0006).
 * Ponuda može da nestane sa sajta. Uspešan krug na kraju gasi sve što nije video.
 * Krug obilazi ceo katalog jednog izvora, ne ono što je korisnik tražio.
 

@@ -5,7 +5,9 @@ import type { OfferDeparture, OfferDetail, RoomPrice, Surcharge } from '@/lib/ty
 import {
   BASIS_LABEL,
   BOARD_LABEL,
+  LAST_PRICE_LABEL,
   SLOT_LABEL,
+  STATE_LABEL,
   SURCHARGE_UNIT_LABEL,
   TRANSPORT_ICON,
   TRANSPORT_LABEL,
@@ -20,13 +22,6 @@ const NOTICE: Partial<Record<OfferDetail['state'], [string, string]>> = {
   SOLD_OUT: ['Popunjena', 'Agencija navodi da nema mesta. Cene su poslednje koje smo videli.'],
   GONE: ['Ova ponuda više nije na sajtu agencije', 'Pogledajte šta je trenutno u ponudi.'],
   STALE: ['Podaci o ovoj ponudi su zastareli', 'Zato ne prikazujemo cenu.'],
-};
-
-const DEPARTURE_LABEL = { ACTIVE: null, EXPIRED: 'Istekla', SOLD_OUT: 'Popunjena' };
-const LAST_PRICE = {
-  ACTIVE: null,
-  EXPIRED: 'Poslednja cena pre isteka',
-  SOLD_OUT: 'Poslednja cena pre popunjavanja',
 };
 
 /** Prazan odeljak se ne prikazuje: to što agencija nešto ne navodi ne znači da nije uključeno. */
@@ -115,7 +110,7 @@ export default function OfferDetails({ offer }: { offer: OfferDetail }) {
 function Departure({ departure }: { departure: OfferDeparture }) {
   const { estimate, state } = departure;
   const board = BOARD_LABEL[departure.boardType];
-  const label = DEPARTURE_LABEL[state];
+  const label = STATE_LABEL[state];
 
   return (
     <article
@@ -148,7 +143,7 @@ function Departure({ departure }: { departure: OfferDeparture }) {
           </p>
         </div>
         <div className="sm:text-right shrink-0">
-          {LAST_PRICE[state] && <p className="text-xs font-medium">{LAST_PRICE[state]}</p>}
+          {LAST_PRICE_LABEL[state] && <p className="text-xs font-medium">{LAST_PRICE_LABEL[state]}</p>}
           {estimate ? (
             <>
               <p className="text-lg font-bold text-slate-900">
@@ -175,7 +170,7 @@ function Departure({ departure }: { departure: OfferDeparture }) {
               <tr>
                 <th className="py-1 pr-4 font-medium">Soba</th>
                 <th className="py-1 pr-4 font-medium">Za koga</th>
-                <th className="py-1 font-medium">{LAST_PRICE[state] ?? 'Cena'}</th>
+                <th className="py-1 font-medium">{LAST_PRICE_LABEL[state] ?? 'Cena'}</th>
               </tr>
             </thead>
             <tbody>

@@ -37,6 +37,7 @@ najkasniji). Iznosi su u valuti agencije i idu kao string, jer novac ne sme kroz
 
 Ponuda izlazi samo ako važi sve: `offer.is_active`, `source.is_enabled`, `agency.is_active`,
 `departure.is_available`, i viđena je u poslednjih 96 sati (kao Kotlin).
+Istekle i popunjene se od zadatka 054 prikazuju iza aktivnih: `funkcije-v1.md`, odeljak 1.1.
 
 ## 3. Cena
 

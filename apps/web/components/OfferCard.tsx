@@ -4,6 +4,8 @@ import SiteLink from '@/components/SiteLink';
 import type { OfferCard as OfferCardType, TransportMode, TransportOption } from '@/lib/types';
 import {
   BOARD_LABEL,
+  LAST_PRICE_LABEL,
+  STATE_LABEL,
   TRANSPORT_ICON,
   TRANSPORT_LABEL,
   formatDate,
@@ -23,6 +25,7 @@ interface Props {
 export default function OfferCard({ offer, transportMode }: Props) {
   const { accommodation, destination, departure, price, agency } = offer;
   const board = BOARD_LABEL[departure.boardType];
+  const stateLabel = STATE_LABEL[offer.state];
 
   return (
     <article className="relative bg-white rounded-xl border border-slate-200 overflow-hidden hover:shadow-md transition-shadow p-4">
@@ -56,6 +59,11 @@ export default function OfferCard({ offer, transportMode }: Props) {
             {formatDate(departure.startDate)} – {formatDate(departure.endDate)}
             <span className="text-slate-400"> · </span>
             {departure.nights} {plural(departure.nights, 'noćenje', 'noćenja', 'noćenja')}
+            {stateLabel && (
+              <span className="ml-2 px-2 py-0.5 rounded bg-slate-100 text-xs font-medium text-slate-600">
+                {stateLabel}
+              </span>
+            )}
           </p>
 
           <p className="text-sm text-slate-600">
@@ -86,6 +94,9 @@ export default function OfferCard({ offer, transportMode }: Props) {
 
         {/* Cena i link */}
         <div className="sm:text-right sm:max-w-60 shrink-0 space-y-1">
+          {stateLabel && (
+            <p className="text-xs font-medium text-slate-600">{LAST_PRICE_LABEL[offer.state]}</p>
+          )}
           <p className="text-xl font-bold text-slate-900">
             {formatPrice(price.totalAmount, price.currency)}
             {price.hasMandatorySurcharges && (
@@ -96,8 +107,8 @@ export default function OfferCard({ offer, transportMode }: Props) {
             {formatPrice(price.perPersonAmount, price.currency)} po osobi
           </p>
           <p className="text-xs text-slate-400">
-            Procena za {price.adults} {price.adults === 1 ? 'odraslog' : 'odraslih'}, konačnu cenu
-            potvrđuje agencija
+            Procena za {price.adults} {price.adults === 1 ? 'odraslog' : 'odraslih'}
+            {!stateLabel && ', konačnu cenu potvrđuje agencija'}
           </p>
           <div className="pt-2">
             <SiteLink url={offer.url} label={`Na sajt: ${agency.name}`} primary />
@@ -105,7 +116,7 @@ export default function OfferCard({ offer, transportMode }: Props) {
         </div>
       </div>
 
-      {transportMode === 'AGENCY' && !offer.transportIncluded && (
+      {!stateLabel && transportMode === 'AGENCY' && !offer.transportIncluded && (
         <div className="mt-4 pt-3 border-t border-slate-100">
           {offer.transportOptions.length > 0 ? (
             <>

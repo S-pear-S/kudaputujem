@@ -47,6 +47,38 @@ describe('broj ponuda', () => {
   });
 });
 
+describe('istekle i popunjene', () => {
+  const expired = () => offer({ offerId: 2, state: 'EXPIRED' });
+
+  it.each([
+    [1, '1 istekla ili popunjena ponuda'],
+    [3, '3 istekle ili popunjene ponude'],
+    [5, '5 isteklih ili popunjenih ponuda'],
+  ])('%i se broji odvojeno od aktivnih', async (unavailableOffers, text) => {
+    await open(results({ data: [offer(), expired()], total: 1, unavailableOffers }));
+    expect(screen.getByText('1 ponuda.', { exact: false })).toBeTruthy();
+    expect(screen.getByText(`Na kraju: ${text}, sa poslednjom poznatom cenom.`)).toBeTruthy();
+    expect(screen.getAllByRole('article')[1].textContent).toContain('Istekla');
+  });
+
+  it('nema ih u tekstu kad ih nema u rezultatu', async () => {
+    await open(results());
+    expect(screen.queryByText(/Na kraju/)).toBeNull();
+  });
+
+  it('prikazuju se i kad nema nijedne aktivne', async () => {
+    await open(results({ data: [expired()], total: 0, unavailableOffers: 1 }));
+    expect(screen.getByText(/Nema aktivnih ponuda/)).toBeTruthy();
+    expect(screen.queryByText(/Nema rezultata/)).toBeNull();
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+  });
+
+  it('strana posle poslednje nije prazan rezultat', async () => {
+    await open(results({ data: [], total: 0, unavailableOffers: 1, page: 9 }), { page: '9' });
+    expect(screen.getByText('Ova strana ne postoji')).toBeTruthy();
+  });
+});
+
 describe('strane', () => {
   it('nema ih kad sve stane na jednu', async () => {
     await open(results());

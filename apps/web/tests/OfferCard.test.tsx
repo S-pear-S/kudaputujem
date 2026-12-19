@@ -99,3 +99,23 @@ it('obavezne doplate se vide uz cenu', () => {
   render(<OfferCard offer={offer({ price })} transportMode="AGENCY" />);
   expect(screen.getByText('+ doplate')).toBeTruthy();
 });
+
+describe('istekla i popunjena ponuda', () => {
+  it.each([
+    ['EXPIRED', 'Istekla', 'Poslednja cena pre isteka'],
+    ['SOLD_OUT', 'Popunjena', 'Poslednja cena pre popunjavanja'],
+  ] as const)('%s ima oznaku i poslednju cenu', (state, label, lastPrice) => {
+    render(<OfferCard offer={offer({ state })} transportMode="AGENCY" />);
+    expect(screen.getByText(label)).toBeTruthy();
+    expect(screen.getByText(lastPrice).nextElementSibling?.textContent).toContain('400');
+    expect(screen.queryByText(/konačnu cenu potvrđuje agencija/)).toBeNull();
+    // Ne kombinuje se sa prevozom, pa ne piše ni da prevoza nema.
+    expect(screen.queryByText(NO_TRANSPORT)).toBeNull();
+  });
+
+  it('aktivna nema oznaku', () => {
+    render(<OfferCard offer={offer()} transportMode="AGENCY" />);
+    expect(screen.queryByText(/Istekla|Popunjena|Poslednja cena/)).toBeNull();
+    expect(screen.getByText(/konačnu cenu potvrđuje agencija/)).toBeTruthy();
+  });
+});
