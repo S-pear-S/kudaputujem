@@ -1,105 +1,18 @@
-// Preslikava DTOs iz apps/api/src/main/kotlin/rs/kudaputujem/api/search/SearchResult.kt
-// Svaka promena Kotlin DTO-a mora da se odrazi i ovde.
+// Imena za tipove iz `api-types.ts`, koji pravi `npm run types` iz OpenAPI šeme API-ja.
+// Ovde se ništa ne prepisuje ručno: kad se API promeni, tipovi se ponovo generišu.
+// Novac je string, jer bi broj u JavaScript-u postao float.
 
-export type ProductKind = 'PACKAGE' | 'TRANSPORT' | 'ACCOMMODATION';
-export type TransportType = 'BUS' | 'PLANE' | 'TRAIN' | 'FERRY' | 'MINIVAN' | 'OWN' | 'NONE';
-export type BoardType = 'RO' | 'BB' | 'HB' | 'FB' | 'AI' | 'UAI' | 'NONE';
-export type SortBy =
-  | 'PRICE'
-  | 'PRICE_PER_PERSON'
-  | 'DATE'
-  | 'NIGHTS'
-  | 'STARS'
-  | 'RATING'
-  | 'UPDATED';
-export type SortDirection = 'ASC' | 'DESC';
+import type { components, operations } from './api-types';
 
-export interface AgencySnippet {
-  id: number;
-  name: string;
-  slug: string;
-  logoUrl: string | null;
-}
+type Schemas = components['schemas'];
 
-export interface AccommodationSnippet {
-  id: number;
-  name: string;
-  slug: string;
-  stars: number | null;
-  ratingAvg: number | null;
-}
+export type TransportType = Schemas['TransportType'];
+export type BoardType = Schemas['BoardType'];
+export type SortBy = Schemas['SortBy'];
+export type OfferCard = Schemas['OfferCard'];
+export type SearchResponse = Schemas['SearchResponse'];
 
-export interface DestinationSnippet {
-  id: number;
-  nameSr: string;
-  slug: string;
-  countryCode: string;
-}
+type SearchQuery = NonNullable<operations['search_api_search_get']['parameters']['query']>;
 
-export interface DepartureSnippet {
-  departureId: number;
-  startDate: string; // ISO date "2026-07-15"
-  endDate: string;
-  nights: number;
-  transportType: TransportType;
-  boardType: BoardType;
-  departurePlaceRaw: string | null;
-  seatsLeft: number | null;
-}
-
-export interface PriceSnippet {
-  totalAmount: number;
-  perPersonAmount: number;
-  currency: string;
-  totalRsd: number;
-  isExact: boolean;
-}
-
-export interface OfferCard {
-  offerId: number;
-  title: string;
-  slug: string;
-  url: string;
-  productKind: ProductKind;
-  agency: AgencySnippet;
-  accommodation: AccommodationSnippet | null;
-  destination: DestinationSnippet | null;
-  departure: DepartureSnippet;
-  price: PriceSnippet;
-  images: string[];
-  lastSeenAt: string; // ISO timestamp
-  isLastMinute: boolean;
-}
-
-export interface PageResponse<T> {
-  data: T[];
-  total: number;
-  page: number;
-  pageSize: number;
-  totalPages: number;
-  hasNext: boolean;
-}
-
-// -- Parametri pretrage -------------------------------------------------------
-
-export interface SearchParams {
-  productKind?: ProductKind;
-  destinationId?: string;
-  countryCode?: string;
-  dateFrom?: string;
-  dateTo?: string;
-  nightsMin?: string;
-  nightsMax?: string;
-  adults?: string;
-  childAges?: string | string[];
-  rooms?: string;
-  transportType?: TransportType;
-  boardType?: BoardType;
-  departurePlaceId?: string;
-  priceMax?: string;
-  starsMin?: string;
-  sortBy?: SortBy;
-  sortDir?: SortDirection;
-  page?: string;
-  pageSize?: string;
-}
+/** Parametri pretrage kako stoje u adresi stranice: imena iz API-ja, vrednosti još nisu proverene. */
+export type SearchParams = { [K in keyof SearchQuery]?: string };

@@ -22,10 +22,9 @@ const NIGHTS_OPTIONS = [
 ];
 
 const SORT_OPTIONS: { value: SortBy; label: string }[] = [
-  { value: 'PRICE_PER_PERSON', label: 'Cena po osobi' },
+  { value: 'PRICE', label: 'Cena' },
   { value: 'DATE', label: 'Datum polaska' },
-  { value: 'STARS', label: 'Broj zvezdica' },
-  { value: 'RATING', label: 'Ocena' },
+  { value: 'NIGHTS', label: 'Broj noćenja' },
   { value: 'UPDATED', label: 'Najsvežije' },
 ];
 
@@ -37,18 +36,16 @@ export default function SearchForm({ defaults = {} }: Props) {
   const router = useRouter();
   const [dateFrom, setDateFrom] = useState(defaults.dateFrom ?? '');
   const [dateTo, setDateTo] = useState(defaults.dateTo ?? '');
-  const [nights, setNights] = useState(defaults.nightsMin ?? '');
+  const [nights, setNights] = useState('');
   const [transport, setTransport] = useState<TransportType | ''>(
     (defaults.transportType as TransportType | undefined) ?? '',
   );
   const [sortBy, setSortBy] = useState<SortBy>(
-    (defaults.sortBy as SortBy | undefined) ?? 'PRICE_PER_PERSON',
+    (defaults.sortBy as SortBy | undefined) ?? 'PRICE',
   );
-  const [pax, setPax] = useState({
+  const [pax, setPax] = useState<{ adults: number; childAges: number[] }>({
     adults: Number(defaults.adults ?? 2),
-    childAges: defaults.childAges
-      ? (Array.isArray(defaults.childAges) ? defaults.childAges : [defaults.childAges]).map(Number)
-      : [],
+    childAges: [],
   });
 
   const handleSubmit = useCallback(

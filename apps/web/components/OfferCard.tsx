@@ -1,5 +1,4 @@
 import { Clock, Star } from 'lucide-react';
-import Image from 'next/image';
 import type { OfferCard as OfferCardType } from '@/lib/types';
 import {
   BOARD_LABEL,
@@ -15,31 +14,15 @@ interface Props {
 }
 
 export default function OfferCard({ offer }: Props) {
-  const { accommodation, destination, departure, price, agency, images } = offer;
-  const image = images[0];
+  const { accommodation, destination, departure, price, agency } = offer;
 
   return (
     <article className="flex flex-col sm:flex-row bg-white rounded-xl border border-slate-200 overflow-hidden hover:shadow-md transition-shadow">
       {/* Slika */}
       <div className="relative w-full sm:w-52 h-44 sm:h-auto shrink-0 bg-slate-100">
-        {image ? (
-          <Image
-            src={image}
-            alt={accommodation?.name ?? offer.title}
-            fill
-            className="object-cover"
-            sizes="(max-width: 640px) 100vw, 208px"
-          />
-        ) : (
-          <div className="absolute inset-0 flex items-center justify-center text-slate-300 text-4xl">
-            🏖️
-          </div>
-        )}
-        {offer.isLastMinute && (
-          <span className="absolute top-2 left-2 bg-red-500 text-white text-xs font-bold px-2 py-0.5 rounded">
-            Last minute
-          </span>
-        )}
+        <div className="absolute inset-0 flex items-center justify-center text-slate-300 text-4xl">
+          🏖️
+        </div>
       </div>
 
       {/* Sadrzaj */}
@@ -92,15 +75,6 @@ export default function OfferCard({ offer }: Props) {
         {/* Footer: agencija, cena, dugme */}
         <div className="flex items-end justify-between mt-auto pt-2 border-t border-slate-100">
           <div className="flex items-center gap-1.5 min-w-0">
-            {agency.logoUrl ? (
-              <Image
-                src={agency.logoUrl}
-                alt={agency.name}
-                width={20}
-                height={20}
-                className="rounded object-contain"
-              />
-            ) : null}
             <span className="text-xs text-slate-400 truncate">{agency.name}</span>
             <span className="text-xs text-slate-300 ml-1 flex items-center gap-0.5">
               <Clock size={10} />
@@ -113,7 +87,7 @@ export default function OfferCard({ offer }: Props) {
               <p className="text-xl font-bold text-slate-900">
                 {formatPrice(price.perPersonAmount, price.currency)}
               </p>
-              <p className="text-xs text-slate-400">po osobi{!price.isExact && '*'}</p>
+              <p className="text-xs text-slate-400">po osobi*</p>
             </div>
             <LeadModal offer={offer} />
           </div>

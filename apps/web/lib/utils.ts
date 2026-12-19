@@ -10,12 +10,13 @@ export function formatDateShort(iso: string): string {
   return format(parseISO(iso), 'd.M.', { locale: sr });
 }
 
-export function formatPrice(amount: number, currency: string): string {
+// Iznos iz API-ja je string. U broj se pretvara samo ovde, za prikaz, nikad za računanje.
+export function formatPrice(amount: string, currency: string): string {
   return new Intl.NumberFormat('sr-RS', {
     style: 'currency',
     currency,
     maximumFractionDigits: 0,
-  }).format(amount);
+  }).format(Number(amount));
 }
 
 export function formatPriceRsd(rsd: number): string {

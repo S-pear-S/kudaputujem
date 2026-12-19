@@ -1,3 +1,25 @@
+# Kuda putujem: web
+
+## Adresa API-ja
+
+`API_BASE_URL` (npr. u `apps/web/.env.local`), podrazumevano `http://localhost:8080`. To je jedino ime
+koje web čita. API se poziva samo sa servera, pa `NEXT_PUBLIC_API_BASE_URL` ne postoji u kodu.
+
+## Tipovi iz API-ja
+
+`lib/api-types.ts` je generisan, ne menja se ručno. Posle izmene odgovora ili parametara API-ja:
+
+```bash
+cd apps/api && uvicorn travelapi.app:app --port 8080   # u drugom terminalu
+cd apps/web && npm run types
+```
+
+Šema se čita iz pokrenutog API-ja, a ne iz fajla u repou: FastAPI je već objavljuje na
+`/openapi.json`, pa nema skripte za izvoz ni druge kopije koja može da zastari. Generisani tipovi su
+u repou, zato `npm run build` ne traži pokrenut API.
+
+## Next.js
+
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
 ## Getting Started
