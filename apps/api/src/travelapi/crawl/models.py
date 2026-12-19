@@ -33,6 +33,8 @@ class StartRunResponse(BaseModel):
 class FinishRunRequest(BaseModel):
     status: str = "OK"
     pages_fetched: int = 0
+    # Adrese koje nisu odgovorile. Ponude sa tim `url`-om se u ovom krugu ne gase.
+    failed_pages: list[str] = Field(default_factory=list)
     items_found: int = 0
     items_failed: int = 0
     error_message: str | None = None

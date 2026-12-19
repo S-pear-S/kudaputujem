@@ -64,6 +64,8 @@ class PipelineRunner:
         total_completeness = 0.0
         offer_count = 0
         error_msg: str | None = None
+        pages_fetched = 0
+        failed_pages: list[str] = []
 
         with IngestClient(self._cfg) as ingest:
             run_id = ingest.start_run(source_slug)
@@ -95,6 +97,9 @@ class PipelineRunner:
                             failed += result.failed
                             batch.clear()
 
+                    pages_fetched = fetcher.pages_fetched
+                    failed_pages = fetcher.failed_pages
+
                     if batch:
                         result = ingest.send_batch(run_id, batch, dry_run=dry_run)
                         created += result.created
@@ -120,6 +125,8 @@ class PipelineRunner:
                 run_id=run_id,
                 source_slug=source_slug,
                 status=status,
+                pages_fetched=pages_fetched,
+                failed_pages=failed_pages,
                 items_found=offer_count,
                 items_created=created,
                 items_updated=updated,

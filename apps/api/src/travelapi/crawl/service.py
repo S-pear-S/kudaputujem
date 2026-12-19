@@ -150,7 +150,10 @@ def finish(run_id: int, request: FinishRunRequest) -> FinishRunResponse:
         suspect = (
             not request.force
             and requested_status is CrawlStatus.OK
-            and _is_suspiciously_low(conn, source_id, run_id, items_seen)
+            and (
+                _too_many_failed_pages(request)
+                or _is_suspiciously_low(conn, source_id, run_id, items_seen)
+            )
         )
 
         final_status: CrawlStatus
@@ -162,13 +165,16 @@ def finish(run_id: int, request: FinishRunRequest) -> FinishRunResponse:
             final_status = CrawlStatus.OK
 
         expired = (
-            _expire_unseen(conn, source_id, started_at) if final_status is CrawlStatus.OK else 0
+            _expire_unseen(conn, source_id, started_at, request.failed_pages)
+            if final_status is CrawlStatus.OK
+            else 0
         )
 
         conn.execute(
             """
             UPDATE crawl_run SET
                 status = %(status)s, finished_at = now(), pages_fetched = %(pages)s,
+                pages_failed = %(pages_failed)s,
                 items_found = %(found)s, items_failed = %(failed)s, items_expired = %(expired)s,
                 error_message = %(error)s, stats = %(stats)s
             WHERE id = %(id)s
@@ -177,21 +183,28 @@ def finish(run_id: int, request: FinishRunRequest) -> FinishRunResponse:
                 "id": run_id,
                 "status": final_status.value,
                 "pages": request.pages_fetched,
+                "pages_failed": len(request.failed_pages),
                 "found": request.items_found,
                 "failed": request.items_failed,
                 "expired": expired,
                 "error": request.error_message,
-                "stats": Jsonb(request.stats),
+                "stats": Jsonb({**request.stats, "failed_pages": request.failed_pages}),
             },
         )
 
         _update_source_health(conn, source_id, final_status)
 
-    message = _finish_message(final_status, expired, items_seen)
+    message = _finish_message(final_status, expired, items_seen, len(request.failed_pages))
     log.info("Runda %d završena: %s (%s)", run_id, final_status.value, message)
     return FinishRunResponse(
         run_id=run_id, status=final_status.value, items_expired=expired, message=message
     )
+
+
+def _too_many_failed_pages(request: FinishRunRequest) -> bool:
+    failed = len(request.failed_pages)
+    total = request.pages_fetched + failed
+    return total > 0 and failed / total > settings.suspect_failed_pages_ratio
 
 
 def _is_suspiciously_low(
@@ -224,13 +237,19 @@ def _is_suspiciously_low(
     return items_seen < float(average) * settings.suspect_ratio
 
 
-def _expire_unseen(conn: psycopg.Connection[db.Row], source_id: int, started_at: datetime) -> int:
+def _expire_unseen(
+    conn: psycopg.Connection[db.Row],
+    source_id: int,
+    started_at: datetime,
+    failed_pages: list[str],
+) -> int:
     cursor = conn.execute(
         """
         UPDATE offer SET is_active = FALSE, updated_at = now()
         WHERE source_id = %(source_id)s AND is_active AND last_seen_at < %(started_at)s
+          AND url <> ALL(%(failed_pages)s::text[])
         """,
-        {"source_id": source_id, "started_at": started_at},
+        {"source_id": source_id, "started_at": started_at, "failed_pages": failed_pages},
     )
     return cursor.rowcount
 
@@ -251,12 +270,14 @@ def _update_source_health(
     )
 
 
-def _finish_message(status: CrawlStatus, expired: int, items_seen: int) -> str:
+def _finish_message(
+    status: CrawlStatus, expired: int, items_seen: int, pages_failed: int
+) -> str:
     if status is CrawlStatus.OK:
         return f"Runda uspešna. Deaktivirano {expired} ponuda koje više nisu na sajtu."
     if status is CrawlStatus.SUSPECT:
         return (
-            f"Runda je vratila sumnjivo malo rezultata ({items_seen}). "
+            f"Runda nije pouzdana: viđeno {items_seen} ponuda, palo {pages_failed} stranica. "
             "Ništa nije deaktivirano. Proveri adapter, pa pokreni sa force=true ako je pad stvaran."
         )
     return f"Runda završena sa statusom {status.value}."

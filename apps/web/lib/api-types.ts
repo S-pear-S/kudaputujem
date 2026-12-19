@@ -261,6 +261,8 @@ export interface components {
              * @default 0
              */
             pages_fetched: number;
+            /** Failed Pages */
+            failed_pages?: string[];
             /**
              * Items Found
              * @default 0

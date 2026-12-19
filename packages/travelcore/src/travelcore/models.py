@@ -332,6 +332,7 @@ class RunSummary(BaseModel):
     source_slug: str
     status: str
     pages_fetched: int = 0
+    failed_pages: list[str] = Field(default_factory=list)   # adrese koje nisu odgovorile
     items_found: int = 0
     items_created: int = 0
     items_updated: int = 0

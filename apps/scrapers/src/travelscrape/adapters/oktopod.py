@@ -494,6 +494,8 @@ class OktopodAdapter(BaseAdapter):
         detail_urls = detail_urls_from_sitemap(sitemap_resp.text)
 
         for url in detail_urls:
-            resp = await fetcher.get(url)
+            resp = await fetcher.get_page(url)
+            if resp is None:
+                continue
             for offer in parse_hotel_page(resp.text, url):
                 yield offer

@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     max_concurrent_per_domain: int = 2
     request_timeout_s: float = 30.0
     max_retries: int = 3
+    # Toliko palih stranica zaredom znači da je sajt pao, pa se dalje ne obilazi.
+    max_consecutive_failed_pages: int = 10
 
     # Pipeline
     batch_size: int = 50

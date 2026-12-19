@@ -78,3 +78,20 @@ def test_real_drop_is_suspect_and_expires_nothing(client: TestClient) -> None:
     for _ in range(5):
         assert _day(client, _offers(range(200))) == ("OK", 0)
     assert _day(client, _offers(range(40))) == ("SUSPECT", 0)
+
+
+def test_offers_from_failed_pages_are_not_expired(client: TestClient) -> None:
+    assert _day(client, _offers(range(50))) == ("OK", 0)
+    failed = [f"{_SITE}/probna/{n}" for n in (48, 49)]
+    day = _day(client, _offers(range(45)), pages_fetched=48, failed_pages=failed)
+    assert day == ("OK", 3)  # 45, 46 i 47 su nestale, a 48 i 49 nisu viđene
+
+
+@pytest.mark.parametrize(("failed", "status"), [(10, "OK"), (11, "SUSPECT")])
+def test_too_many_failed_pages_make_the_run_suspect(
+    client: TestClient, failed: int, status: str
+) -> None:
+    """Prag je 20%: 10 od 50 stranica prolazi, 11 ne."""
+    pages = [f"{_SITE}/pala/{n}" for n in range(failed)]
+    day = _day(client, _offers(range(50)), pages_fetched=50 - failed, failed_pages=pages)
+    assert day == (status, 0)

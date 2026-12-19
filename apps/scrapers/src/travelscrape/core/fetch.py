@@ -56,6 +56,10 @@ class RobotsDisallowedError(FetchError):
     """robots.txt zabranjuje scrapovanje ovog URL-a."""
 
 
+class SiteDownError(FetchError):
+    """Previše stranica zaredom je palo."""
+
+
 class RateLimitedError(FetchError):
     """Server vratio 429 Too Many Requests."""
 
@@ -292,6 +296,10 @@ class HttpFetcher:
         self._limiters: dict[str, _DomainLimiter] = {}
         self._robots = _RobotsCache()
         self._client: httpx.AsyncClient | None = None
+        # Puni ih samo `get_page`.
+        self.pages_fetched = 0
+        self.failed_pages: list[str] = []
+        self._failed_in_a_row = 0
 
     # -- context manager -------------------------------------------------------
 
@@ -345,6 +353,33 @@ class HttpFetcher:
             resp.raise_for_status()
             return resp
 
+    async def get_page(self, url: str) -> httpx.Response | None:
+        """Jedna od mnogo stranica sa ponudama. `None` znači da je preskočiti.
+
+        Greška servera i prekid veze ne obaraju krug: adresa ide u `failed_pages`, a API
+        ne gasi ponude čiji je `url` u tom spisku. Zato `url` ponude mora da bude adresa
+        stranice sa koje je pročitana. 404 i 410 nisu pad, stranica je uklonjena.
+
+        Sve ostalo (403, 429, `robots.txt`) je zabrana i prekida krug, kao i `get`.
+        """
+        try:
+            resp = await self.get(url)
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code
+            if status in (httpx.codes.NOT_FOUND, httpx.codes.GONE):
+                log.info("Stranica više ne postoji (%d): %s", status, url)
+                self._count_answered()
+                return None
+            if not exc.response.is_server_error and status != httpx.codes.REQUEST_TIMEOUT:
+                raise
+            self._count_failed(url, exc)
+            return None
+        except httpx.TransportError as exc:
+            self._count_failed(url, exc)
+            return None
+        self._count_answered()
+        return resp
+
     async def check_robots(self, base_url: str) -> bool:
         """Vraca True ako robots.txt dozvoljava scrapovanje base_url-a."""
         assert self._client is not None
@@ -357,6 +392,17 @@ class HttpFetcher:
         return self._robots.text(base_url)
 
     # -- interni pomocnici -----------------------------------------------------
+
+    def _count_answered(self) -> None:
+        self.pages_fetched += 1
+        self._failed_in_a_row = 0
+
+    def _count_failed(self, url: str, exc: Exception) -> None:
+        log.warning("Stranica preskočena, %s: %r", url, exc)
+        self.failed_pages.append(url)
+        self._failed_in_a_row += 1
+        if self._failed_in_a_row >= self._cfg.max_consecutive_failed_pages:
+            raise SiteDownError(f"{self._failed_in_a_row} stranica zaredom je palo") from exc
 
     async def _on_request(self, request: httpx.Request) -> None:
         """httpx event hook — poziva se pre svakog zahteva, uklj. preusmeravanje.

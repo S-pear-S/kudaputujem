@@ -62,6 +62,8 @@ class Settings(BaseSettings):
 
     # ingest (application.yml kudaputujem.ingest, CLAUDE.md §6 — brojevi se ne izmišljaju)
     suspect_ratio: float = 0.5
+    # Najveći udeo palih stranica posle koga krug nije pouzdan.
+    suspect_failed_pages_ratio: float = 0.2
     history_window: int = 5
     max_offers_per_batch: int = 500
 
