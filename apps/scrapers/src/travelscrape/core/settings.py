@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     ingest_api_key: str = "dev-ingest-key"
 
     # Kontakt koji sajt vidi u User-Agent-u (SCRAPER_CONTACT_EMAIL). Namerno bez
-    # podrazumevane vrednosti: bez stvarne adrese `travelscrape run` ne kreće.
+    # podrazumevane vrednosti: bez stvarne adrese se ne šalje nijedan zahtev ka sajtu.
     contact_email: str | None = None
 
     # Ponašanje skrepera (poštovanje sajtova)

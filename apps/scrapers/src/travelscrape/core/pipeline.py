@@ -39,17 +39,15 @@ class PipelineRunner:
         *,
         dry_run: bool = False,
         force: bool = False,
-        check_robots: bool = True,
     ) -> RunSummary:
         """Pokrece punu crawl runu za adapter. Blokira dok se ne zavrsi.
 
-        Bez stvarnog kontakta dize `LiveScrapingBlockedError` pre ijednog zahteva, i kad je
-        `dry_run`: on samo ne upisuje u bazu, a sajt stvarno obilazi.
+        Bez stvarnog kontakta i potvrdjenog domena dize `LiveScrapingBlockedError` pre
+        ijednog zahteva, pa i pre otvaranja rune na API-ju. Vazi i za `dry_run`: on samo ne
+        upisuje u bazu, a sajt stvarno obilazi.
         """
         require_contact(self._cfg.contact_email)
-        return asyncio.run(
-            self._run_async(adapter, dry_run=dry_run, force=force, check_robots=check_robots)
-        )
+        return asyncio.run(self._run_async(adapter, dry_run=dry_run, force=force))
 
     async def _run_async(
         self,
@@ -57,7 +55,6 @@ class PipelineRunner:
         *,
         dry_run: bool,
         force: bool,
-        check_robots: bool,
     ) -> RunSummary:
         source_slug = adapter.source_slug
         allowed = adapter.allowed_domains
@@ -74,15 +71,14 @@ class PipelineRunner:
             try:
                 async with HttpFetcher(allowed, self._cfg) as fetcher:
                     # Provjera robots.txt za sve domene izvora
-                    if check_robots:
-                        for domain in allowed:
-                            url = f"https://{domain}/"
-                            allowed_by_robots = await fetcher.check_robots(url)
-                            if not allowed_by_robots:
-                                raise RobotsDisallowedError(
-                                    f"robots.txt zabranjuje scrapovanje {domain!r}. "
-                                    "Isključiti izvor ili kontaktirati agenciju."
-                                )
+                    for domain in allowed:
+                        url = f"https://{domain}/"
+                        allowed_by_robots = await fetcher.check_robots(url)
+                        if not allowed_by_robots:
+                            raise RobotsDisallowedError(
+                                f"robots.txt zabranjuje scrapovanje {domain!r}. "
+                                "Isključiti izvor ili kontaktirati agenciju."
+                            )
 
                     batch: list[OfferIn] = []
 

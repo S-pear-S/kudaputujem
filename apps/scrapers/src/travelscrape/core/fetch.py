@@ -139,6 +139,7 @@ class _RobotsCache:
         # 5xx, timeout i mrezna greska se NE kesiraju, jer su prolazni: jedan
         # mrezni problem ne sme da ugasi izvor do kraja procesa.
         self._cache: dict[str, RobotFileParser | RobotsVerdict] = {}
+        self._texts: dict[str, str] = {}
 
     @staticmethod
     def _base(url: str) -> str:
@@ -183,6 +184,10 @@ class _RobotsCache:
         delay = entry.crawl_delay(USER_AGENT)
         return None if delay is None else float(delay)
 
+    def text(self, url: str) -> str | None:
+        """Vec procitan `robots.txt`, ili `None` ako ne postoji ili nije dohvacen."""
+        return self._texts.get(self._base(url))
+
     async def _load(
         self, base: str, client: httpx.AsyncClient
     ) -> RobotFileParser | RobotsVerdict:
@@ -213,6 +218,7 @@ class _RobotsCache:
 
         parser = RobotFileParser()
         parser.parse(resp.text.splitlines())
+        self._texts[base] = resp.text
         log.debug("robots.txt ucitan: %s", robots_url)
         return parser
 
@@ -279,10 +285,6 @@ class HttpFetcher:
     ) -> None:
         self._allowed = allowed_domains
         self._cfg = settings or default_settings
-        # Bez kontakta ovde stižu samo `snapshot` i `recon`; `run` zaustavlja brana u
-        # `PipelineRunner.run`. Loše podešena adresa se ni tada ne šalje.
-        contact = self._cfg.contact_email
-        self._user_agent = build_user_agent(require_contact(contact)) if contact else USER_AGENT
         self._limiters: dict[str, _DomainLimiter] = {}
         self._robots = _RobotsCache()
         self._client: httpx.AsyncClient | None = None
@@ -290,8 +292,11 @@ class HttpFetcher:
     # -- context manager -------------------------------------------------------
 
     async def __aenter__(self) -> HttpFetcher:
+        # Brana je ovde jer svaka komanda do tudjeg sajta ide kroz fetcher, pa je ne moze
+        # zaobici ni komanda koja tek bude dodata.
+        contact = require_contact(self._cfg.contact_email)
         self._client = httpx.AsyncClient(
-            headers={"User-Agent": self._user_agent},
+            headers={"User-Agent": build_user_agent(contact)},
             follow_redirects=True,
             timeout=self._cfg.request_timeout_s,
             verify=True,
@@ -309,33 +314,26 @@ class HttpFetcher:
         self,
         url: str,
         *,
-        check_robots: bool = True,
         params: dict[str, str] | None = None,
         headers: dict[str, str] | None = None,
     ) -> httpx.Response:
         """GET sa rate limitom, SSRF zastitom i OBAVEZNOM robots.txt proverom.
 
-        `check_robots` je podrazumevano `True` — provera je obaveza fetchera, ne
-        opcija pozivaoca (nalaz S1: podrazumevano je bilo `False`, i nijedan od tri
-        poziva u adapterima ga nije predavao, pa provera nikad nije radila).
-
-        Jedini slucaj u kom se prosledjuje `False` je dohvatanje samog
-        `robots.txt`-a ili recon alat koji svesno gleda sta sajt objavljuje pre
-        nego sto izvor uopste postoji — i tada se to upisuje na mestu poziva.
+        Provera je obaveza fetchera, ne opcija pozivaoca (nalaz S1), pa se ne moze
+        iskljuciti. Za sadrzaj samog `robots.txt`-a postoji `robots_text`.
         """
         assert self._client is not None, "HttpFetcher mora biti korisćen kao context manager"
 
         host = httpx.URL(url).host
         limiter = self._get_limiter(host)
 
-        if check_robots:
-            if not await self._robots.is_allowed(url, self._client):
-                raise RobotsDisallowedError(f"robots.txt zabranjuje: {url}")
-            # `Crawl-delay` sajta ima prednost nad nasim minimumom kad je veci.
-            # Cita se posle `is_allowed`, jer je tek tada `robots.txt` u kesu.
-            requested = self._robots.crawl_delay(url)
-            if requested is not None:
-                limiter.raise_min_delay(requested)
+        if not await self._robots.is_allowed(url, self._client):
+            raise RobotsDisallowedError(f"robots.txt zabranjuje: {url}")
+        # `Crawl-delay` sajta ima prednost nad nasim minimumom kad je veci.
+        # Cita se posle `is_allowed`, jer je tek tada `robots.txt` u kesu.
+        requested = self._robots.crawl_delay(url)
+        if requested is not None:
+            limiter.raise_min_delay(requested)
 
         async with limiter.throttle():
             resp = await self._do_get(url, params=params, headers=headers)
@@ -348,6 +346,10 @@ class HttpFetcher:
         """Vraca True ako robots.txt dozvoljava scrapovanje base_url-a."""
         assert self._client is not None
         return await self._robots.is_allowed(base_url, self._client)
+
+    def robots_text(self, base_url: str) -> str | None:
+        """Sadrzaj `robots.txt`-a posle `check_robots`; `None` ako ne postoji."""
+        return self._robots.text(base_url)
 
     # -- interni pomocnici -----------------------------------------------------
 

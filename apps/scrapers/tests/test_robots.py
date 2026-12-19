@@ -30,12 +30,14 @@ import httpx
 import pytest
 from travelcore.enums import RobotsVerdict
 
+from travelscrape.core import contact
 from travelscrape.core.fetch import (
     USER_AGENT,
     HttpFetcher,
     RobotsDisallowedError,
     _RobotsCache,
 )
+from travelscrape.core.settings import Settings
 
 # ---------------------------------------------------------------------------
 # Lažni klijent — vraća zadat robots.txt bez mreže
@@ -265,14 +267,23 @@ async def test_crawl_delay_je_none_kad_ga_robots_ne_navodi() -> None:
 # ---------------------------------------------------------------------------
 
 
+@pytest.fixture
+def fetcher(monkeypatch: pytest.MonkeyPatch) -> HttpFetcher:
+    """Fetcher sa otvorenom branom živog skrepovanja; zahteve presreće svaki test."""
+    monkeypatch.setattr(contact, "PROJECT_DOMAIN_CONFIRMED", True)
+    cfg = Settings(_env_file=None, contact_email="kontakt@kudaputujem.rs")
+    return HttpFetcher(allowed_domains=None, settings=cfg)
+
+
 @pytest.mark.asyncio
-async def test_get_podrazumevano_proverava_robots(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_get_podrazumevano_proverava_robots(
+    monkeypatch: pytest.MonkeyPatch, fetcher: HttpFetcher
+) -> None:
     """`get(url)` bez ikakvog argumenta mora da digne grešku kad robots zabranjuje.
 
     Ovo je srž nalaza S1: provera je postojala ali je bila opcija pozivaoca sa
     podrazumevanim `False`, pa je nijedan adapter nije koristio.
     """
-    fetcher = HttpFetcher(allowed_domains=None)
 
     async def nikad(*args: object, **kwargs: object) -> httpx.Response:
         raise AssertionError("zahtev ne sme da bude poslat kad robots zabranjuje")
@@ -289,9 +300,10 @@ async def test_get_podrazumevano_proverava_robots(monkeypatch: pytest.MonkeyPatc
 
 
 @pytest.mark.asyncio
-async def test_get_prolazi_kad_robots_dozvoljava(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_get_prolazi_kad_robots_dozvoljava(
+    monkeypatch: pytest.MonkeyPatch, fetcher: HttpFetcher
+) -> None:
     """Dozvoljeno ostaje dozvoljeno — ispravka ne sme da ugasi ispravan slučaj."""
-    fetcher = HttpFetcher(allowed_domains=None)
 
     async def ok(url: str, **kwargs: object) -> httpx.Response:
         return httpx.Response(200, text="<html/>", request=httpx.Request("GET", url))

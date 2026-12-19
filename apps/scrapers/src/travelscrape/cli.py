@@ -55,7 +55,6 @@ def run(
     force: bool = typer.Option(
         False, "--force", help="Preskoči SUSPECT zaštitu (kraj sezone)"
     ),
-    no_robots: bool = typer.Option(False, "--no-robots", help="Preskoči robots.txt proveru"),
     verbose: bool = typer.Option(False, "-v", "--verbose"),
 ) -> None:
     """Pokrenuti punu scraping runu za jedan izvor."""
@@ -75,12 +74,7 @@ def run(
 
     runner = PipelineRunner(settings)
     try:
-        summary = runner.run(
-            adapter,
-            dry_run=dry_run,
-            force=force,
-            check_robots=not no_robots,
-        )
+        summary = runner.run(adapter, dry_run=dry_run, force=force)
     except Exception as exc:
         console.print(f"[red]Runa prekinuta: {exc}[/red]")
         raise typer.Exit(1) from exc
@@ -121,13 +115,10 @@ def snapshot(
     url: str = typer.Argument(..., help="URL koji treba preuzeti"),
     output: Path | None = typer.Option(None, "-o", help="Sačuvati u fajl umesto stdout"),
     json_: bool = typer.Option(False, "--json", help="Prikaži zaglavlja kao JSON"),
-    no_robots: bool = typer.Option(
-        False, "--no-robots", help="Preskočiti robots.txt proveru (svesno, uz obrazloženje)"
-    ),
 ) -> None:
     """Preuzeti jedan URL i ispisati HTML/JSON sadržaj.
 
-    `robots.txt` se poštuje podrazumevano, isto kao u `run`. Razlog: `snapshot` je
+    `robots.txt` se uvek poštuje, isto kao u `run`. Razlog: `snapshot` je
     alat kojim se snima fixture koji ulazi u repo i na kom se piše adapter — ako
     stranicu ne smemo da dohvatimo, ne smemo ni da je snimimo ni da gradimo parser
     na njoj. Stari kod je ovde tvrdo prosleđivao `check_robots=False`, što je bila
@@ -136,8 +127,8 @@ def snapshot(
 
     async def _fetch() -> httpx.Response:
         # Za snapshot dozvoljeni su svi domeni (None = bez allowliste)
-        async with HttpFetcher(allowed_domains=None) as fetcher:
-            return await fetcher.get(url, check_robots=not no_robots)
+        async with HttpFetcher(allowed_domains=None, settings=settings) as fetcher:
+            return await fetcher.get(url)
 
     try:
         resp = asyncio.run(_fetch())
@@ -186,7 +177,7 @@ def recon(
     console.print(f"Recon za [bold]{slug}[/bold] ({base_url})...")
 
     async def _do_recon() -> dict[str, Any]:
-        async with HttpFetcher(allowed_domains=None) as fetcher:
+        async with HttpFetcher(allowed_domains=None, settings=settings) as fetcher:
             return await _recon_site(fetcher, base_url)
 
     try:
@@ -221,21 +212,23 @@ async def _recon_site(fetcher: HttpFetcher, base_url: str) -> dict[str, Any]:
     parsed = httpx.URL(base_url)
     scheme_host = f"{parsed.scheme}://{parsed.host}"
 
-    # robots.txt
-    try:
-        robots_resp = await fetcher.get(f"{scheme_host}/robots.txt", check_robots=False)
-        result["robots_txt"] = robots_resp.text[:2000]
+    # robots.txt: i profilisanje je obilazak sajta, pa bez dozvole nema drugog zahteva
+    allowed = await fetcher.check_robots(base_url)
+    robots_text = fetcher.robots_text(base_url)
+    if robots_text is not None:
+        result["robots_txt"] = robots_text[:2000]
         # Sitemap iz robots.txt
-        for line in robots_resp.text.splitlines():
+        for line in robots_text.splitlines():
             if line.lower().startswith("sitemap:"):
                 result["sitemap_urls"].append(line.split(":", 1)[1].strip())
-    except Exception as exc:
-        result["errors"].append(f"robots.txt: {exc}")
+    if not allowed:
+        result["errors"].append("robots.txt zabranjuje početnu stranicu ili nije dostupan")
+        return result
 
     # sitemap.xml ako nije u robots.txt
     if not result["sitemap_urls"]:
         try:
-            sm = await fetcher.get(f"{scheme_host}/sitemap.xml", check_robots=False)
+            sm = await fetcher.get(f"{scheme_host}/sitemap.xml")
             if sm.is_success:
                 result["sitemap_urls"].append(f"{scheme_host}/sitemap.xml")
         except Exception:
@@ -243,7 +236,7 @@ async def _recon_site(fetcher: HttpFetcher, base_url: str) -> dict[str, Any]:
 
     # Glavna stranica
     try:
-        main_resp = await fetcher.get(base_url, check_robots=False)
+        main_resp = await fetcher.get(base_url)
         result["status_code"] = main_resp.status_code
         result["content_type"] = main_resp.headers.get("content-type", "")
         result["page_size_kb"] = round(len(main_resp.content) / 1024, 1)
