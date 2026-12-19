@@ -72,6 +72,13 @@ krugova, pracenje zdravlja izvora (SUSPECT, DEGRADED), rok cuvanja `raw_document
 domen i kontakt mejl u User-Agentu, hosting (odluka na kraju, posle merenja obima), objava.
 **Izlaz:** sajt javno radi i sam se osvezava svaki dan.
 
+### M6. Izgled i UI (poslednja prekretnica)
+Pocinje tek kad su M0 do M5 tehnicki zavrsene. Izvore i skillove za izgled daje vlasnik. Obuhvata
+izgled svih strana, i na telefonu, i kontrast teksta.
+**Do tada se UI radi samo funkcionalno:** postojece komponente i stil, bez rada na bojama, rasporedu,
+slovima i animacijama. Spisak funkcija, velicina i redosled: `docs/design/funkcije-v1.md`.
+**Izlaz:** vlasnik je pregledao i prihvatio izgled svake strane.
+
 ### Kasnije, ne sada
 Avio ponude (kad postoji izvor), provera cene uzivo za otvorenu ponudu, lead forma (samo ako
 projekat postane velik), drugi trzisni regioni.
@@ -102,6 +109,7 @@ projekat postane velik), drugi trzisni regioni.
 | 5 | Rok cuvanja `raw_document` (pitanje i za pravnika) | M5 |
 | 6 | Oblik trajnog izvrsavanja rune | M5 |
 | 7 | Hosting | M5, posle merenja obima |
+| 8 | Objava pre ili posle M6 (izlaz M5 danas kaze da sajt javno radi, a izgled dolazi posle) | M5 |
 
 ## 5. Glavni rizici
 

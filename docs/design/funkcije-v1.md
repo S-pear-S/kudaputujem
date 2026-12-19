@@ -1,0 +1,204 @@
+# Funkcije sajta: spisak, veličina i redosled
+
+Status: predlog, čeka pregled. Nastavak `docs/PLAN.md` (M2 do M5). Izgled nije ovde: radi se poslednji, u M6.
+
+**[VLASNIK]** menja šta korisnik vidi ili je pravni tekst, pa traži odluku. **[TEH]** je tehničko.
+**Veličina** je broj zadataka od oko 30 minuta, gruba procena. **Talas** je redosled (odeljak 6).
+
+## 1. Stranica detalja ponude
+
+Danas ne postoji, ni u API-ju ni na sajtu: iz rezultata se ide pravo na sajt agencije.
+
+| # | Funkcija | Zavisi od | Veličina | Talas | |
+|---|---|---|---|---|---|
+| A1 | `GET /api/offers/{id}`: ponuda, svi termini, cene, doplate, prevoz | ništa | 3 | 1 | [TEH] |
+| A2 | Stranica `/ponuda/{id}-{slug}` sa sadržajem ispod | A1 | 3 | 1 | [VLASNIK] |
+| A3 | Ponuda koje više nema, ili čiji je izvor isključen | A2 | 1 | 1 | [VLASNIK] |
+| A4 | Prevoz drugih agencija po terminu (pravilo iz `search-v1.md`, odeljak 8) | A2 | 1 | 2 | [TEH] |
+
+**Šta prikazuje:**
+
+* **Termini:** svi budući, sa datumima, noćenjima, mestom polaska, prevozom i uslugom.
+* **Cene:** po sobi i po slotu (odrasli, dete sa uzrastom, beba, pomoćni ležaj, cela jedinica), uz osnovu: po
+  osobi ili po jedinici, za boravak ili po noći. Stara cena i popust samo kad ih agencija ističe.
+* **Doplate:** obavezne odvojeno od opcionih; iznos, jedinica i gde se plaća. Doplata bez iznosa piše se bez iznosa.
+* **Uključeno i nije uključeno**, opis i pogodnosti.
+* **Procena za sastav** iz pretrage, sa istim tekstom kao u rezultatima.
+* **Link ka agenciji**, ime agencije i "Ažurirano pre X".
+
+**Šta podaci danas nose:** adapteri ne popunjavaju zvezdice, opis, slike ni spisak uključenog. Prazan odeljak se ne
+prikazuje, a praznina se nikad ne tumači kao "nije uključeno".
+
+**Odluke:**
+* Slike: verdikt za oba uključena izvora (V7) kaže da se njihove slike ne preuzimaju i ne prikazuju. Stranica je zato bez slika.
+* A3: predlog je strana "Ova ponuda više nije na sajtu agencije" sa linkom na pretragu istog odredišta, bez stare cene.
+
+## 2. Poređenje
+
+| # | Funkcija | Zavisi od | Veličina | Talas | |
+|---|---|---|---|---|---|
+| B1 | Pouzdano prepoznavanje istog smeštaja: popravka približnog poklapanja i pregled parova koji čekaju potvrdu | više izvora (M3) | 4 | 3 | [TEH] |
+| B2 | Stranica smeštaja: ponude svih agencija za isti objekat, po terminu | B1, A1 | 3 | 3 | [VLASNIK] |
+| B3 | U redu rezultata "još N agencija za ovaj smeštaj" | B2 | 1 | 3 | [VLASNIK] |
+| B4 | Izbor do 4 ponude i prikaz jedne pored druge | A1 | 3 | 2 | [VLASNIK] |
+
+* **B1 je uslov, ne dodatak.** Pogrešno spojen hotel je gori od duplikata. Približno poklapanje danas retko radi, jer
+  poredi skraćeno ime sa punim (`docs/ISTORIJA.md`, odeljak 6). Ispod praga se ne spaja; par čeka ručnu potvrdu.
+* Sole Azur i Oktopod u sačuvanim stranicama nemaju nijedan zajednički smeštaj, pa se B2 i B3 ne mogu ni probati
+  dok ne stigne više izvora.
+* **Poređenje je pošteno samo na istoj osnovi:** isti sastav, broj noći, usluga i prevoz. Kad se nešto razlikuje,
+  razlika mora da piše, naročito doplate koje nisu u ceni.
+* Značenje kapacitetnih kolona (odluka 4 u `docs/PLAN.md`) mora da bude rešeno pre B2, inače dva izvora za isti hotel mogu
+  dati različite cene iako su iste.
+* **B4:** izabrane ponude stoje u adresi (`/poredi?ids=12,45`). Link može da se pošalje, a ništa se ne čuva u pregledaču.
+
+## 3. Pretraga
+
+| # | Funkcija | Zavisi od | Veličina | Talas | |
+|---|---|---|---|---|---|
+| C1 | Strana imena u predlozima, preko tabele aliasa | ništa | 1 | 1 | [TEH] |
+| C2 | Tolerancija na greške u kucanju (`pg_trgm`) | C1 | 1 | 1 | [TEH] |
+| C3 | "Da li ste mislili: Halkidiki?" kad nema tačnog pogotka | C2 | 1 | 1 | [VLASNIK] |
+| C4 | Broj ponuda uz predlog, i oznaka mesta bez ponuda | C1 | 1 | 2 | [VLASNIK] |
+| C5 | Prazan rezultat predlaže širi upit | ništa | 2 | 2 | [VLASNIK] |
+| C6 | Filteri usluga i tip prevoza u formi (API ih već prima) | ništa | 1 | 1 | [VLASNIK] |
+| C7 | Filter cene, od i do | M2, za sastave sa decom | 2 | 2 | [VLASNIK] |
+| C8 | Filter zvezdica | adapteri koji čitaju zvezdice | 1 + po adapteru | 3 | [VLASNIK] |
+| C9 | Filter broja noći | ništa | 1 | 2 | [VLASNIK] |
+| C10 | Deca i broj soba | `search-v2.md` | po tom dokumentu | M2 | [VLASNIK] |
+| C11 | Pretraga po imenu smeštaja | B1 | 2 | 3 | [VLASNIK] |
+
+**C1 i C2, provereno na test bazi (19.12.2026):**
+
+* Strana imena su **već u bazi**: "Chalkidiki", "Kefalonia", "Corfu", "Thassos" i "Egypt" postoje kao potvrđeni aliasi.
+  Predlozi ih ne nalaze samo zato što gledaju jedino naše ime.
+* Greške u kucanju: za "halkidki", "hanoti", "krff", "antalja", "sitnija" i "zlatbor" prvi po sličnosti je uvek tačno
+  mesto, sa 0,50 do 0,63, a drugi najviše 0,36. Za besmislen unos najveća sličnost je 0,07.
+* Predlog praga je 0,45. "Pariz na moru" daje Pariz 0,43 i Petrovac 0,41, i takav unos ne treba ništa da predloži.
+* Ispravka se **nikad ne primenjuje sama**: korisnik bira predlog. Tiho zamenjeno mesto daje tačnu cenu za pogrešan put.
+
+**C5, kojim redom se širi:** datumi (nekoliko dana pre i posle), nadređeno odredište (Hanioti, pa Halkidiki), drugi način
+prevoza, pa skidanje filtera. Svaki predlog nosi broj ponuda koje bi dao; predlog sa nulom se ne prikazuje.
+
+**C7:** filtrira se ona cena koja se i prikazuje. U staroj Kotlin verziji to nije bilo tako (nalaz C4 u `docs/ISTORIJA.md`).
+Granica se zadaje u evrima i poredi preko RSD, kao i sortiranje.
+
+**C8:** nijedan adapter danas ne čita zvezdice. Filter bi sakrio sve ponude, pa ne sme da izađe pre podataka. Kad izađe,
+smeštaj bez podatka se prikazuje posebno, ne nestaje.
+
+**Sortiranje** po ceni, datumu, broju noći i svežini postoji. Novo se ne predlaže: ocena korisnika nemamo, a "preporučeno" bi
+tražilo objašnjenje po čemu.
+
+## 4. Standardno za svaki sajt
+
+### 4.1 Greške i pouzdanost
+
+| # | Funkcija | Zavisi od | Veličina | Talas | |
+|---|---|---|---|---|---|
+| D1 | Stranice 404 i 500 na srpskom, sa povratkom na pretragu. Danas je Next-ova, na engleskom | ništa | 1 | 1 | [VLASNIK] |
+| D2 | Alat za testove weba i prvi testovi (forma, red rezultata, greške) | ništa | 2 | 1 | [TEH] |
+| D3 | Praćenje grešaka: web i API, bez ličnih podataka u zapisu | hosting | 2 | 4 | [TEH] |
+| D4 | Ograničenje zahteva po posetiocu. Danas SSR deli jednu adresu za ceo sajt | hosting | 1 | 4 | [TEH] |
+| D5 | Provera da sajt i API rade, sa uzbunom | hosting, kanal uzbune | 1 | 4 | [TEH] |
+
+### 4.2 SEO
+
+| # | Funkcija | Zavisi od | Veličina | Talas | |
+|---|---|---|---|---|---|
+| E1 | Naslov i opis po stranici; danas postoje samo opšti | A2 | 1 | 2 | [VLASNIK] |
+| E2 | Stranice odredišta (`/destinacija/{slug}`) sa ponudama | ništa | 3 | 2 | [VLASNIK] |
+| E3 | `robots.txt` i `sitemap.xml` (odredišta i aktivne ponude) | E2, domen | 1 | 4 | [TEH] |
+| E4 | Kanonski linkovi; `noindex` za pretragu sa parametrima i za nestale ponude | E2, domen | 1 | 4 | [TEH] |
+| E5 | Strukturirani podaci: putanja i organizacija; cena samo ako je ista kao na strani | A2, E2 | 1 | 4 | [TEH] |
+| E6 | Jezik strane `sr-Latn`; danas je `sr`, što podrazumeva ćirilicu | ništa | uz D1 | 1 | [TEH] |
+
+E2: odredište bez ijedne ponude ne ide u mapu sajta. Prazne strane štete i korisniku i poziciji u pretraživaču.
+
+### 4.3 Pristupačnost i mobilni prikaz
+
+| # | Funkcija | Zavisi od | Veličina | Talas | |
+|---|---|---|---|---|---|
+| F1 | Natpisi vezani za polja. Danas "Od", "Do", "Putnici", "Prevoz" i "Sortiraj po" nisu, pa ih čitač ekrana ne izgovara | ništa | 1 | 1 | [TEH] |
+| F2 | Cela pretraga tastaturom, vidljiv fokus, pravilan redosled | F1 | 1 | 2 | [TEH] |
+| F3 | Automatska provera pristupačnosti u testovima | D2 | 1 | 2 | [TEH] |
+| F4 | Kontrast: najsvetliji sivi tekst ima 2,56:1, a WCAG AA traži 4,5:1 | M6 | uz M6 | M6 | [VLASNIK] |
+| F5 | Upotrebljivo na telefonu: bez vodoravnog pomeranja, dovoljno velika dugmad | ništa | 1 | 2 | [TEH] |
+| F6 | Izgled na telefonu | M6 | uz M6 | M6 | [VLASNIK] |
+
+### 4.4 Performanse
+
+| # | Funkcija | Zavisi od | Veličina | Talas | |
+|---|---|---|---|---|---|
+| G1 | Merenje pretrage nad bazom stvarne veličine (`EXPLAIN ANALYZE`), pa indeksi | M3 | 2 | 3 | [TEH] |
+| G2 | Keš pretrage u API-ju, sa rokom koji API objavljuje | G1 pokaže potrebu | 1 | 4 | [TEH] |
+| G3 | Granica za veličinu i brzinu strane, proverava se u testovima | D2 | 1 | 4 | [TEH] |
+
+### 4.5 Tekstualne stranice i pravna pitanja
+
+Tekstovi ovde **nisu napisani** i ne smeju da se izmisle. Navedeno je samo šta treba da pokriju i šta je o sajtu tačno.
+
+| # | Stranica | Zavisi od | Veličina | Talas | |
+|---|---|---|---|---|---|
+| H1 | O nama | tekst vlasnika | 1 | 4 | [VLASNIK] |
+| H2 | Kako radimo: odakle su ponude, koliko su sveže, šta znači procena, da se kupuje kod agencije | ništa | 1 | 2 | [VLASNIK] |
+| H3 | Politika privatnosti | pravnik, D3, I1, hosting | 1 | 4 | [VLASNIK] |
+| H4 | Uslovi korišćenja | pravnik | 1 | 4 | [VLASNIK] |
+| H5 | Za agencije: kako se traži uklanjanje | domen i mejl (odluka 2 u `docs/PLAN.md`) | 1 | 4 | [VLASNIK] |
+| H6 | Postupak uklanjanja: isključivanje izvora i trajan zapis da se ne uključi ponovo | ništa | 1 | 2 | [TEH] |
+
+**H3, činjenice za pravnika:** nema naloga, lead forme ni plaćanja. Sajt ne postavlja kolačiće. U logu servera ostaju IP
+adresa i adresa stranice, a u njoj i parametri pretrage, kasnije i uzrast dece. Tabele `search_log` i `offer_click` postoje, ali se
+ne pune. Hosting i alat za praćenje grešaka, kad budu izabrani, takođe obrađuju podatke.
+
+**H5 i H6:** agencija piše na objavljeni mejl, a mi ne pišemo prvi. Kad se izvor isključi (`source.is_enabled`), njegove ponude
+odmah nestaju iz pretrage. Da se greškom ne vrati, verdikt uslova postaje `DENY` sa datumom, pa baza odbija uključivanje.
+Rok za uklanjanje određuje vlasnik.
+
+### 4.6 Analitika i kolačići
+
+| # | Funkcija | Zavisi od | Veličina | Talas | |
+|---|---|---|---|---|---|
+| I1 | Analitika: izbor između bez kolačića i sa pristankom | pravnik | 1 do 2 | 4 | [VLASNIK] |
+| I2 | Broj odlazaka na sajt agencije po ponudi, bez oznake posetioca | A2 | 1 | 4 | [VLASNIK] |
+| I3 | Broj pretraga bez rezultata, po odredištu | ništa | 1 | 2 | [TEH] |
+| I4 | Obaveštenje o kolačićima i pristanak | samo ako I1 koristi kolačiće | 2 | 4 | [VLASNIK] |
+
+Predlog za I1 je analitika bez kolačića: tada I4 verovatno nije potreban, što potvrđuje pravnik. I3 govori koje agencije i
+odredišta treba dodati sledeće.
+
+## 5. Odluke vlasnika
+
+| # | Pitanje | Predlog | Pre |
+|---|---|---|---|
+| 1 | Klik na red rezultata: stranica detalja ili pravo agencija? | red vodi na detalje, dugme "Na sajt" ostaje | A2 |
+| 2 | Šta se vidi kad ponude više nema? | poruka i pretraga istog odredišta, bez stare cene | A3 |
+| 3 | Koliko ponuda se poredi odjednom? | do 4 | B4 |
+| 4 | Koji filteri su uvek vidljivi? | prevoz, usluga, cena; ostali pod "Još filtera" | C6, C7 |
+| 5 | Mesto bez ponuda u predlozima: prikazati ili sakriti? | prikazati sa "nema ponuda" | C4 |
+| 6 | Analitika: bez kolačića ili sa pristankom? | bez kolačića | I1 |
+| 7 | Ko piše pravne tekstove i H1, i do kad? | pravnik i vlasnik, pre objave | H1, H3, H4 |
+| 8 | U kom roku se uklanja agencija koja to traži? | istog dana | H5 |
+| 9 | Da li se sajt objavljuje pre ili posle M6 (izgled)? | posle | M5 |
+
+## 6. Redosled
+
+| Talas | Kada | Stavke | Zadataka |
+|---|---|---|---|
+| 1 | odmah, ne zavisi od drugih izvora | A1, A2, A3, C1, C2, C3, C6, D1 (uz E6), D2, F1 | 15 |
+| 2 | posle talasa 1, uporedo sa M2 | A4, B4, C4, C5, C7, C9, E1, E2, F2, F3, F5, H2, H6, I3 | 20 |
+| 3 | kad ima više izvora (M3) | B1, B2, B3, C8, C11, G1 | 13, uz zvezdice po adapteru |
+| 4 | pre objave (M5) | D3, D4, D5, E3, E4, E5, G2, G3, H1, H3, H4, H5, I1, I2, I4 | 15 do 18 |
+| M6 | poslednje | izgled svih strana, F4, F6 | nije procenjeno |
+
+Prvi zadatak treba da bude D2: web danas nema nijedan test, a svaki sledeći zadatak ga menja. Zatim C1 i C2, jer su mali i
+odmah vidljivi, pa A1 do A3.
+
+**Do M6 važi:** nove strane koriste postojeće komponente i stil. Ne menjaju se boje, raspored, slova ni animacije. Radi se samo ono
+bez čega funkcija ne može da se koristi.
+
+## 7. Namerno nije na spisku
+
+* Nalozi, sačuvane pretrage, obaveštenja o ceni: traže lične podatke (odluka 0004).
+* Lead forma, rezervacija, plaćanje (odluka 0004).
+* Ocene i komentari korisnika: nema naloga, a tuđe ocene se ne prenose.
+* "Još 2 sobe" i slični pritisci: broj slobodnih mesta ne znamo.
