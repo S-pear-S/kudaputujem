@@ -176,7 +176,7 @@ def finish(run_id: int, request: FinishRunRequest) -> FinishRunResponse:
                 status = %(status)s, finished_at = now(), pages_fetched = %(pages)s,
                 pages_failed = %(pages_failed)s,
                 items_found = %(found)s, items_failed = %(failed)s, items_expired = %(expired)s,
-                error_message = %(error)s, stats = %(stats)s
+                error_message = %(error)s, stats = stats || %(stats)s
             WHERE id = %(id)s
             """,
             {

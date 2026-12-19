@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Iterable
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -327,6 +328,38 @@ class IngestResult(BaseModel):
     errors: list[str] = Field(default_factory=list)
 
 
+class RunMetrics(BaseModel):
+    """Zbir celog kruga. API ga poredi sa prethodnim dobrim krugom pre nego što se išta upiše."""
+
+    offers: int
+    offers_without_price: int
+    departures: int
+    # Po valuti, samo cene odraslih i celih jedinica: dečje cene i popusti bi sakrili promenu.
+    average_price: dict[str, Decimal]
+
+    @classmethod
+    def of(cls, offers: Iterable[OfferIn]) -> RunMetrics:
+        count = without_price = departures = 0
+        amounts: dict[str, list[Decimal]] = {}
+        for offer in offers:
+            prices = [price for departure in offer.departures for price in departure.prices]
+            count += 1
+            without_price += not prices
+            departures += len(offer.departures)
+            for price in prices:
+                if price.slot in (PriceSlot.ADULT, PriceSlot.UNIT):
+                    amounts.setdefault(price.currency, []).append(price.amount)
+        return cls(
+            offers=count,
+            offers_without_price=without_price,
+            departures=departures,
+            average_price={
+                currency: (sum(values, Decimal(0)) / len(values)).quantize(Decimal("0.01"))
+                for currency, values in amounts.items()
+            },
+        )
+
+
 class RunSummary(BaseModel):
     run_id: int
     source_slug: str
@@ -336,8 +369,10 @@ class RunSummary(BaseModel):
     items_found: int = 0
     items_created: int = 0
     items_updated: int = 0
+    items_unchanged: int = 0
     items_failed: int = 0
     items_expired: int = 0
+    force: bool = False
     duration_seconds: float = 0.0
     avg_completeness: float = 0.0
     error_message: str | None = None

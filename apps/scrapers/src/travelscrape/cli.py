@@ -53,7 +53,7 @@ def run(
     source_slug: str = typer.Argument(..., help="Izvor koji treba skrepovati"),
     dry_run: bool = typer.Option(False, "--dry-run", help="Ne upisuje u bazu"),
     force: bool = typer.Option(
-        False, "--force", help="Preskoči SUSPECT zaštitu (kraj sezone)"
+        False, "--force", help="Upiši i kad provera prijavi problem (kraj sezone)"
     ),
     verbose: bool = typer.Option(False, "-v", "--verbose"),
 ) -> None:
@@ -96,8 +96,10 @@ def _print_summary(summary: object) -> None:
     table.add_row("Pronađeno", str(summary.items_found))
     table.add_row("Kreirano", str(summary.items_created))
     table.add_row("Ažurirano", str(summary.items_updated))
-    table.add_row("Neizmenjeno", str(summary.items_updated))
+    table.add_row("Neizmenjeno", str(summary.items_unchanged))
     table.add_row("Neuspešno", str(summary.items_failed))
+    table.add_row("Ugašeno", str(summary.items_expired))
+    table.add_row("Palih stranica", str(len(summary.failed_pages)))
     table.add_row("Kompletnost (avg)", f"{summary.avg_completeness:.1%}")
     table.add_row("Trajanje", f"{summary.duration_seconds:.1f}s")
     if summary.error_message:

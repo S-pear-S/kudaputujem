@@ -4,8 +4,10 @@ Tok:
     1. Uzme adapter iz registra
     2. Proveri robots.txt za sve dozvoljene domene
     3. Otvori runu na API-ju
-    4. Skrepuje ponude kroz adapter i salje u batchevima
-    5. Zatvori runu sa summary-jem
+    4. Skrepuje ponude kroz adapter
+    5. API uporedi ceo krug sa prethodnim; pokvaren krug se ne upisuje
+    6. Salje ponude u batchevima
+    7. Zatvori runu sa summary-jem
 """
 
 from __future__ import annotations
@@ -13,8 +15,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from itertools import batched
 
-from travelcore.models import OfferIn, RunSummary
+from travelcore.models import OfferIn, RunMetrics, RunSummary
 
 from .adapter import BaseAdapter
 from .contact import require_contact
@@ -61,8 +64,7 @@ class PipelineRunner:
         t_start = time.monotonic()
 
         created = updated = unchanged = failed = 0
-        total_completeness = 0.0
-        offer_count = 0
+        offers: list[OfferIn] = []
         error_msg: str | None = None
         pages_fetched = 0
         failed_pages: list[str] = []
@@ -82,32 +84,28 @@ class PipelineRunner:
                                 "Isključiti izvor ili kontaktirati agenciju."
                             )
 
-                    batch: list[OfferIn] = []
+                    try:
+                        async for offer in adapter.scrape(fetcher):
+                            offers.append(offer)
+                    finally:
+                        pages_fetched = fetcher.pages_fetched
+                        failed_pages = fetcher.failed_pages
 
-                    async for offer in adapter.scrape(fetcher):
-                        batch.append(offer)
-                        offer_count += 1
-                        total_completeness += offer.completeness_score()
-
-                        if len(batch) >= self._cfg.batch_size:
-                            result = ingest.send_batch(run_id, batch, dry_run=dry_run)
-                            created += result.created
-                            updated += result.updated
-                            unchanged += result.unchanged
-                            failed += result.failed
-                            batch.clear()
-
-                    pages_fetched = fetcher.pages_fetched
-                    failed_pages = fetcher.failed_pages
-
-                    if batch:
-                        result = ingest.send_batch(run_id, batch, dry_run=dry_run)
+                # Upis pocinje tek kad je ceo krug procitan i proveren: pogresna cena koja je
+                # vec upisana se vidi u pretrazi, ma kakav status krug posle dobio.
+                problems = ingest.check_run(run_id, RunMetrics.of(offers))
+                if problems and not force:
+                    status = "SUSPECT"
+                    error_msg = "; ".join(problems)
+                    log.warning("Runa #%d nije upisana: %s", run_id, error_msg)
+                else:
+                    for batch in batched(offers, self._cfg.batch_size):
+                        result = ingest.send_batch(run_id, list(batch), dry_run=dry_run)
                         created += result.created
                         updated += result.updated
                         unchanged += result.unchanged
                         failed += result.failed
-
-                status = "OK"
+                    status = "OK"
 
             except RobotsDisallowedError as exc:
                 status = "FAILED"
@@ -119,7 +117,8 @@ class PipelineRunner:
                 log.exception("Runa #%d neocekivana greska", run_id)
 
             duration = time.monotonic() - t_start
-            avg_completeness = (total_completeness / offer_count) if offer_count else 0.0
+            total_completeness = sum(offer.completeness_score() for offer in offers)
+            avg_completeness = total_completeness / len(offers) if offers else 0.0
 
             summary = RunSummary(
                 run_id=run_id,
@@ -127,15 +126,22 @@ class PipelineRunner:
                 status=status,
                 pages_fetched=pages_fetched,
                 failed_pages=failed_pages,
-                items_found=offer_count,
+                items_found=len(offers),
                 items_created=created,
                 items_updated=updated,
+                items_unchanged=unchanged,
                 items_failed=failed,
                 duration_seconds=round(duration, 2),
                 avg_completeness=round(avg_completeness, 3),
                 error_message=error_msg,
+                # Probni krug nista ne upisuje, pa bi `force` ugasio ceo katalog.
+                force=force and not dry_run,
             )
 
-            ingest.finish_run(run_id, summary)
+            final = ingest.finish_run(run_id, summary)
+            if final["status"] != summary.status:
+                summary.error_message = final["message"]
+            summary.status = final["status"]
+            summary.items_expired = final["items_expired"]
 
         return summary

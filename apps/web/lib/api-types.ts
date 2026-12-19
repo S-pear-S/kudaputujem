@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/runs/{run_id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check Run */
+        post: operations["check_run_internal_runs__run_id__check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/internal/runs/{run_id}/finish": {
         parameters: {
             query?: never;
@@ -160,6 +177,11 @@ export interface components {
          * @enum {string}
          */
         BoardType: "RO" | "BB" | "HB" | "FB" | "AI" | "UAI" | "NONE";
+        /** CheckRunResponse */
+        CheckRunResponse: {
+            /** Problems */
+            problems: string[];
+        };
         /** DepartureIn */
         DepartureIn: {
             /** External Id */
@@ -530,6 +552,22 @@ export interface components {
             /** Count */
             count: number;
         };
+        /**
+         * RunMetrics
+         * @description Zbir celog kruga. API ga poredi sa prethodnim dobrim krugom pre nego što se išta upiše.
+         */
+        RunMetrics: {
+            /** Offers */
+            offers: number;
+            /** Offers Without Price */
+            offers_without_price: number;
+            /** Departures */
+            departures: number;
+            /** Average Price */
+            average_price: {
+                [key: string]: number | string;
+            };
+        };
         /** SearchResponse */
         SearchResponse: {
             /** Data */
@@ -742,6 +780,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StartRunResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_run_internal_runs__run_id__check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunMetrics"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckRunResponse"];
                 };
             };
             /** @description Validation Error */

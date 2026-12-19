@@ -32,7 +32,9 @@ pravi sajt ne obilazi.
 | P8 | `raw_document` postoji, ali ga niko ne puni | nema nad čim da se popravi adapter | čuvati HTML (odeljak 4, rok je odluka 5 u `docs/PLAN.md`) |
 | P9 | `expected_min_items` je 20 za oba izvora, upisano unapred | mali izvor može stalno da bude SUSPECT: sačuvani isečak Sole Azura daje 7 ponuda | postaviti po prvom potvrđenom pravom krugu |
 
-**P1 je proveren na test bazi** (19.12.2026, 200 izmišljenih ponuda, svaka sa 12 termina i 36 cena, uklonjene posle merenja):
+**Urađeno u zadatku 042:** P1, P2, P3, P4 i P7. Ostalo: P5, P6, P8 i P9.
+
+**P1 je proveren na test bazi, pre ispravke** (19.12.2026, 200 izmišljenih ponuda, svaka sa 12 termina i 36 cena, uklonjene posle merenja):
 
 | Krug | Novo | Izmenjeno | Isto | Ishod | Ugašeno | Po ponudi |
 |---|---|---|---|---|---|---|
@@ -169,7 +171,7 @@ Za izvor se uzima medijana stranica koje su se menjale. Stranica koja se nikad n
    ili `Last-Modified`, šalje se uslovni zahtev; to štedi saobraćaj, ne vreme.
 4. **Čuvanje HTML-a.** U `raw_document`, sažeto, samo kad se stranica promenila.
 5. **Parsiranje.** Čista funkcija, bez mreže. Ćelija sa cifrom koja ne da cenu je upozorenje, nikad tišina.
-6. **Provera celog kruga, pre upisa** (tabela ispod). Ponude dotle stoje u privremenoj datoteci.
+6. **Provera celog kruga, pre upisa** (tabela ispod). Ponude dotle stoje u memoriji, pa prekinut krug ne upisuje ništa.
 7. **Upis.** Ista ponuda (`content_hash`) dobija samo novo vreme. Izmenjena se upisuje sa terminima i cenama u jednoj transakciji.
 8. **Indeks cena.** Puni se u istoj transakciji, po ponudi, pa pretraga nikad ne vidi novu ponudu sa starom cenom. Promenu kursa pokriva
    `search-v2.md`, odeljak 6.
@@ -177,19 +179,29 @@ Za izvor se uzima medijana stranica koje su se menjale. Stranica koja se nikad n
 10. **Keš.** Web ne čuva rezultate, a API dozvoljava 60 sekundi. Posle kruga ne treba ništa čistiti.
 11. **Zatvaranje.** Ishod, brojevi, sledeći termin, uzbuna ako treba.
 
-**Pad usred kruga:** nastavlja se od prve nepročitane stranice, jer privremena datoteka čuva već pročitane ponude. Ponovljen upis iste ponude ne menja ništa, jer se
-poklapaju spoljni broj i `content_hash`.
+**Pad usred kruga:** danas se krug ponavlja od početka. Nastavak od prve nepročitane stranice traži `page_state` i privremenu datoteku.
+Ponovljen upis iste ponude ne menja ništa, jer se poklapaju spoljni broj i `content_hash`.
 
-| Provera pre upisa | Početni prag | Šta se radi |
-|---|---|---|
-| Viđenih ponuda prema proseku poslednjih 5 dobrih krugova | ispod 50% | SUSPECT: ništa se ne upisuje i ne gasi |
-| Stranice koje su pale | iznad 10% | SUSPECT |
-| Ponude bez ijedne cene, a ranije su je imale | iznad 10% | SUSPECT |
-| Ponude čija se cena promenila više od 50% naviše ili naniže | iznad 20% | SUSPECT |
-| Upozorenja "cifra bez cene" | više nego dvostruko prema proseku | uzbuna, upis ide |
+**Stranica koja padne** (5xx, prekid, istek vremena) se preskače, a njene ponude se u tom krugu ne gase. Stranica sa 404 ili 410 je uklonjena, pa se
+njene ponude gase. 403, 429 i zabrana u `robots.txt` prekidaju krug odmah. Posle 10 palih stranica zaredom (`max_consecutive_failed_pages`)
+krug staje, da se sajt koji je pao ne obilazi do kraja.
 
-Pragovi osim prvog su pretpostavke i podešavaju se posle prvih 14 krugova. Pravi pad, na primer kraj sezone, čovek potvrđuje ručno
-(`force`, već postoji). Bez te potvrde izvor ostaje SUSPECT, jer se prosek računa samo iz dobrih krugova.
+**Pragovi** su u `apps/api/src/travelapi/config.py`. Poredi se sa poslednjim krugom koji je završen sa OK.
+
+| Provera | Podešavanje | Prag | Šta se radi |
+|---|---|---|---|
+| **Pre upisa:** udeo ponuda bez cene | `check_no_price_increase` | 10 procentnih poena više nego ranije; za prvi krug 10% | SUSPECT, ništa se ne upisuje i ne gasi |
+| Broj termina | `check_departures_drop` | pad veći od 50% | isto |
+| Prosečna cena, po valuti | `check_price_change` | promena veća od 50%, naviše ili naniže; ili valuta koje više nema | isto |
+| **Pri zatvaranju:** viđene ponude | `suspect_ratio` | ispod 50% proseka poslednjih 5 dobrih krugova, ili ispod `expected_min_items` | SUSPECT, ništa se ne gasi; upis je već gotov |
+| Pale stranice | `suspect_failed_pages_ratio` | više od 20% | isto |
+
+Pragovi osim 50% za viđene ponude su pretpostavke i podešavaju se posle prvih 14 krugova.
+
+**Šta ovo ne hvata:** promenu koja prosek pomeri za manje od pola, na primer zamenjene kolone za dve slične sobe. Poređenje po ponudi (koliko ponuda je
+promenilo cenu za više od 50%) bilo bi oštrije, i dodaje se ako merenje pokaže potrebu.
+
+Pravi pad, na primer kraj sezone, čovek potvrđuje sa `travelscrape run <izvor> --force`. Bez toga izvor ostaje SUSPECT, jer se poredi samo sa dobrim krugovima.
 
 ## 5. Kad adapter pukne ili sajt promeni izgled
 

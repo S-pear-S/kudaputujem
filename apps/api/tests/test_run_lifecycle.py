@@ -9,7 +9,14 @@ from decimal import Decimal
 import pytest
 from fastapi.testclient import TestClient
 from travelcore.enums import ProductKind
-from travelcore.models import AccommodationIn, DepartureIn, IngestBatch, OfferIn, PriceIn
+from travelcore.models import (
+    AccommodationIn,
+    DepartureIn,
+    IngestBatch,
+    OfferIn,
+    PriceIn,
+    RunMetrics,
+)
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
 pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="nema DATABASE_URL")
@@ -95,3 +102,72 @@ def test_too_many_failed_pages_make_the_run_suspect(
     pages = [f"{_SITE}/pala/{n}" for n in range(failed)]
     day = _day(client, _offers(range(50)), pages_fetched=50 - failed, failed_pages=pages)
     assert day == (status, 0)
+
+
+def _check(client: TestClient, offers: list[OfferIn]) -> tuple[int, list[str]]:
+    run_id = _start(client)
+    metrics = RunMetrics.of(offers).model_dump(mode="json")
+    response = client.post(f"/internal/runs/{run_id}/check", json=metrics)
+    assert response.status_code == 200, response.text
+    return run_id, response.json()["problems"]
+
+
+def _good_run(client: TestClient, offers: list[OfferIn]) -> None:
+    run_id, _ = _check(client, offers)
+    body = {"status": "OK", "items_found": len(offers), "force": True}
+    assert client.post(f"/internal/runs/{run_id}/finish", json=body).json()["status"] == "OK"
+
+
+def _without_price(offers: list[OfferIn], count: int) -> list[OfferIn]:
+    for offer in offers[:count]:
+        for departure in offer.departures:
+            departure.prices = []
+    return offers
+
+
+def test_check_accepts_an_ordinary_day(client: TestClient) -> None:
+    _good_run(client, _offers(range(50), price=100))
+    assert _check(client, _offers(range(45), price=120))[1] == []
+
+
+@pytest.mark.parametrize(
+    ("offers", "problem"),
+    [
+        pytest.param(_offers(range(50), price=49), "prosečna cena EUR", id="pad-cene"),
+        pytest.param(_offers(range(50), price=151), "prosečna cena EUR", id="rast-cene"),
+        pytest.param(_offers(range(50), departures=1)[:49], "termina", id="manje-termina"),
+        pytest.param(_without_price(_offers(range(50)), 6), "bez cene", id="bez-cene"),
+        pytest.param([], "termina", id="prazan-krug"),
+    ],
+)
+def test_check_reports_a_broken_run(
+    client: TestClient, offers: list[OfferIn], problem: str
+) -> None:
+    _good_run(client, _offers(range(50), price=100))
+    _, problems = _check(client, offers)
+    assert [p for p in problems if problem in p], problems
+
+
+def test_first_run_has_nothing_to_compare_but_needs_prices(client: TestClient) -> None:
+    assert _check(client, _offers(range(50)))[1] == []
+    assert len(_check(client, _without_price(_offers(range(50)), 6))[1]) == 1
+
+
+def test_offers_usually_without_price_do_not_block_every_run(client: TestClient) -> None:
+    _good_run(client, _without_price(_offers(range(50)), 15))
+    assert _check(client, _without_price(_offers(range(50)), 17))[1] == []
+
+
+def test_suspect_run_is_not_the_next_baseline(client: TestClient) -> None:
+    _good_run(client, _offers(range(50), price=100))
+    run_id, problems = _check(client, _offers(range(50), price=10))
+    assert problems
+    body = {"status": "SUSPECT", "error_message": problems[0]}
+    finish = client.post(f"/internal/runs/{run_id}/finish", json=body).json()
+    assert (finish["status"], finish["items_expired"]) == ("SUSPECT", 0)
+    assert _check(client, _offers(range(50), price=10))[1] == problems
+
+
+def test_check_of_unknown_run_returns_404(client: TestClient) -> None:
+    metrics = RunMetrics.of([]).model_dump(mode="json")
+    assert client.post("/internal/runs/999999999/check", json=metrics).status_code == 404

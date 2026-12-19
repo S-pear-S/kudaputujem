@@ -44,6 +44,9 @@ class _World:
         self.requested: list[str] = []
         self.sent: list[dict[str, Any]] = []
         self.finished: dict[str, Any] = {}
+        self.checked: dict[str, Any] = {}
+        self.problems: list[str] = []
+        self.final_status: str | None = None
 
     def site(self, request: httpx.Request) -> httpx.Response:
         url = str(request.url)
@@ -64,10 +67,15 @@ class _World:
             self.sent += body["offers"]
             count = len(body["offers"])
             return httpx.Response(200, json={"received": count, "created": count})
+        if request.url.path == "/internal/runs/7/check":
+            assert not self.sent
+            self.checked = body
+            return httpx.Response(200, json={"problems": self.problems})
         assert request.url.path == "/internal/runs/7/finish"
         self.finished = body
+        status = self.final_status or body["status"]
         return httpx.Response(
-            200, json={"run_id": 7, "status": body["status"], "items_expired": 0, "message": ""}
+            200, json={"run_id": 7, "status": status, "items_expired": 3, "message": "poruka"}
         )
 
     @property
@@ -90,9 +98,9 @@ def world(monkeypatch: pytest.MonkeyPatch) -> _World:
     return world
 
 
-def _run() -> RunSummary:
+def _run(*, dry_run: bool = False, force: bool = False) -> RunSummary:
     cfg = Settings(_env_file=None, contact_email="kontakt@kudaputujem.rs", min_request_delay_s=0)
-    return PipelineRunner(cfg).run(OktopodAdapter())
+    return PipelineRunner(cfg).run(OktopodAdapter(), dry_run=dry_run, force=force)
 
 
 @pytest.mark.parametrize("answer", [_status(500), _status(503), _timeout])
@@ -125,3 +133,50 @@ def test_site_that_is_down_is_not_crawled_to_the_end(world: _World) -> None:
     world.answers = {page: _status(500) for page in world.pages[5:]}
     assert _run().status == "FAILED"
     assert len(world.requested) == 5 + 10
+
+
+def test_broken_run_is_not_written(world: _World) -> None:
+    world.problems = ["prosečna cena EUR: 100 ranije, 10 sada"]
+    summary = _run()
+    assert world.sent == []
+    assert world.finished["status"] == "SUSPECT"
+    assert world.finished["error_message"] == "prosečna cena EUR: 100 ranije, 10 sada"
+    assert summary.status == "SUSPECT"
+
+
+def test_check_sees_the_whole_run(world: _World) -> None:
+    world.pages = [_url(n) for n in range(1, 61)]  # više od jednog batch-a
+    _run()
+    offers = len(world.sent)
+    assert offers > 50
+    assert world.checked["offers"] == offers
+    assert world.checked["offers_without_price"] == 0
+    assert world.checked["departures"] == sum(len(o["departures"]) for o in world.sent)
+    assert set(world.checked["average_price"]) == {"EUR"}
+
+
+def test_force_writes_the_run_and_reaches_the_api(world: _World) -> None:
+    world.problems = ["kraj sezone"]
+    assert _run(force=True).status == "OK"
+    assert world.sent
+    assert world.finished["force"] is True
+
+
+def test_dry_run_never_forces_the_finish(world: _World) -> None:
+    """Probni krug ništa ne upisuje, pa bi sa `force` ugasio ceo katalog."""
+    _run(dry_run=True, force=True)
+    assert world.finished["force"] is False
+
+
+def test_summary_carries_the_final_status(world: _World) -> None:
+    world.final_status = "SUSPECT"
+    summary = _run()
+    assert (summary.status, summary.items_expired) == ("SUSPECT", 3)
+
+
+def test_interrupted_run_writes_nothing_and_reports_failed_pages(world: _World) -> None:
+    world.pages = [_url(n) for n in range(1, 101)]
+    world.answers = {page: _status(500) for page in world.pages[80:]}
+    assert _run().status == "FAILED"
+    assert world.sent == []
+    assert len(world.finished["failed_pages"]) == 10

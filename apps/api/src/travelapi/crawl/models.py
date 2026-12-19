@@ -30,6 +30,11 @@ class StartRunResponse(BaseModel):
     config: dict[str, Any]
 
 
+class CheckRunResponse(BaseModel):
+    # Prazno znači da krug sme da se upiše.
+    problems: list[str]
+
+
 class FinishRunRequest(BaseModel):
     status: str = "OK"
     pages_fetched: int = 0

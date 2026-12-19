@@ -9,7 +9,7 @@ import logging
 from typing import Any
 
 import httpx
-from travelcore.models import IngestBatch, IngestResult, OfferIn, RunSummary
+from travelcore.models import IngestBatch, IngestResult, OfferIn, RunMetrics, RunSummary
 
 from .settings import Settings
 from .settings import settings as default_settings
@@ -81,18 +81,25 @@ class IngestClient:
         )
         return result
 
-    def finish_run(self, run_id: int, summary: RunSummary) -> None:
-        """Zatvara runu i salje finalni summary."""
-        self._post(
+    def check_run(self, run_id: int, metrics: RunMetrics) -> list[str]:
+        """Razlozi zbog kojih ceo krug ne treba upisati; prazno znaci da je u redu."""
+        data = self._post(f"/internal/runs/{run_id}/check", metrics.model_dump(mode="json"))
+        problems: list[str] = data["problems"]
+        return problems
+
+    def finish_run(self, run_id: int, summary: RunSummary) -> dict[str, Any]:
+        """Zatvara runu. Vraca odgovor API-ja, jer on odlucuje o konacnom statusu."""
+        data = self._post(
             f"/internal/runs/{run_id}/finish",
             summary.model_dump(mode="json"),
         )
         log.info(
             "Runa #%d zatvorena: status=%s, ponuda=%d",
             run_id,
-            summary.status,
+            data["status"],
             summary.items_found,
         )
+        return data
 
     # -- interni pomocnici -----------------------------------------------------
 
