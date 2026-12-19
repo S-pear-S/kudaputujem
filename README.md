@@ -1,67 +1,55 @@
-# Kuda putujem — metapretraživač turističkih ponuda (Srbija)
+# Kuda putujem
 
-Agregator ponuda srpskih turističkih agencija: aranžmani (prevoz + smeštaj), samo prevoz i samo smeštaj.
-Podaci se skidaju skreperima u naš indeks, a korisnik kod nas pretražuje i poredi ponude. Rezervacija i
-plaćanje su kod agencije: vodimo ga dubinskim linkom na tačnu ponudu. Može i da kombinuje agencije, npr.
-smeštaj od jedne i prevoz od druge. Ne prikupljamo lične podatke
+Metapretraživač ponuda srpskih turističkih agencija: aranžmani, samo prevoz i samo smeštaj. Pretraga i poređenje su kod nas, a
+kupovina je kod agencije, preko linka na njenu ponudu. Mogu da se kombinuju agencije, npr. smeštaj od jedne i prevoz od
+druge. Nema naloga, plaćanja ni ličnih podataka
 ([odluka 0004](docs/decisions/0004-proizvod-prikaz-i-link-ka-agenciji.md)).
 
-## Stack
+**Stanje:** u izradi, nije objavljeno. Pravi sajtovi agencija se još ne obilaze; razvoj radi nad sačuvanim stranicama.
 
-| Sloj | Tehnologija |
-|---|---|
-| API | Kotlin 2.1 + Spring Boot 3.4, Gradle KTS, Flyway, Spring Data JPA + JdbcTemplate |
-| Skreperi | Python 3.12, httpx + selectolax, Playwright za JS sajtove, Typer CLI |
-| Baza | PostgreSQL 16 (+ `pg_trgm`, `unaccent`, `btree_gist`) |
-| Keš / red poslova | Redis 7 |
-| Web | Next.js 15 (App Router) + TypeScript + Tailwind |
-| Lokalno okruženje | Docker Compose |
+## Od čega se sastoji
 
-## Struktura
+| Deo | Šta radi | Tehnologija |
+|---|---|---|
+| `apps/scrapers` | čita sajtove agencija i šalje ponude API-ju | Python 3.12, httpx, selectolax, Typer |
+| `apps/api` | prima ponude, računa cene, odgovara na pretragu | Python 3.12, FastAPI, psycopg 3, alembic |
+| `packages/travelcore` | zajednički modeli i svođenje tekstova na isti oblik | Python 3.12, pydantic |
+| `apps/web` | sajt | Next.js 15, TypeScript, Tailwind |
+| baza | ponude i indeks cena | PostgreSQL 16, u Dockeru |
 
-```
-apps/api        Kotlin backend: public search API, ingest API, admin API
-apps/scrapers   Python: adapteri po izvoru, recon alat, runner
-apps/web        Next.js frontend
-docs/           arhitektura, model podataka, katalog izvora, pravne napomene
-infra/          docker, init skripte
-```
+Kotlin u `apps/api/src/main` je stara verzija API-ja. Ne pokreće se i ne razvija, a briše se na kraju M2 (`docs/PLAN.md`).
 
-## Pokretanje (lokalno)
+## Pokretanje
 
-```bash
-cp .env.example .env
+Potrebni su Python 3.12, Node i Docker Desktop. Komande su za PowerShell, iz korena repozitorijuma.
 
-# 1) baza + redis
-docker compose up -d postgres redis
+Prvi put:
 
-# 2) API (migracije se izvrše automatski)
-cd apps/api && ./gradlew bootRun          # prvi put: gradle wrapper
-
-# 3) skreperi
-cd apps/scrapers && python -m venv .venv && .venv/Scripts/activate   # Windows
-pip install -e ".[dev]"
-travelscrape sources list
-
-# 4) web
-cd apps/web && npm install && npm run dev
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.lock
+.venv\Scripts\python.exe -m pip install --no-deps -e packages\travelcore -e apps\scrapers -e apps\api
 ```
 
-API: http://localhost:8080 (Swagger na `/swagger-ui.html`)
-Web: http://localhost:3000
+Dalje korak po korak u **[docs/PREGLED.md](docs/PREGLED.md)**: ceo sajt na ovom računaru, sa probnim ponudama i bez dodira sa
+razvojnom bazom.
 
-## Kako se dodaje nova agencija
+## Testovi
 
-1. `travelscrape recon https://www.agencija.rs` → generiše `docs/recon/agencija.md` sa profilom sajta
-   (robots.txt, sitemap, da li je SSR ili XHR, pronađeni JSON endpointi, framework).
-2. Napisati adapter u `apps/scrapers/src/travelscrape/adapters/agencija.py` (naslediti `BaseAdapter`).
-3. Upisati agenciju i izvor u bazu (`docs/SOURCES.md` + seed migracija ili admin API).
-4. `travelscrape run agencija --limit 20 --dry-run` → proveriti normalizovan izlaz.
-5. `travelscrape run agencija` → ingest u API.
+```powershell
+.venv\Scripts\activate
+docker compose --profile test up -d --wait postgres-test
+pytest
+```
+
+Testovi sami biraju test bazu (port 5433). Brišu probne ponude iz pregleda, pa ih posle treba ponovo upisati. Ostale provere
+(`ruff`, `mypy`, `lint-imports`) su u [docs/ISTORIJA.md](docs/ISTORIJA.md), odeljak 7.
 
 ## Dokumentacija
 
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — arhitektura, tok podataka, odluke
-- [docs/DATA_MODEL.md](docs/DATA_MODEL.md) — model podataka i normalizacija
-- [docs/SOURCES.md](docs/SOURCES.md) — katalog izvora i njihov status
-- [docs/LEGAL.md](docs/LEGAL.md) — pravila skrepovanja i zaštita podataka
+* [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): kako delovi rade zajedno
+* [docs/PLAN.md](docs/PLAN.md): šta je sledeće i koje su odluke otvorene
+* [docs/ISTORIJA.md](docs/ISTORIJA.md): šta je urađeno, poznati problemi, komande
+* [docs/decisions/](docs/decisions/): donete odluke
+* [docs/design/](docs/design/): pretraga, funkcije sajta, osvežavanje
+* [docs/SOURCES.md](docs/SOURCES.md) i [docs/STRATEGIJA-IZVORA.md](docs/STRATEGIJA-IZVORA.md): agencije i kako se do ponuda dolazi

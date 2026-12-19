@@ -1,142 +1,69 @@
 # Arhitektura
 
-## 1. Osnovna odluka: pre-crawl indeks, ne live fan-out
+Kako sistem radi danas. Plan je u `PLAN.md`, a istorija i poznati problemi u `ISTORIJA.md`.
 
-Skyscanner i Kayak rade live fan-out jer imaju partnerske API-je sa ugovorenim SLA. Srpske agencije
-nemaju javne API-je, pa live upit ka 20 sajtova znači 20 skrepova po pretrazi: 15-60s odgovor,
-trenutno banovanje IP-ja i neupotrebljiv proizvod.
+## 1. Osnovna odluka
 
-Zato: **skreperi periodično pune naš indeks, pretraga čita samo naš indeks.**
+**Skreperi povremeno pune našu bazu, a pretraga čita samo nju.** Agencije nemaju javne API-je. Obilazak 20 sajtova pri svakoj
+pretrazi bio bi spor i brzo bi doveo do zabrane pristupa.
 
-Posledice koje moramo da rešimo:
-- Cena može da zastari → uz svaku ponudu prikazujemo `Ažurirano pre X` i vodimo `last_seen_at`.
-- Ponuda može da nestane sa sajta → `crawl_run` na kraju deaktivira sve što nije viđeno u toj rundi.
-- Skreper mora da pokrije *sav* katalog izvora, ne samo ono što je korisnik tražio → crawl je po
-  izvoru, ne po upitu.
-
-Faza 2 (kad bude vredelo): live provera cene samo za ponudu koju korisnik otvori.
+Posledice:
+* Cena može da zastari. Uz ponudu piše "Ažurirano pre X", a ponuda koja nije viđena 96 sati se ne prikazuje.
+* Ponuda može da nestane sa sajta. Uspešan krug na kraju gasi sve što nije video.
+* Krug obilazi ceo katalog jednog izvora, ne ono što je korisnik tražio.
 
 ## 2. Tok podataka
 
 ```
-                       ┌──────────────────────────────────────────┐
-                       │  apps/scrapers  (Python, cron/ručno)      │
-                       │                                          │
- sajt agencije ──────► │  Fetcher (httpx | Playwright)            │
-                       │     ↓ raw HTML/JSON  → raw_document      │
-                       │  Adapter.parse()  → RawOffer             │
-                       │     ↓                                    │
-                       │  Normalizatori (board, transport, sobe,  │
-                       │  datumi, novac, geo)  → OfferIn (pydantic)│
-                       │     ↓                                    │
-                       │  IngestClient  ── HTTP batch ────────────┼──┐
-                       └──────────────────────────────────────────┘  │
-                                                                     ▼
-                       ┌──────────────────────────────────────────────────────┐
-                       │  apps/api  (Kotlin, Spring Boot)                     │
-                       │                                                      │
-                       │  /internal/ingest/*  upsert po (source, external_id) │
-                       │        ↓                                             │
-                       │  PostgreSQL: offer / departure / price_option / ...  │
-                       │        ↓  (job posle svake runde)                    │
-                       │  departure_price_index  (denormalizovane cene)       │
-                       │        ↓                                             │
-                       │  /api/search   ← Redis keš                           │
-                       │  /api/offers/{id}, /api/destinations                 │
-                       └──────────────────────────────────────────────────────┘
-                                                    ▲
-                                                    │
-                       ┌────────────────────────────┴─────────────────────────┐
-                       │  apps/web  (Next.js, SSR za SEO)                     │
-                       └──────────────────────────────────────────────────────┘
+sajt agencije
+    |  HttpFetcher: robots.txt, razmak po domenu, zaštita od unutrašnjih adresa
+    v
+apps/scrapers: adapter -> OfferIn (travelcore: modeli i normalizacija)
+    |  HTTP: POST /internal/runs, /internal/ingest/offers, /internal/runs/{id}/finish
+    v
+apps/api: provera, prepoznavanje odredišta i smeštaja, upis
+    |  ista transakcija: ponuda, termini, cene i indeks cena
+    v
+PostgreSQL 16
+    |  GET /api/search, GET /api/destinations
+    v
+apps/web (Next.js, iscrtava na serveru) -> link na ponudu kod agencije
 ```
 
-Kod nas su pretraga, poređenje i kombinovanje agencija. Za rezervaciju i plaćanje korisnik ide dubinskim
-linkom na tačnu ponudu na sajtu agencije. Lične podatke ne prikupljamo, pa nema ni rute koja ih prima
-(`decisions/0004-proizvod-prikaz-i-link-ka-agenciji.md`).
+* Skreper ne zna za bazu, a API ne zna za HTML. Dele samo `travelcore`; smer zavisnosti čuva `lint-imports`.
+* `/internal/*` traži ključ i koristi snake_case, a `/api/*` camelCase (`decisions/0002-format-na-zici.md`).
+* Krugove danas niko ne pokreće automatski. Predlog je u `design/osvezavanje-v1.md`.
+* Tabela `raw_document` (sačuvan HTML) postoji, ali se još ne puni.
 
-## 3. Zašto dva jezika
+## 3. Izvor
 
-- Skreping u Pythonu: `httpx`, `selectolax`, `playwright`, `dateparser`, `rapidfuzz` — nema ekvivalenta
-  te zrelosti na JVM-u, a skreperi su 70% posla na ovom projektu.
-- API u Kotlinu: tipizovan domen, Spring ekosistem, lako se hostuje, dobra podrška za JPA/JDBC i keš.
+Jedna agencija može imati više izvora, svaki sa svojim adapterom i stanjem. Izvor se uključuje tek kad u bazi postoje
+verdikt uslova korišćenja i `robots.txt` sa datumom; to baza sama proverava.
 
-Granica između njih je **jedan HTTP ugovor** (`/internal/ingest`), opisan OpenAPI šemom. Skreper ne zna
-za bazu. To znači da se skreper može zameniti, prepisati ili pokrenuti sa druge mašine bez diranja API-ja.
+Krug koji donese manje od očekivanog minimuma, ili ispod polovine proseka poslednjih pet uspešnih, dobija stanje `SUSPECT` i tada se
+ništa ne gasi. Poznati nedostaci ove provere su u `design/osvezavanje-v1.md`, odeljak 2.
 
-## 4. Model izvora
+## 4. Cena
 
-Jedna agencija = više izvora. `travelland` može imati izvore `travelland-letovanje`,
-`travelland-zimovanje`, `travelland-evropski-gradovi` — svaki sa svojim adapterom, rasporedom i
-zdravstvenim statusom. Kad se sajt promeni, pada jedan izvor, ne cela agencija.
+Agencije objavljuju cenu po rasporedu sobe (`1/2`, `1/3`, `1/2+1`) i posebne cene za decu. Solver (`pricing/occupancy.py`) za zadat broj
+putnika traži najjeftiniji raspored po sobama.
 
-Svaki izvor ima:
-- `adapter_key` → koji Python adapter ga obrađuje
-- `config` (JSONB) → parametri adaptera (početni URL-ovi, sezona, jezik)
-- `crawl_delay_ms`, `max_concurrency` → pristojnost
-- `health_status` → `OK | DEGRADED | FAILING | DISABLED`, računato iz poslednjih N `crawl_run`
+* Pri upisu ponude solver računa cenu svakog termina za 1 do 8 odraslih i upisuje je u `departure_price_index`.
+* Pretraga po tom broju filtrira, sortira i prikazuje. Sastav koji ne može da se smesti nema cenu i ne prikazuje se.
+* Iznos je procena za poređenje. Kad podatak nije jasan, solver uzima skuplju varijantu.
+* Deca u pretrazi su isplanirana, nisu urađena (`design/search-v2.md`).
+* Novac je `Decimal`, čuva se u valuti agencije, a u RSD se preračunava samo radi poređenja.
 
-## 5. Detekcija da se sajt promenio
+## 5. Ista stvar pod različitim imenom
 
-Najčešći uzrok tihog kvara skrepera nije greška nego prazan rezultat. Zato:
-- Adapter deklariše `expected_min_items` po rundi.
-- Runda koja vrati < 50% proseka poslednjih 5 rundi ne ingestuje ništa i označava se `SUSPECT`.
-- Ingest sa `dry_run` uvek vraća dijagnostiku (koliko polja je bilo prazno po ponudi).
+Imena se prvo svode na isti oblik (latinica, bez kvačica, mala slova), isto u Pythonu i u bazi. Zatim se traže u tabelama
+drugih imena, pa po sličnosti: prag je 0,82 za odredišta i 0,90 za smeštaj, uz isto odredište.
 
-## 6. Ključni algoritam: raspored putnika po sobama
+Ispod praga se ne spaja: nepoznato odredište čeka potvrdu (`PENDING`), a smeštaj postaje nov zapis. Pogrešno spojen hotel je gori od
+duplikata, jer bi korisnik video cenu jednog, a kupio drugi (`decisions/0003-accommodation-resolver-destinacija.md`).
 
-Ovo je najteži deo domena. Agencija daje cene po *rasporedu*, npr. `1/2`, `1/2+1`, `1/3`, `1/4`,
-uz posebnu cenu za dete na pomoćnom ležaju po uzrastu.
+## 6. Baza i keš
 
-Korisnik unosi npr. 4 odrasla + 1 dete (8 god), i može da traži jednu sobu ili više soba.
-Rešenje je mali problem raspoređivanja (bin packing sa cenom):
-
-- `OccupancySolver` uzima sve `price_option` redove jednog `departure`,
-- gradi kandidate soba (kapacitet odraslih + pomoćni ležaji + cena po slotu),
-- DP preko (preostali odrasli, preostala deca) → minimalna ukupna cena i plan soba,
-- vraća `RoomPlan` koji se prikazuje korisniku (npr. `1× soba 1/3 + 1× soba 1/2`).
-
-Pošto je to preskupo za milione redova u pretrazi, radi se u dva koraka:
-1. **Filtriranje i sortiranje** ide preko `departure_price_index` — precomputed minimalna ukupna cena
-   za 1..8 odraslih (bez dece). Jedan indeksiran red po (departure, pax).
-2. **Tačna cena** se računa `OccupancySolver`-om samo za stranicu rezultata koja se prikazuje
-   (do 50 ponuda), gde uzimamo u obzir i uzraste dece.
-
-## 7. Normalizacija
-
-Tri sloja modela, isto kao u Showtime projektu:
-
-```
-RawOffer      (šta je skreper pokupio, string polja, bez garancija)
-   ↓ normalizatori
-OfferIn       (pydantic, validirano, enumi, Decimal cene, ISO datumi)   ← ovo ide preko HTTP-a
-   ↓ ingest
-Offer/Departure/PriceOption   (JPA entiteti, kanonski oblik u bazi)
-```
-
-Kanonske šifre (detaljno u `DATA_MODEL.md`): usluga (`RO/BB/HB/FB/AI/UAI`), prevoz
-(`BUS/PLANE/OWN/TRAIN/FERRY/MINIVAN`), valuta uvek uz iznos, sve cene se čuvaju u originalnoj valuti
-plus konvertovane u RSD po dnevnom kursu NBS radi sortiranja.
-
-## 8. Deduplikacija
-
-Ista destinacija i isti hotel dolaze pod različitim imenima sa 15 sajtova
-(`Sitonija` / `Sithonia` / `Sitonija-Halkidiki`, `Hotel Porto Matina` / `Porto Matina 3*`).
-
-- `destination` i `accommodation` su kanonske tabele, `*_alias` tabele mapiraju sirova imena.
-- Novo sirovo ime se prvo traži u alias tabeli (tačno poklapanje na normalizovanom obliku),
-  pa `pg_trgm` sličnost > 0.82 uz istu destinaciju,
-- ako ništa ne prođe, pravi se `pending` zapis koji čeka ručnu potvrdu u admin panelu.
-  **Nikad ne spajamo automatski ispod praga** — pogrešno spojen hotel je gori bug od dupliranog.
-
-## 9. Keširanje
-
-- Redis keš rezultata pretrage, ključ = hash normalizovanih parametara, TTL 5 min.
-- Redis keš autocomplete destinacija, TTL 1h.
-- HTTP keš u skreperu (`.cache/`, po URL-u i ETag-u) da ponovno parsiranje ne znači ponovni request.
-
-## 10. Šta je namerno ostavljeno za kasnije
-
-Nalozi korisnika, sačuvane pretrage, price alerts, provizioni model, live provera cene,
-Meilisearch, više tržišta osim Srbije. Model podataka je napravljen da ih primi bez migracije šeme
-(zato postoje `market`, `currency` i `locale` kolone od početka).
+* Šemu menja samo alembic (`apps/api/migrations`), jednosmerno. Primenjena migracija se ne menja.
+* Nema posebnog keša. API dozvoljava pregledaču da odgovor čuva 60 sekundi, a web ne čuva rezultate pretrage.
+* Redis stoji u `docker-compose.yml` iz stare verzije i ništa ga ne koristi.

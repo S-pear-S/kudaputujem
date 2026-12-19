@@ -47,6 +47,9 @@ $env:PREVIEW_TODAY = "2026-08-16"
 .venv\Scripts\python.exe -m uvicorn travelapi.app:app --port 8080
 ```
 
+**Ako se vidi `10048`, stati.** API se nije pokrenuo, jer je port zauzet. Sajt bi ipak radio, ali bi pričao sa
+nekim drugim API-jem. Osloboditi port, pa ponoviti komandu. Uspešan start ispisuje `Uvicorn running on http://127.0.0.1:8080`.
+
 Prozor ostaje otvoren. `PREVIEW_TODAY` uz bilo koju drugu bazu ne radi: API tada odbija da se
 pokrene.
 
