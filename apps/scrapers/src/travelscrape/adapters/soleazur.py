@@ -74,6 +74,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from typing import ClassVar
+from urllib.parse import urljoin, urlsplit
 
 from selectolax.parser import HTMLParser, Node
 from travelcore.enums import (
@@ -146,6 +147,8 @@ class _Object:
     """Jedan smeštajni objekat sa svim svojim sobama."""
 
     name: str
+    #: Stranica objekta, ili adresa cenovnika kad je cenovnik ne navodi.
+    url: str = _PRICES_URL
     rooms: list[_Room] = field(default_factory=list)
 
 
@@ -279,6 +282,33 @@ def _object_name(cell: Node) -> str:
     return _cell_text(heading) if heading is not None else _cell_text(cell)
 
 
+def _object_url(cell: Node) -> str:
+    """Stranica objekta iz `href`-a uz njegovo ime, inače adresa cenovnika.
+
+    Slug se nikad ne pravi iz imena: "Vila Nicolas" je na sajtu `/hoteli/vila-nikolas`.
+    `href` je tuđ sadržaj koji korisnik kod nas klikne, pa mora da vodi na domen agencije.
+    """
+    link = cell.css_first("a[href]")
+    href = ((link.attributes.get("href") if link else None) or "").strip()
+    if not href:
+        return _PRICES_URL
+    try:
+        url = urljoin(_PRICES_URL, href)
+        parts = urlsplit(url)
+        trusted = (
+            parts.scheme in ("http", "https")
+            and parts.hostname in SoleAzurAdapter.allowed_domains
+            # Browser čita obrnutu kosu crtu kao "/", pa bi otvorio drugi domen od ovog.
+            and "\\" not in url
+        )
+    except ValueError:
+        trusted = False
+    if not trusted:
+        log.warning("%s: link objekta odbijen: %r", SoleAzurAdapter.source_slug, href)
+        return _PRICES_URL
+    return url
+
+
 def _parse_body(table: Node, periods: list[_Period | None]) -> list[_Object]:
     """Grupiše redove po objektu, poštujući `rowspan` na prvoj ćeliji.
 
@@ -301,7 +331,7 @@ def _parse_body(table: Node, periods: list[_Period | None]) -> list[_Object]:
             name = _object_name(cells[0])
             if not name:
                 continue
-            current = _Object(name=name)
+            current = _Object(name=name, url=_object_url(cells[0]))
             objects.append(current)
             room_cell, price_cells = cells[1], cells[2:]
         else:
@@ -436,7 +466,7 @@ def _build_offers(
                 external_id=f"{base_slug}__{_TRANSPORT_SUFFIX[transport]}",
                 product_kind=ProductKind.PACKAGE,
                 title=f"{obj.name}, {destination} — {_TRANSPORT_LABEL[transport]}",
-                url=_PRICES_URL,
+                url=obj.url,
                 country_raw="Grčka",
                 destination_raw=destination,
                 transport_type=transport,
