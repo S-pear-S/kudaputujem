@@ -50,7 +50,7 @@ class Settings(BaseSettings):
     search_max_page_size: int = 100
     search_max_staleness_hours: int = 96
 
-    # Koliko sekundi browser sme da čuva odgovor pretrage.
+    # Koliko sekundi browser sme da čuva odgovor pretrage i predloga destinacija.
     search_cache_seconds: int = 60
 
     # javni /api/*

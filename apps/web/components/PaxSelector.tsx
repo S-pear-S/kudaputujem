@@ -3,14 +3,10 @@
 import { Minus, Plus, Users } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
-interface PaxState {
-  adults: number;
-  childAges: number[];
-}
-
+// Deca i broj soba dolaze u M2: API v1 ih ne prima, jer indeks cena ne nosi decu.
 interface PaxSelectorProps {
-  value: PaxState;
-  onChange: (v: PaxState) => void;
+  value: number;
+  onChange: (adults: number) => void;
 }
 
 function Counter({
@@ -64,30 +60,7 @@ export default function PaxSelector({ value, onChange }: PaxSelectorProps) {
     return () => document.removeEventListener('mousedown', onClick);
   }, []);
 
-  function setAdults(n: number) {
-    onChange({ ...value, adults: n });
-  }
-
-  function addChild() {
-    if (value.childAges.length >= 4) return;
-    onChange({ ...value, childAges: [...value.childAges, 5] });
-  }
-
-  function removeChild() {
-    onChange({ ...value, childAges: value.childAges.slice(0, -1) });
-  }
-
-  function setChildAge(i: number, age: number) {
-    const ages = [...value.childAges];
-    ages[i] = age;
-    onChange({ ...value, childAges: ages });
-  }
-
-  const label =
-    value.adults + value.childAges.length === 1
-      ? '1 putnik'
-      : `${value.adults + value.childAges.length} putnika` +
-        (value.childAges.length > 0 ? ` (${value.childAges.length} dece)` : '');
+  const label = value === 1 ? '1 odrasli' : `${value} odraslih`;
 
   return (
     <div ref={ref} className="relative">
@@ -102,55 +75,7 @@ export default function PaxSelector({ value, onChange }: PaxSelectorProps) {
 
       {open && (
         <div className="absolute top-full mt-1 left-0 z-50 bg-white border border-slate-200 rounded-xl shadow-lg p-4 w-72">
-          <Counter label="Odrasli" value={value.adults} min={1} max={8} onChange={setAdults} />
-
-          <div className="border-t border-slate-100 my-2" />
-
-          <div className="flex items-center justify-between py-2">
-            <span className="text-sm text-slate-700">Deca (do 17 god.)</span>
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={removeChild}
-                disabled={value.childAges.length === 0}
-                className="w-7 h-7 rounded-full border border-slate-300 flex items-center justify-center disabled:opacity-40 hover:border-blue-500"
-              >
-                <Minus size={14} />
-              </button>
-              <span className="w-4 text-center text-sm font-medium">
-                {value.childAges.length}
-              </span>
-              <button
-                type="button"
-                onClick={addChild}
-                disabled={value.childAges.length >= 4}
-                className="w-7 h-7 rounded-full border border-slate-300 flex items-center justify-center disabled:opacity-40 hover:border-blue-500"
-              >
-                <Plus size={14} />
-              </button>
-            </div>
-          </div>
-
-          {value.childAges.length > 0 && (
-            <div className="mt-2 space-y-2">
-              {value.childAges.map((age, i) => (
-                <div key={i} className="flex items-center justify-between">
-                  <label className="text-sm text-slate-500">Dete {i + 1}</label>
-                  <select
-                    value={age}
-                    onChange={(e) => setChildAge(i, Number(e.target.value))}
-                    className="text-sm border border-slate-300 rounded px-2 py-1"
-                  >
-                    {Array.from({ length: 18 }, (_, n) => (
-                      <option key={n} value={n}>
-                        {n === 0 ? 'Beba (< 1 god.)' : `${n} god.`}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ))}
-            </div>
-          )}
+          <Counter label="Odrasli" value={value} min={1} max={8} onChange={onChange} />
 
           <button
             type="button"

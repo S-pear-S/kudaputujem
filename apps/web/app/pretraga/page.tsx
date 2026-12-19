@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import OfferCard from '@/components/OfferCard';
 import SearchForm from '@/components/SearchForm';
-import { fetchOffers } from '@/lib/api';
+import { API_BASE_URL, fetchDestinationName, fetchOffers } from '@/lib/api';
 import type { SearchParams } from '@/lib/types';
 
 // Next.js 15: searchParams je Promise
@@ -16,6 +16,9 @@ export const metadata = {
 export default async function PretragaPage({ searchParams }: PageProps) {
   const params = await searchParams;
 
+  const slug = params.destinationSlug;
+  const destinationName = slug ? ((await fetchDestinationName(slug)) ?? slug) : '';
+
   let result;
   let error: string | null = null;
 
@@ -29,7 +32,11 @@ export default async function PretragaPage({ searchParams }: PageProps) {
     <div className="max-w-6xl mx-auto px-4 py-8">
       {/* Forma za refinement pretrage */}
       <div className="mb-8">
-        <SearchForm defaults={params} />
+        <SearchForm
+          apiBaseUrl={API_BASE_URL}
+          defaults={params}
+          destinationName={destinationName}
+        />
       </div>
 
       {error ? (

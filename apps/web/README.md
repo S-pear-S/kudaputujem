@@ -3,7 +3,9 @@
 ## Adresa API-ja
 
 `API_BASE_URL` (npr. u `apps/web/.env.local`), podrazumevano `http://localhost:8080`. To je jedino ime
-koje web čita. API se poziva samo sa servera, pa `NEXT_PUBLIC_API_BASE_URL` ne postoji u kodu.
+koje web čita; `NEXT_PUBLIC_API_BASE_URL` ne postoji u kodu. Server ga prosleđuje formi, koja predloge
+destinacija traži direktno od API-ja. Zato adresa mora da bude dostupna i iz pregledača, a adresa
+weba upisana u `cors_allowed_origins` u API-ju. Za početnu stranicu vrednost se čita pri `npm run build`.
 
 ## Tipovi iz API-ja
 

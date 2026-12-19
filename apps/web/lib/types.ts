@@ -11,6 +11,9 @@ export type BoardType = Schemas['BoardType'];
 export type SortBy = Schemas['SortBy'];
 export type OfferCard = Schemas['OfferCard'];
 export type SearchResponse = Schemas['SearchResponse'];
+export type TransportMode = Schemas['TransportMode'];
+export type DestinationSuggestion = Schemas['DestinationSuggestion'];
+export type DestinationsResponse = Schemas['DestinationsResponse'];
 
 type SearchQuery = NonNullable<operations['search_api_search_get']['parameters']['query']>;
 

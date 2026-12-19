@@ -1,4 +1,5 @@
 import SearchForm from '@/components/SearchForm';
+import { API_BASE_URL } from '@/lib/api';
 
 export default function HomePage() {
   return (
@@ -12,7 +13,7 @@ export default function HomePage() {
           </p>
         </div>
         <div className="max-w-2xl mx-auto">
-          <SearchForm />
+          <SearchForm apiBaseUrl={API_BASE_URL} />
         </div>
       </section>
 
