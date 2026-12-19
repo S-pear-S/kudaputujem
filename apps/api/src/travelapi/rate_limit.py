@@ -1,0 +1,74 @@
+"""Ograničenje broja zahteva po IP adresi za javne `/api/*` rute.
+
+OGRANIČENJA, prihvaćena za sada:
+
+* Brojači su u memoriji procesa. Svaki uvicorn worker broji za sebe i restart ih briše.
+  Za više procesa treba zajedničko skladište (Redis je već u planu).
+* Prozor je fiksan, pa na prelazu dva minuta kratkotrajno prođe do duplo više zahteva.
+* Adresa je ona sa koje je konekcija stigla. `X-Forwarded-For` se ne čita, jer ga klijent
+  može izmisliti. Iza proxy-ja uvicorn mora da dobije `--forwarded-allow-ips`, inače svi
+  posetioci dele jedno ograničenje.
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+import time
+from collections import Counter
+from collections.abc import Awaitable, Callable
+
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request
+from starlette.responses import Response
+
+from .config import settings
+from .errors import RateLimitError, error_response
+
+log = logging.getLogger(__name__)
+
+_WINDOW_SECONDS = 60
+
+
+class FixedWindowLimiter:
+    """Brojači žive samo do kraja prozora, pa memorija ne raste sa brojem adresa."""
+
+    def __init__(self) -> None:
+        self._window = -1
+        self._counts: Counter[str] = Counter()
+
+    def retry_after(self, key: str, limit: int, now: float) -> int | None:
+        """Broji zahtev. `None` ako je dozvoljen, inače broj sekundi do novog prozora."""
+        window = int(now // _WINDOW_SECONDS)
+        if window != self._window:
+            self._window = window
+            self._counts.clear()
+        self._counts[key] += 1
+        if self._counts[key] <= limit:
+            return None
+        return math.ceil((window + 1) * _WINDOW_SECONDS - now)
+
+    def reset(self) -> None:
+        self._counts.clear()
+
+
+limiter = FixedWindowLimiter()
+
+
+class RateLimitMiddleware(BaseHTTPMiddleware):
+    async def dispatch(
+        self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        path = request.url.path
+        if not path.startswith("/api/"):
+            return await call_next(request)
+
+        client = request.client.host if request.client else "?"
+        wait = limiter.retry_after(client, settings.api_rate_limit_per_minute, time.monotonic())
+        if wait is None:
+            return await call_next(request)
+
+        log.debug("Ograničenje zahteva za %s na %s", client, path)
+        response = error_response(RateLimitError(), path)
+        response.headers["Retry-After"] = str(wait)
+        return response

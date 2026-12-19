@@ -10,6 +10,7 @@ import logging
 from collections.abc import Awaitable, Callable
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -18,6 +19,7 @@ from .config import settings
 from .crawl.router import router as crawl_router
 from .errors import register_exception_handlers
 from .ingest.router import router as ingest_router
+from .rate_limit import RateLimitMiddleware
 from .search.router import router as search_router
 
 log = logging.getLogger(__name__)
@@ -60,6 +62,14 @@ def create_app() -> FastAPI:
     app = FastAPI(title="Kuda putujem API")
     register_exception_handlers(app)
     app.add_middleware(ApiKeyMiddleware)
+    app.add_middleware(RateLimitMiddleware)
+    # Poslednji dodat je spoljašnji: i odgovor 429 mora da nosi CORS zaglavlja, inače
+    # browser umesto njega prijavi mrežnu grešku. Preflight zato ne troši ograničenje.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_allowed_origins,
+        allow_methods=["GET"],
+    )
     app.include_router(crawl_router)
     app.include_router(ingest_router)
     app.include_router(search_router)

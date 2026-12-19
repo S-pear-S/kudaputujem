@@ -6,8 +6,9 @@ from datetime import date, datetime
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 
+from ..config import settings
 from . import service
 from .models import SearchParams, SearchResponse
 
@@ -22,5 +23,10 @@ def today_in_belgrade() -> date:
 def search(
     params: Annotated[SearchParams, Query()],
     today: Annotated[date, Depends(today_in_belgrade)],
+    response: Response,
 ) -> SearchResponse:
-    return service.search(params, today)
+    result = service.search(params, today)
+    # Samo uspešan odgovor; greška se ne kešira. Vary jer CORS zaglavlje zavisi od origina.
+    response.headers["Cache-Control"] = f"public, max-age={settings.search_cache_seconds}"
+    response.headers["Vary"] = "Origin"
+    return result

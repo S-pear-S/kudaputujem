@@ -50,6 +50,15 @@ class Settings(BaseSettings):
     search_max_page_size: int = 100
     search_max_staleness_hours: int = 96
 
+    # Koliko sekundi browser sme da čuva odgovor pretrage.
+    search_cache_seconds: int = 60
+
+    # javni /api/*
+    cors_allowed_origins: list[str] = ["http://localhost:3000"]
+    # Po IP adresi. SSR pozivi iz Next.js-a dolaze sa JEDNE adrese, adrese web servera, pa
+    # ova vrednost važi za sve takve posetioce zajedno.
+    api_rate_limit_per_minute: int = 120
+
     # Koliko RSD za jedinicu valute kad u `exchange_rate` nema kursa. Služi SAMO za
     # poređenje cena u različitim valutama, nikad za prikaz. Isti brojevi kao Kotlin
     # ExchangeRateService.kt. Valuta koje nema ni ovde ne dobija red u indeksu cena.

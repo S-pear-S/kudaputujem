@@ -69,6 +69,13 @@ class ErrorResponse(BaseModel):
     details: dict[str, str] | None = None
 
 
+def error_response(exc: ApiError, path: str) -> JSONResponse:
+    """Odgovor za očekivanu grešku. Middleware ga zove direktno: izuzetak dignut u njemu
+    ne stiže do handlera ispod."""
+    body = ErrorResponse(error=exc.message, code=exc.code, path=path, timestamp=_now())
+    return JSONResponse(status_code=exc.status_code, content=body.model_dump(mode="json"))
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     """Registruje handlere. Poziva se jednom pri pravljenju FastAPI aplikacije."""
 
@@ -76,10 +83,7 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def _handle_api_error(request: Request, exc: ApiError) -> JSONResponse:
         # Očekivane greške se ne loguju kao ERROR — inače alarmi postanu šum.
         log.debug("%s na %s: %s", exc.code, request.url.path, exc.message)
-        body = ErrorResponse(
-            error=exc.message, code=exc.code, path=request.url.path, timestamp=_now()
-        )
-        return JSONResponse(status_code=exc.status_code, content=body.model_dump(mode="json"))
+        return error_response(exc, request.url.path)
 
     @app.exception_handler(RequestValidationError)
     async def _handle_validation_error(

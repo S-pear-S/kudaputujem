@@ -6,6 +6,7 @@ Izvori su uključeni migracijom V7, sa stvarnim verdiktima, pa ih testovi više 
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
 
 import psycopg
 import pytest
@@ -20,3 +21,13 @@ def only_test_database(request: pytest.FixtureRequest) -> None:
         return
     if psycopg.conninfo.conninfo_to_dict(database_url).get("dbname") != _TEST_DB_NAME:
         pytest.skip(f"upisuje ponude, radi samo u bazi {_TEST_DB_NAME}")
+
+
+@pytest.fixture(autouse=True)
+def fresh_rate_limit() -> Iterator[None]:
+    """Svi testovi dolaze sa iste adrese, pa bi bez ovoga zajedno potrošili ograničenje."""
+    from travelapi.rate_limit import limiter
+
+    limiter.reset()
+    yield
+    limiter.reset()
