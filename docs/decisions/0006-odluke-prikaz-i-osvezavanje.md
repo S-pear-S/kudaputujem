@@ -51,6 +51,7 @@ Ostali predlozi iz tabela odluka u ta tri dokumenta, medju njima:
 
 * Tacka 1: dok se domen i kontakt mejl ne potvrde, nove stranice se ne preuzimaju, pa pravila o deci za Sole Azur i Oktopod ne mogu da se utvrde iz
   postojecih fixture-a. U njima se deca ne pominju.
-* Tacka 7: analitika sa kolacicima je prva obrada podataka o posetiocima. Odluka 0004 kaze da licne podatke ne prikupljamo, pa pravnik treba da
+* Tacka 7: analitika sa kolacicima je prva obrada podataka o posetiocima. Zato svuda pise "bez licnih podataka osim kolacica
+  analitike uz pristanak", a to je konacno kad pravnik potvrdi. On treba da
   pregleda i baner i politiku privatnosti. Alat jos nije izabran.
 * Uklanjanje agencije na njen zahtev nije "nestala ponuda": sve njeno nestaje odmah, bez 7 ili 30 dana.

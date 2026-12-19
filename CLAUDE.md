@@ -7,8 +7,8 @@
 ## Orijentacija
 
 - Metapretrazivac ponuda srpskih turistickih agencija: pretraga i poredjenje kod nas, kupovina
-  dubinskim linkom kod agencije, kombinovanje agencija. Nema lead forme, placanja ni licnih
-  podataka (`docs/decisions/0004-proizvod-prikaz-i-link-ka-agenciji.md`,
+  dubinskim linkom kod agencije, kombinovanje agencija. Nema lead forme ni placanja; bez
+  licnih podataka osim kolacica analitike uz pristanak (`docs/decisions/0004-proizvod-prikaz-i-link-ka-agenciji.md`,
   `docs/decisions/0005-prikaz-rezultata-i-prevoz.md`). Cilj: sto vise agencija, bez kontakta, legalno.
 - Paketi: `packages/travelcore` (enumi, modeli, normalizacija), `apps/scrapers` (skreperi),
   `apps/api` (FastAPI, psycopg 3, alembic), `apps/web` (Next.js 15). Kotlin u `apps/api/src/main`

@@ -2,7 +2,7 @@
 
 Metapretraživač ponuda srpskih turističkih agencija: aranžmani, samo prevoz i samo smeštaj. Pretraga i poređenje su kod nas, a
 kupovina je kod agencije, preko linka na njenu ponudu. Mogu da se kombinuju agencije, npr. smeštaj od jedne i prevoz od
-druge. Nema naloga, plaćanja ni ličnih podataka
+druge. Nema naloga ni plaćanja, a ni ličnih podataka osim kolačića analitike uz pristanak
 ([odluka 0004](docs/decisions/0004-proizvod-prikaz-i-link-ka-agenciji.md)).
 
 **Stanje:** u izradi, nije objavljeno. Pravi sajtovi agencija se još ne obilaze; razvoj radi nad sačuvanim stranicama.

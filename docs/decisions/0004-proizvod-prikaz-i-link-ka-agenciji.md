@@ -14,7 +14,8 @@ Zamenjuje "Poslovni model" iz CLAUDE.md odeljka 1 (lead forma) za sve faze do da
   smestaj ili aranzman od jedne, a prevoz od druge. Sve informacije i svi linkovi su kod nas;
   kod svake agencije korisnik zavrsava samo njen deo.
 * **Nema lead forme do daljeg.** Lead forma se mozda uvodi tek ako projekat postane velik.
-  Do tada: samo prikaz i metapretrazivac. Posledica: ne prikupljamo licne podatke korisnika i
+  Do tada: samo prikaz i metapretrazivac. Posledica: ne prikupljamo licne podatke korisnika (dopuna 19.12.2026:
+  osim kolacica analitike uz pristanak, odluka 0006; konacno kad pravnik potvrdi) i
   ne saljemo nista agencijama (u skladu sa ciljem iz docs/STRATEGIJA-IZVORA.md).
 * **User-Agent bota nosi kontakt mejl** na domenu projekta (kad domen bude registrovan). Mejl
   sluzi samo da nas agencija moze kontaktirati; mi ne pisemo agencijama.

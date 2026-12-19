@@ -12,8 +12,8 @@ Plan je ziv dokument: menja se na kraju svake prekretnice, ne usred nje.
 2. Vrednost proizvoda je u tri stvari koje niko u Srbiji ne radi zajedno: **sirina** (sto vise
    agencija), **tacna cena za tacan sastav putnika** i **kombinovanje** (aranzman jedne, prevoz
    druge agencije).
-3. Nikoga ne kontaktiramo i ne prikupljamo licne podatke: nema lead forme, nema placanja, nema
-   naloga korisnika (docs/decisions/0004).
+3. Nikoga ne kontaktiramo i ne prikupljamo licne podatke, osim kolacica analitike uz pristanak: nema lead
+   forme, nema placanja, nema naloga korisnika (docs/decisions/0004 i 0006).
 4. Pravna granica je deo modela podataka, ne recenica: izvor se ne ukljucuje bez zapisanog
    verdikta za `robots.txt` i uslove koriscenja (V5).
 5. Tehnicka osnova ostaje: Python na celom backendu, Postgres, skreperi pune indeks unapred,
