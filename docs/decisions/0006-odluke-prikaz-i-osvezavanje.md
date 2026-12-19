@@ -43,7 +43,11 @@ Dopunjuje 0004 i 0005. Odgovori na pitanja iz `docs/design/search-v2.md`, `funkc
 12. **Sortiranje i filteri su na stranici rezultata**, kao dve kartice. Forma za pretragu nema izbor sortiranja, ni na pocetnoj ni iznad rezultata.
 13. **Stranica detalja pocinje od vrha.** Ranije je klik na red vodio na izabrani termin, pa je strana pocinjala od sredine ili dna.
 14. **Svaka ponuda ima link ka originalnom sajtu agencije**: u redu rezultata, na detaljima kod svakog termina i u poredjenju.
-15. **Poredjenje cena sa drugim agencijama za isti smestaj** je deo stranice detalja.
+15. **Poredjenje cena sa drugim agencijama za isti smestaj** je deo stranice detalja. Poredi se
+    izabrani termin; bez izabranog, prvi aktivan.
+16. **Analitika je poseban meni u gornjoj traci**: klikovi, promene cena, cene kroz vreme i slicno. Nije na glavnom putu.
+17. **Na glavnom putu od analitike ostaje samo broj klikova na ponudu**, prikazan uz ponudu.
+18. **Prioritet je brzina**: pretraga bez kasnjenja, koja podnosi rast, uz male troskove novca i softvera.
 
 ## Prihvaceno po predlogu
 
