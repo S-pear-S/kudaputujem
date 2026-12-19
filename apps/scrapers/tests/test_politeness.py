@@ -1,0 +1,179 @@
+"""Razmak i broj paralelnih zahteva po domenu važe za svaki zahtev, ne samo za stranice.
+
+Mreža je presretnuta u transportu, dakle ispod preusmeravanja i ponovljenih pokušaja, pa se
+meri ono što bi sajt stvarno video. Vreme je virtuelno: petlja preskače čekanje.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Awaitable, Callable
+from itertools import pairwise
+
+import httpx
+import pytest
+
+from travelscrape import cli
+from travelscrape.core import contact, fetch
+from travelscrape.core.fetch import HttpFetcher
+from travelscrape.core.settings import Settings
+
+_MIN_DELAY = 2.0
+
+Handler = Callable[[httpx.Request], Awaitable[httpx.Response]]
+
+
+class _VirtualTimeLoop(asyncio.SelectorEventLoop):
+    """Kad nema posla, sat skače na sledeći zakazan događaj umesto da se čeka."""
+
+    _skipped = 0.0
+
+    def time(self) -> float:
+        return super().time() + self._skipped
+
+    def _run_once(self) -> None:
+        if not self._ready and self._scheduled:
+            self._skipped += max(0.0, self._scheduled[0]._when - self.time())
+        super()._run_once()
+
+
+class _Site:
+    """Presretnuta mreža: pamti kada je koji zahtev stigao i koliko ih je bilo odjednom."""
+
+    def __init__(self) -> None:
+        self.requests: list[tuple[str, float]] = []
+        self.robots = "User-agent: *\nAllow: /"
+        self.responses: dict[str, list[httpx.Response | Exception]] = {}
+        self.duration = 0.0
+        self.max_parallel = 0
+        self._active = 0
+
+    async def handle(self, _transport: object, request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        self.requests.append((url, asyncio.get_running_loop().time()))
+        self._active += 1
+        self.max_parallel = max(self.max_parallel, self._active)
+        try:
+            await asyncio.sleep(self.duration)
+        finally:
+            self._active -= 1
+        if queued := self.responses.get(url):
+            response = queued.pop(0)
+            if isinstance(response, Exception):
+                raise response
+            return response
+        is_robots = request.url.path == "/robots.txt"
+        return httpx.Response(200, text=self.robots if is_robots else "<html></html>")
+
+    @property
+    def urls(self) -> list[str]:
+        return [url for url, _ in self.requests]
+
+    @property
+    def gaps(self) -> list[float]:
+        times = [at for _, at in self.requests]
+        return [round(b - a, 3) for a, b in pairwise(times)]
+
+
+@pytest.fixture
+def site(monkeypatch: pytest.MonkeyPatch) -> _Site:
+    site = _Site()
+
+    async def handle(transport: object, request: httpx.Request) -> httpx.Response:
+        return await site.handle(transport, request)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
+    monkeypatch.setattr(fetch, "_validate_ssrf", lambda host, allowed: None)
+    monkeypatch.setattr(contact, "PROJECT_DOMAIN_CONFIRMED", True)
+    return site
+
+
+def _with_fetcher(work: Callable[[HttpFetcher], Awaitable[object]]) -> None:
+    cfg = Settings(_env_file=None, contact_email="kontakt@kudaputujem.rs")
+    assert cfg.min_request_delay_s == _MIN_DELAY
+
+    async def main() -> None:
+        async with HttpFetcher(allowed_domains=None, settings=cfg) as fetcher:
+            await work(fetcher)
+
+    with asyncio.Runner(loop_factory=_VirtualTimeLoop) as runner:
+        runner.run(main())
+
+
+def test_robots_pa_prva_stranica(site: _Site) -> None:
+    _with_fetcher(lambda f: f.get("https://primer.rs/ponude"))
+    assert site.urls == ["https://primer.rs/robots.txt", "https://primer.rs/ponude"]
+    assert site.gaps[0] >= _MIN_DELAY
+
+
+def test_preflight_iz_rune_pa_prva_stranica(site: _Site) -> None:
+    async def work(fetcher: HttpFetcher) -> None:
+        assert await fetcher.check_robots("https://primer.rs/")
+        await fetcher.get("https://primer.rs/ponude")
+
+    _with_fetcher(work)
+    assert len(site.requests) == 2
+    assert site.gaps[0] >= _MIN_DELAY
+
+
+def test_recon_robots_sitemap_i_stranica(site: _Site) -> None:
+    _with_fetcher(lambda f: cli._recon_site(f, "https://primer.rs/"))
+    assert site.urls == [
+        "https://primer.rs/robots.txt",
+        "https://primer.rs/sitemap.xml",
+        "https://primer.rs/",
+    ]
+    assert min(site.gaps) >= _MIN_DELAY
+
+
+def test_crawl_delay_vazi_vec_za_prvu_stranicu(site: _Site) -> None:
+    site.robots = "User-agent: *\nCrawl-delay: 7"
+    _with_fetcher(lambda f: f.get("https://primer.rs/ponude"))
+    assert site.gaps[0] >= 7
+
+
+def test_preusmeravanje_je_nov_zahtev(site: _Site) -> None:
+    """`www` je isti sajt, pa prelazak na njega ne preskače čekanje."""
+    target = "https://www.primer.rs/ponude"
+    site.responses["https://primer.rs/ponude"] = [
+        httpx.Response(301, headers={"Location": target})
+    ]
+    _with_fetcher(lambda f: f.get("https://primer.rs/ponude"))
+    assert site.urls[-1] == target
+    assert len(site.requests) == 3
+    assert min(site.gaps) >= _MIN_DELAY
+
+
+def test_ponovljen_pokusaj_ceka_crawl_delay(site: _Site) -> None:
+    site.robots = "User-agent: *\nCrawl-delay: 7"
+    site.responses["https://primer.rs/ponude"] = [httpx.ConnectError("prekid")]
+    _with_fetcher(lambda f: f.get("https://primer.rs/ponude"))
+    assert len(site.requests) == 3
+    assert min(site.gaps) >= 7
+
+
+def test_razliciti_domeni_se_ne_cekaju(site: _Site) -> None:
+    async def work(fetcher: HttpFetcher) -> None:
+        await asyncio.gather(
+            fetcher.get("https://prvi.rs/ponude"), fetcher.get("https://drugi.rs/ponude")
+        )
+
+    _with_fetcher(work)
+    by_path = {
+        path: [at for url, at in site.requests if url.endswith(path)]
+        for path in ("/robots.txt", "/ponude")
+    }
+    for first, second in by_path.values():
+        assert second - first < 0.5
+
+
+def test_najvise_dva_zahteva_odjednom(site: _Site) -> None:
+    """Spor sajt: odgovor traje duže od razmaka, pa bi bez ograničenja zahtevi narasli."""
+    site.duration = 30.0
+
+    async def work(fetcher: HttpFetcher) -> None:
+        await asyncio.gather(*(fetcher.get(f"https://primer.rs/{i}") for i in range(6)))
+
+    _with_fetcher(work)
+    assert site.max_parallel == 2
+    assert min(site.gaps) >= _MIN_DELAY

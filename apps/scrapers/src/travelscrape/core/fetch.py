@@ -66,12 +66,12 @@ class RateLimitedError(FetchError):
 
 
 class _DomainLimiter:
-    """Enforces min delay and max concurrent requests per domain."""
+    """Najmanji razmak izmedju pocetaka zahteva i najveci broj paralelnih, po domenu."""
 
     def __init__(self, min_delay: float, max_concurrent: int) -> None:
         self._min_delay = min_delay
         self._sem = asyncio.Semaphore(max_concurrent)
-        self._next_allowed: float = 0.0
+        self._last_start: float | None = None
         self._lock = asyncio.Lock()
 
     def raise_min_delay(self, seconds: float) -> None:
@@ -91,18 +91,22 @@ class _DomainLimiter:
             self._min_delay = seconds
 
     @asynccontextmanager
-    async def throttle(self) -> AsyncGenerator[None, None]:
-        # Cekamo slobodan slot za delay
-        async with self._lock:
-            now = asyncio.get_event_loop().time()
-            wait = self._next_allowed - now
-            if wait > 0:
-                await asyncio.sleep(wait)
-            self._next_allowed = asyncio.get_event_loop().time() + self._min_delay
-
-        # Cekamo slobodan concurrency slot
+    async def slot(self) -> AsyncGenerator[None, None]:
+        """Jedno od mesta za paralelne zahteve, do kraja odgovora."""
         async with self._sem:
             yield
+
+    async def wait_turn(self) -> None:
+        """Ceka da od pocetka prethodnog zahteva prodje razmak."""
+        loop = asyncio.get_running_loop()
+        async with self._lock:
+            # Petlja, jer `Crawl-delay` moze da se procita i podigne razmak tokom cekanja.
+            while self._last_start is not None:
+                wait = self._last_start + self._min_delay - loop.time()
+                if wait <= 0:
+                    break
+                await asyncio.sleep(wait)
+            self._last_start = loop.time()
 
 
 # ---------------------------------------------------------------------------
@@ -324,10 +328,9 @@ class HttpFetcher:
         """
         assert self._client is not None, "HttpFetcher mora biti korisćen kao context manager"
 
-        host = httpx.URL(url).host
-        limiter = self._get_limiter(host)
+        limiter = self._get_limiter(httpx.URL(url).host)
 
-        if not await self._robots.is_allowed(url, self._client):
+        if not await self.check_robots(url):
             raise RobotsDisallowedError(f"robots.txt zabranjuje: {url}")
         # `Crawl-delay` sajta ima prednost nad nasim minimumom kad je veci.
         # Cita se posle `is_allowed`, jer je tek tada `robots.txt` u kesu.
@@ -335,7 +338,7 @@ class HttpFetcher:
         if requested is not None:
             limiter.raise_min_delay(requested)
 
-        async with limiter.throttle():
+        async with limiter.slot():
             resp = await self._do_get(url, params=params, headers=headers)
             if resp.status_code == 429:
                 raise RateLimitedError(f"429 Too Many Requests: {url}")
@@ -345,7 +348,9 @@ class HttpFetcher:
     async def check_robots(self, base_url: str) -> bool:
         """Vraca True ako robots.txt dozvoljava scrapovanje base_url-a."""
         assert self._client is not None
-        return await self._robots.is_allowed(base_url, self._client)
+        # `robots.txt` se dohvata ovde, pa i on trosi mesto i razmak svog domena.
+        async with self._get_limiter(httpx.URL(base_url).host).slot():
+            return await self._robots.is_allowed(base_url, self._client)
 
     def robots_text(self, base_url: str) -> str | None:
         """Sadrzaj `robots.txt`-a posle `check_robots`; `None` ako ne postoji."""
@@ -354,10 +359,16 @@ class HttpFetcher:
     # -- interni pomocnici -----------------------------------------------------
 
     async def _on_request(self, request: httpx.Request) -> None:
-        """httpx event hook — poziva se pre svakog zahteva, uklj. preusmeravanje."""
+        """httpx event hook — poziva se pre svakog zahteva, uklj. preusmeravanje.
+
+        Razmak je ovde jer kroz ovu tacku prolazi sve: `robots.txt`, sitemap, stranice,
+        preusmeravanja i ponovljeni pokusaji.
+        """
         _validate_ssrf(request.url.host, self._allowed)
+        await self._get_limiter(request.url.host).wait_turn()
 
     def _get_limiter(self, host: str) -> _DomainLimiter:
+        host = host.removeprefix("www.")  # isti sajt, obicno i isti server
         if host not in self._limiters:
             self._limiters[host] = _DomainLimiter(
                 min_delay=self._cfg.min_request_delay_s,
