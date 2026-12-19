@@ -123,6 +123,8 @@ class OfferDetail(ApiOut):
     url: str
     last_seen_at: datetime
     state: OfferState
+    #: Odlasci na sajt agencije u poslednjih 30 dana.
+    clicks: int
     agency: AgencyOut
     accommodation: AccommodationOut | None
     destination: DestinationOut | None

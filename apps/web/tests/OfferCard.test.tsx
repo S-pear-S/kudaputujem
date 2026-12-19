@@ -7,10 +7,10 @@ const OTHER_AGENCIES = 'Prevoz drugih agencija (kupuje se posebno)';
 const NO_TRANSPORT = 'Prevoz nije u ponudi, putujete samostalno';
 
 describe('link na sajt agencije', () => {
-  it.each(['https://agencija.example/a?b=1', 'http://agencija.example/a'])('vodi na %s', (url) => {
+  it.each(['https://agencija.example/a?b=1', 'http://agencija.example/a'])('za %s vodi na našu rutu koja broji', (url) => {
     render(<OfferCard offer={offer({ url })} transportMode="AGENCY" />);
     const link = screen.getByRole('link', { name: 'Na sajt: Prva agencija' });
-    expect(link.getAttribute('href')).toBe(url);
+    expect(link.getAttribute('href')).toBe('http://localhost:8080/go/10');
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('rel')).toContain('noopener');
   });
@@ -43,6 +43,16 @@ it('ime vodi na vrh naših detalja, za isti broj odraslih', () => {
   expect(screen.getByRole('link', { name: 'Na sajt: Prva agencija' })).toBeTruthy();
 });
 
+it.each([
+  [0, null],
+  [1, '1 klik u poslednjih 30 dana'],
+  [3, '3 klika u poslednjih 30 dana'],
+  [12, '12 klikova u poslednjih 30 dana'],
+])('broj klikova %i', (clicks, text) => {
+  render(<OfferCard offer={offer({ clicks })} transportMode="AGENCY" />);
+  expect(screen.queryByText(/klik/)?.textContent ?? null).toBe(text);
+});
+
 describe('prevoz', () => {
   it('drugih agencija stoji uz smeštaj bez prevoza', () => {
     render(<OfferCard offer={offer({ transportOptions: [bus()] })} transportMode="AGENCY" />);
@@ -54,7 +64,7 @@ describe('prevoz', () => {
     expect(row.textContent).toContain('Beograd');
     expect(row.textContent).toContain('120');
     const link = within(row).getByRole('link', { name: 'Na sajt: Druga agencija, prevoz' });
-    expect(link.getAttribute('href')).toBe('https://prevoznik.example/hanioti');
+    expect(link.getAttribute('href')).toBe('http://localhost:8080/go/20');
     expect(screen.queryByText(NO_TRANSPORT)).toBeNull();
   });
 

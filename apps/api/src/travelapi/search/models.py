@@ -185,6 +185,8 @@ class OfferCard(ApiOut):
     departure: DepartureOut
     matching_departures: int
     price: PriceOut
+    #: Odlasci na sajt agencije u poslednjih 30 dana.
+    clicks: int
     #: `False` znači da cena ne sadrži prevoz.
     transport_included: bool
     #: Puni se samo u načinu AGENCY, za ponude bez uključenog prevoza.

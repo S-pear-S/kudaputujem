@@ -9,6 +9,7 @@ from typing import Any
 import psycopg
 
 from .. import db
+from ..click.service import CLICKS
 from ..config import settings
 from ..errors import NotFoundError
 from ..pricing.price_index import current_rate
@@ -166,7 +167,8 @@ def search(params: SearchParams, today: date) -> SearchResponse:
                    dest.country_code,
                    {HAS_MANDATORY_SURCHARGES.format(
                        offer="page.id", departure="page.departure_id"
-                   )}
+                   )},
+                   {CLICKS.format(offer="page.id")}
             FROM page
             LEFT JOIN accommodation acc ON acc.id = page.accommodation_id
             LEFT JOIN destination dest ON dest.id = page.destination_id
@@ -410,6 +412,7 @@ def _card(row: db.Row, adults: int, transport_options: list[TransportOptionOut])
         departure=departure_out(row),
         matching_departures=row["matching_departures"],
         price=price_out(row, adults),
+        clicks=row["clicks"],
         transport_included=row["transport_included"],
         transport_options=transport_options,
     )

@@ -93,3 +93,13 @@ def fresh_rate_limit() -> Iterator[None]:
     limiter.reset()
     yield
     limiter.reset()
+
+
+@pytest.fixture(autouse=True)
+def fresh_clicks() -> Iterator[None]:
+    """Svi testovi dolaze sa iste adrese, a ista adresa se broji jednom dnevno."""
+    from travelapi.click.seen import seen
+
+    seen.reset()
+    yield
+    seen.reset()

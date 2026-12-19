@@ -414,6 +414,8 @@ export interface components {
             /** Matchingdepartures */
             matchingDepartures: number;
             price: components["schemas"]["PriceOut"];
+            /** Clicks */
+            clicks: number;
             /** Transportincluded */
             transportIncluded: boolean;
             /** Transportoptions */
@@ -464,6 +466,8 @@ export interface components {
              */
             lastSeenAt: string;
             state: components["schemas"]["OfferState"];
+            /** Clicks */
+            clicks: number;
             agency: components["schemas"]["AgencyOut"];
             accommodation: components["schemas"]["AccommodationOut"] | null;
             destination: components["schemas"]["DestinationOut"] | null;

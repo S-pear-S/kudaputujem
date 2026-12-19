@@ -1,5 +1,6 @@
 import { Clock, Star } from 'lucide-react';
 import Link from 'next/link';
+import Clicks from '@/components/Clicks';
 import SameAccommodation from '@/components/SameAccommodation';
 import SiteLink from '@/components/SiteLink';
 import type { OfferDeparture, OfferDetail, RoomPrice, Surcharge } from '@/lib/types';
@@ -38,6 +39,8 @@ export default function OfferDetails({
   const notice = NOTICE[offer.state];
   const hasDetails = offer.state !== 'GONE' && offer.state !== 'STALE';
   const comparison = offer.sameAccommodation;
+  const linked =
+    offer.departures.find((d) => String(d.departureId) === selectedId) ?? offer.departures[0];
   const compared = offer.departures.find((d) => d.departureId === comparison?.departureId);
 
   return (
@@ -68,8 +71,14 @@ export default function OfferDetails({
           </p>
         </div>
         {hasDetails && (
-          <div className="shrink-0">
-            <SiteLink url={offer.url} label={`Na sajt: ${agency.name}`} primary />
+          <div className="sm:text-right shrink-0">
+            <SiteLink
+              url={offer.url}
+              departureId={linked.departureId}
+              label={`Na sajt: ${agency.name}`}
+              primary
+            />
+            <Clicks count={offer.clicks} />
           </div>
         )}
       </header>
@@ -197,6 +206,7 @@ function Departure({
           )}
           <SiteLink
             url={offer.url}
+            departureId={departure.departureId}
             label={`Na sajt: ${offer.agency.name}, termin ${formatDate(departure.startDate)}`}
           />
         </div>

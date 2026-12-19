@@ -1,5 +1,6 @@
 import { Clock, Star } from 'lucide-react';
 import Link from 'next/link';
+import Clicks from '@/components/Clicks';
 import SiteLink from '@/components/SiteLink';
 import type { OfferCard as OfferCardType, TransportMode, TransportOption } from '@/lib/types';
 import {
@@ -111,7 +112,13 @@ export default function OfferCard({ offer, transportMode }: Props) {
             {!stateLabel && ', konačnu cenu potvrđuje agencija'}
           </p>
           <div className="pt-2">
-            <SiteLink url={offer.url} label={`Na sajt: ${agency.name}`} primary />
+            <SiteLink
+              url={offer.url}
+              departureId={departure.departureId}
+              label={`Na sajt: ${agency.name}`}
+              primary
+            />
+            <Clicks count={offer.clicks} />
           </div>
         </div>
       </div>
@@ -159,7 +166,11 @@ function TransportRow({ option }: { option: TransportOption }) {
             'cena na upit'
           )}
         </span>
-        <SiteLink url={option.url} label={`Na sajt: ${agency.name}, prevoz`} />
+        <SiteLink
+          url={option.url}
+          departureId={departure.departureId}
+          label={`Na sajt: ${agency.name}, prevoz`}
+        />
       </span>
     </li>
   );

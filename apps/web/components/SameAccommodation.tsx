@@ -81,7 +81,11 @@ function Other({ offer, compared }: { offer: OtherOffer; compared: OfferDepartur
         ) : (
           <p className="text-xs text-slate-500">Nema cene za traženi broj odraslih</p>
         )}
-        <SiteLink url={offer.url} label={`Na sajt: ${agency.name}, ${offer.title}`} />
+        <SiteLink
+          url={offer.url}
+          departureId={departure.departureId}
+          label={`Na sajt: ${agency.name}, ${offer.title}`}
+        />
       </div>
     </li>
   );

@@ -15,6 +15,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
+from .click.router import router as click_router
 from .config import settings
 from .crawl.router import router as crawl_router
 from .errors import register_exception_handlers
@@ -77,6 +78,7 @@ def create_app() -> FastAPI:
     app.include_router(search_router)
     app.include_router(geo_router)
     app.include_router(offer_router)
+    app.include_router(click_router)
     return app
 
 

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PonudaPage from '@/app/ponuda/[idSlug]/page';
 import type { OfferDetail, Surcharge } from '@/lib/types';
@@ -52,7 +52,7 @@ describe('aktivna ponuda', () => {
     await open(detail());
     expect(screen.getByRole('heading', { level: 1, name: 'Vila Proba' })).toBeTruthy();
     const link = screen.getByRole('link', { name: 'Na sajt: Prva agencija' });
-    expect(link.getAttribute('href')).toBe('https://agencija.example/vila-proba');
+    expect(link.getAttribute('href')).toBe('http://localhost:8080/go/10');
     expect(screen.getByText(/Ažurirano pre manje od sata/)).toBeTruthy();
     expect(term().textContent).toContain('10 noćenja');
     expect(term().textContent).toContain('Autobus, polazak: Niš');
@@ -124,6 +124,14 @@ describe('aktivna ponuda', () => {
   });
 });
 
+it('broj klikova stoji uz ponudu, a nula se ne piše', async () => {
+  await open(detail({ clicks: 21 }));
+  expect(screen.getByText('21 klik u poslednjih 30 dana')).toBeTruthy();
+  cleanup();
+  await open(detail());
+  expect(screen.queryByText(/klik/)).toBeNull();
+});
+
 describe('istekla i popunjena', () => {
   it.each([
     ['EXPIRED', 'Istekla', 'Poslednja cena pre isteka'],
@@ -164,7 +172,7 @@ it('svaki termin ima link ka sajtu agencije', async () => {
   await open(detail({ departures: [departure(), later] }));
   for (const id of [10, 11]) {
     const link = within(term(id)).getByRole('link', { name: /^Na sajt: Prva agencija, termin/ });
-    expect(link.getAttribute('href')).toBe('https://agencija.example/vila-proba');
+    expect(link.getAttribute('href')).toBe(`http://localhost:8080/go/${id}`);
   }
 });
 
@@ -182,6 +190,16 @@ describe('izabrani termin', () => {
     expect(term(10).getAttribute('aria-current')).toBeNull();
     expect(scroll).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(document.body);
+  });
+
+  it.each([
+    ['11', 11],
+    [undefined, 10],
+    ['99', 10],
+  ])('departureId=%s: glavni link broji termin %i', async (departureId, id) => {
+    await open(two(), { departureId });
+    const link = screen.getByRole('link', { name: 'Na sajt: Prva agencija' });
+    expect(link.getAttribute('href')).toBe(`http://localhost:8080/go/${id}`);
   });
 
   it.each([undefined, '99', 'x', '', ['10', '11']])('departureId=%s: nema oznake', async (id) => {
@@ -206,7 +224,7 @@ describe('isti smeštaj kod drugih agencija', () => {
     const link = (name: string) =>
       within(section()).getByRole('link', { name }).getAttribute('href');
     expect(link('Druga agencija')).toBe('/ponuda/3-vila-proba?adults=2&departureId=30');
-    expect(link('Na sajt: Druga agencija, Vila Proba')).toBe('https://druga.example/vila-proba');
+    expect(link('Na sajt: Druga agencija, Vila Proba')).toBe('http://localhost:8080/go/30');
   });
 
   it.each([

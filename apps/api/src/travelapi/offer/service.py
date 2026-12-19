@@ -9,6 +9,7 @@ from typing import Any
 import psycopg
 
 from .. import db
+from ..click.service import CLICKS
 from ..config import settings
 from ..errors import NotFoundError
 from ..search.models import AgencyOut, BasePriceOut, DepartureState
@@ -35,12 +36,13 @@ from .models import (
 )
 
 # Isključen izvor ili agencija: ponuda nestaje odmah, bez roka za prikaz (ADR 0006).
-_OFFER = """
+_OFFER = f"""
     SELECT o.*, a.name AS agency_name, a.slug AS agency_slug,
            acc.name AS accommodation_name, acc.stars,
            dest.name_sr AS destination_name, dest.slug AS destination_slug,
            dest.country_code AS destination_country,
-           o.last_seen_at >= now() - make_interval(hours => %(max_staleness_hours)s) AS is_fresh
+           o.last_seen_at >= now() - make_interval(hours => %(max_staleness_hours)s) AS is_fresh,
+           {CLICKS.format(offer="o.id")}
     FROM offer o
     JOIN source s ON s.id = o.source_id AND s.is_enabled
     JOIN agency a ON a.id = o.agency_id AND a.is_active
@@ -159,6 +161,7 @@ def get_offer(
         url=offer["url"],
         last_seen_at=offer["last_seen_at"],
         state=state,
+        clicks=offer["clicks"],
         agency=AgencyOut(name=offer["agency_name"], slug=offer["agency_slug"]),
         accommodation=accommodation_out(offer),
         destination=destination_out({**offer, "country_code": offer["destination_country"]}),
