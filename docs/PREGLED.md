@@ -1,0 +1,84 @@
+# Lokalni pregled sajta
+
+Pokreće ceo sajt na ovom računaru, nad test bazom (`postgres-test`, port 5433). Razvojna baza
+(port 5432) se ne dira, i ništa se ne preuzima sa sajtova agencija.
+
+Ponude su iz sačuvanih stranica Sole Azura i Oktopoda. Prevoz agencije **PRIMER (izmišljena
+agencija)** ne postoji; tu je samo da se vidi red "Prevoz drugih agencija".
+
+Termini u tim stranicama su iz leta 2026 i kasnije, pa API ovde radi kao da je 16.08.2026
+(`PREVIEW_TODAY`).
+
+Treba da rade Docker Desktop, `.venv` u korenu i Node. Sve komande su za PowerShell i kreću iz
+korena: `cd D:\Kiki\kudaputujem`.
+
+## 1. Baza i ponude (prvi prozor)
+
+```powershell
+docker compose --profile test up -d --wait postgres-test
+$env:DATABASE_URL = "postgresql://kudaputujem_test:kudaputujem_test@localhost:5433/kudaputujem_test"
+Push-Location apps\api
+..\..\.venv\Scripts\python.exe -m alembic upgrade head
+Pop-Location
+.venv\Scripts\python.exe apps\api\scripts\preview_seed.py
+```
+
+Na kraju treba da pišu tri reda, svaki sa "neuspelih 0". Poruka "Nema kursa za EUR u bazi" je
+očekivana: koristi se rezervni kurs. Nalog u adresi je javan nalog test baze
+iz `docker-compose.yml`, nije tajna.
+
+## 2. API (isti prozor)
+
+```powershell
+$env:PREVIEW_TODAY = "2026-08-16"
+.venv\Scripts\python.exe -m uvicorn travelapi.app:app --port 8080
+```
+
+Prozor ostaje otvoren. `PREVIEW_TODAY` uz bilo koju drugu bazu ne radi: API tada odbija da se
+pokrene.
+
+## 3. Sajt (drugi prozor)
+
+```powershell
+cd D:\Kiki\kudaputujem\apps\web
+npm install
+$env:API_BASE_URL = "http://localhost:8080"
+npm run dev
+```
+
+`npm install` treba samo prvi put.
+
+## 4. Šta otvoriti
+
+Početna strana: <http://localhost:3000>
+
+* Kefalonija, smeštaj i prevoz druge agencije:
+  http://localhost:3000/pretraga?destinationSlug=kefalonija&adults=2
+* Hanioti, Vila Penny sa prevozom agencije:
+  http://localhost:3000/pretraga?destinationSlug=hanioti&adults=2
+* Neos Marmaras, četvoro, samostalan prevoz:
+  http://localhost:3000/pretraga?destinationSlug=neos-marmaras&adults=4&transportMode=OWN
+
+Za jednog odraslog nema rezultata: u ovim stranicama nema cene za jednu osobu.
+
+## 5. Gašenje
+
+U oba prozora `Ctrl+C`, pa u prvom:
+
+```powershell
+docker compose --profile test rm -sf postgres-test
+Remove-Item Env:DATABASE_URL, Env:PREVIEW_TODAY
+```
+
+Podaci test baze su u memoriji i nestaju sa kontejnerom. Ne koristiti `docker compose down`: to
+gasi i razvojnu bazu.
+
+## Ako nešto ne radi
+
+* **Nema rezultata posle nekoliko dana:** ponude starije od 96 sati se ne prikazuju. Ponovo
+  pokrenuti `preview_seed.py`.
+* **Nema rezultata posle `pytest`:** testovi rade nad istom bazom i brišu ove ponude. Ponovo
+  pokrenuti `preview_seed.py`.
+* **Rezultat je star:** sajt pamti odgovore na disku, i posle gašenja. Prvo otvaranje može da
+  pokaže stari odgovor; osvežiti stranicu. Odgovor mlađi od 5 minuta se ne traži ponovo.
+* **Port 8080 je zauzet:** druga kopija API-ja još radi; ugasiti je.

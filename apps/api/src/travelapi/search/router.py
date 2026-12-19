@@ -16,7 +16,8 @@ router = APIRouter(prefix="/api", tags=["search"])
 
 
 def today_in_belgrade() -> date:
-    return datetime.now(ZoneInfo("Europe/Belgrade")).date()
+    """Današnji dan u Srbiji. U lokalnom pregledu dan iz `PREVIEW_TODAY`."""
+    return settings.preview_today or datetime.now(ZoneInfo("Europe/Belgrade")).date()
 
 
 @router.get("/search")

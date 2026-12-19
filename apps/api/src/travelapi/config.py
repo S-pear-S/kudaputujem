@@ -9,9 +9,13 @@ konekcionog stringa.
 
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
+from typing import Self
 
+from psycopg.conninfo import conninfo_to_dict
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Apsolutna putanja do .env u korenu repoa — ne zavisi od radnog direktorijuma iz kog
@@ -22,11 +26,27 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 _REPO_ROOT_ENV = Path(__file__).resolve().parents[4] / ".env"
 
 
+def is_test_database(database_url: str) -> bool:
+    """Da li adresa vodi na `postgres-test` iz docker-compose.yml, i samo na njega.
+
+    Port mora da piše: bez njega libpq ide na 5432, gde je razvojna baza.
+    """
+    info = conninfo_to_dict(database_url)
+    return (
+        info.get("host") in ("localhost", "127.0.0.1")
+        and info.get("port") == "5433"
+        and info.get("dbname") == "kudaputujem_test"
+        and "hostaddr" not in info
+    )
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=str(_REPO_ROOT_ENV),
         env_file_encoding="utf-8",
         extra="ignore",
+        # Greška pri pokretanju ide u log, a ulaz sadrži lozinku baze i ključeve.
+        hide_input_in_errors=True,
     )
 
     # Isti podrazumevani obrazac kao .env.example / docker-compose.yml — Kotlin
@@ -69,6 +89,16 @@ class Settings(BaseSettings):
         "GBP": Decimal("138.00"),
         "BAM": Decimal("59.90"),
     }
+
+    # Samo za lokalni pregled (docs/PREGLED.md): dan od kog pretraga računa da je danas,
+    # jer su termini u fixture-ima prošli. Van test baze API sa ovim ne može da se pokrene.
+    preview_today: date | None = None
+
+    @model_validator(mode="after")
+    def _preview_only_on_test_database(self) -> Self:
+        if self.preview_today is not None and not is_test_database(self.database_url):
+            raise ValueError("PREVIEW_TODAY je dozvoljen samo uz postgres-test na portu 5433")
+        return self
 
 
 settings = Settings()

@@ -1,0 +1,145 @@
+"""Lokalni pregled: `scripts/preview_seed.py`, `PREVIEW_TODAY` i primeri iz docs/PREGLED.md."""
+
+from __future__ import annotations
+
+import os
+import re
+import runpy
+import subprocess
+import sys
+from collections.abc import Iterator
+from datetime import date
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qsl, urlsplit
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
+DATABASE_URL = os.environ.get("DATABASE_URL")
+needs_db = pytest.mark.skipif(not DATABASE_URL, reason="nema DATABASE_URL")
+
+_ROOT = Path(__file__).resolve().parents[3]
+_SCRIPT = _ROOT / "apps" / "api" / "scripts" / "preview_seed.py"
+_GUIDE = _ROOT / "docs" / "PREGLED.md"
+
+# Nalog ne postoji ni u jednoj bazi: ni pokvarena provera ne bi stigla do razvojnih podataka.
+_WRONG_DATABASES = [
+    pytest.param("postgresql://niko:niko@localhost:5432/kudaputujem_test", id="port-razvojne"),
+    pytest.param("postgresql://niko:niko@localhost/kudaputujem_test", id="bez-porta"),
+    pytest.param("postgresql://niko:niko@localhost:5433/kudaputujem", id="drugo-ime-baze"),
+    pytest.param("postgresql://niko:niko@db.primer.rs:5433/kudaputujem_test", id="drugi-racunar"),
+    pytest.param(
+        "postgresql://niko:niko@localhost:5433,localhost:5432/kudaputujem_test", id="dve-adrese"
+    ),
+    pytest.param(
+        "postgresql://niko:niko@localhost:5433/kudaputujem_test?hostaddr=10.0.0.1",
+        id="hostaddr",
+    ),
+]
+
+
+def _run_script(database_url: str | None) -> subprocess.CompletedProcess[str]:
+    env = {k: v for k, v in os.environ.items() if k != "DATABASE_URL"}
+    if database_url is not None:
+        env["DATABASE_URL"] = database_url
+    return subprocess.run(
+        [sys.executable, str(_SCRIPT)],
+        env={**env, "PYTHONIOENCODING": "utf-8"},
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+
+
+@pytest.mark.parametrize("database_url", [*_WRONG_DATABASES, pytest.param(None, id="nema-url")])
+def test_script_refuses_other_databases(database_url: str | None) -> None:
+    result = _run_script(database_url)
+    assert result.returncode == 1
+    assert "Odbijeno" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert "niko" not in result.stderr  # poruka ne nosi konekcioni string
+
+
+@pytest.mark.parametrize("database_url", _WRONG_DATABASES)
+def test_preview_today_is_rejected_outside_test_database(database_url: str) -> None:
+    from travelapi.config import Settings
+
+    with pytest.raises(ValidationError, match="PREVIEW_TODAY") as exc:
+        Settings(database_url=database_url, preview_today=date(2026, 8, 16))
+    assert "niko" not in str(exc.value)  # poruka ide u log
+
+
+def test_preview_today_is_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    from travelapi.config import Settings
+
+    monkeypatch.delenv("PREVIEW_TODAY", raising=False)
+    assert Settings.model_fields["preview_today"].default is None
+
+
+def _guide_searches() -> list[dict[str, str]]:
+    """Primeri su pune adrese stranice; web iste parametre prosleđuje API-ju."""
+    urls = re.findall(r"http://localhost:3000/pretraga\?\S+", _GUIDE.read_text(encoding="utf-8"))
+    return [dict(parse_qsl(urlsplit(url).query)) for url in urls]
+
+
+def _guide_today() -> date:
+    match = re.search(r'\$env:PREVIEW_TODAY = "([\d-]+)"', _GUIDE.read_text(encoding="utf-8"))
+    assert match is not None
+    return date.fromisoformat(match.group(1))
+
+
+@pytest.fixture
+def client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    """API kao u uputstvu: dan dolazi iz podešavanja, ne iz zamene zavisnosti."""
+    from travelapi.app import app
+    from travelapi.config import settings
+
+    monkeypatch.setattr(settings, "preview_today", _guide_today())
+    yield TestClient(app)
+
+
+@pytest.fixture
+def seeded(client: TestClient) -> Iterator[None]:
+    script = runpy.run_path(str(_SCRIPT))
+    try:
+        assert script["main"]() == 0
+        yield
+    finally:
+        assert DATABASE_URL is not None
+        ids = [o.external_id for _, offers in script["preview_offers"]() for o in offers]
+        with psycopg.connect(DATABASE_URL) as conn:
+            conn.execute("DELETE FROM offer WHERE external_id = ANY(%s)", (ids,))
+            conn.execute("DELETE FROM crawl_run WHERE scraper_version = 'preview'")
+            conn.execute("DELETE FROM agency WHERE slug = %s", (script["EXAMPLE_SLUG"],))
+
+
+@needs_db
+@pytest.mark.usefixtures("seeded")
+def test_every_example_from_guide_finds_offers(client: TestClient) -> None:
+    searches = _guide_searches()
+    assert len(searches) >= 2
+    bodies: list[dict[str, Any]] = []
+    for params in searches:
+        response = client.get("/api/search", params=params)
+        assert response.status_code == 200, response.text
+        bodies.append(response.json())
+        assert bodies[-1]["total"] >= 1, params
+
+    # Bar jedan primer pokazuje prevoz druge agencije, i vidi se da je izmišljen.
+    options = [o for b in bodies for card in b["data"] for o in card["transportOptions"]]
+    assert "PRIMER" in {name for o in options for name in o["agency"]["name"].split()}
+
+
+@needs_db
+@pytest.mark.usefixtures("seeded")
+def test_seeding_twice_does_not_duplicate() -> None:
+    assert DATABASE_URL is not None
+    with psycopg.connect(DATABASE_URL) as conn:
+        before = conn.execute("SELECT count(*) FROM offer").fetchone()
+    assert runpy.run_path(str(_SCRIPT))["main"]() == 0
+    with psycopg.connect(DATABASE_URL) as conn:
+        assert conn.execute("SELECT count(*) FROM offer").fetchone() == before
