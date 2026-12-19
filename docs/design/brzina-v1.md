@@ -224,8 +224,8 @@ jedan posetilac otvara ostalo (`HEAVY=16`, `VUS=1`, po 20 s). Vrednosti su **zah
 
 Šta ostaje:
 
-* **Pretrage i dalje čekaju jedna drugu.** Teške zauzmu svih 6 mesta, pa i pretraga jednog mesta uglavnom dobije 503. Posle koraka 2 i 3 to važi
-  samo za različite teške pretrage koje nisu u kešu (odeljak 3.1).
+* **Tri od šest mesta su samo za pretragu sa mestom ili smeštajem** (urađeno posle ovog merenja). Pretrage bez mesta zauzmu najviše tri, pa ne mogu da
+  ostave uske bez veze. Pretraga cele zemlje se računa kao pretraga sa mestom.
 * **Redak zastoj.** U svakom od tri merenja po jedan `/api/offers/{id}` nije uspeo, a najduže se čekalo 21 s. Teška pretraga piše privremene fajlove, pa zaguši
   disk, a Postgres ne može da prekine upit usred upisa: neki su trajali i 27 s umesto 5. Uzak upit piše mnogo manje i zastoj se
   posle njega nije ponovio.
@@ -316,7 +316,7 @@ Izvori: [Hetzner CPX](https://www.hetzner.com/cloud/regular-performance/), [Hetz
 | 6 | Pretraga bez mesta: zagrevanje keša posle kruga, sa dužim rokom, ili zbir po ponudi unapred | srednja | pre oko 150 izvora (procena) |
 
 Korak 6 je predlog. Na 100 izvora pretraga bez mesta traje 2 s i staje u rok, a na 300 traje 8 do 10 s i uvek daje 503. Zagrevanje rešava početnu pretragu, ali ne i
-svaku kombinaciju filtera; zbir po ponudi rešava oba. Ako i tada teške pretrage budu kočile obične, od 6 veza se 3 ostave samo za pretragu sa mestom.
+svaku kombinaciju filtera; zbir po ponudi rešava oba.
 
 ## 10. Odluke
 

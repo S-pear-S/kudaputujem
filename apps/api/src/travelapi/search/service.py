@@ -43,6 +43,11 @@ _MAX_TRANSPORT_OPTIONS = 10
 _MAX_CONCURRENT = 6
 _slots = BoundedSemaphore(_MAX_CONCURRENT)
 
+#: Pretraga bez mesta i bez smeštaja traje i po nekoliko sekundi. Sme da zauzme najviše ovoliko
+#: od tih šest, pa uskim pretragama uvek ostaju tri.
+_MAX_BROAD = 3
+_broad_slots = BoundedSemaphore(_MAX_BROAD)
+
 # LEFT JOIN na indeks: termin bez cene za ovaj broj odraslih nema cenu, ali se ne gubi.
 FROM = """
     FROM departure d
@@ -130,18 +135,29 @@ HAS_MANDATORY_SURCHARGES = """
 
 
 @contextmanager
-def _search_slot() -> Iterator[None]:
-    if not _slots.acquire(timeout=settings.public_query_timeout_seconds):
+def _slot(slots: BoundedSemaphore) -> Iterator[None]:
+    if not slots.acquire(timeout=settings.public_query_timeout_seconds):
         raise QueryTimeoutError
     try:
         yield
     finally:
-        _slots.release()
+        slots.release()
+
+
+@contextmanager
+def _search_slot(params: SearchParams) -> Iterator[None]:
+    if params.is_narrow:
+        with _slot(_slots):
+            yield
+    else:
+        # Prvo mesto među teškim pretragama: dok ga čeka, ne drži mesto uskim.
+        with _slot(_broad_slots), _slot(_slots):
+            yield
 
 
 def search(params: SearchParams, today: date) -> SearchResponse:
     """`today` zadaje pozivalac: od njega zavisi šta je prošlo, a test mora da bude ponovljiv."""
-    with _search_slot(), db.public_transaction() as conn:
+    with _search_slot(params), db.public_transaction() as conn:
         # Zbir i stranica moraju da vide isto stanje i kad ingest upisuje između dva upita.
         conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         root = _requested_destination(conn, params)
