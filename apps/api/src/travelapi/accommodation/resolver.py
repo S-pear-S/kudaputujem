@@ -58,7 +58,7 @@ def resolve_or_create(
     if known_id is not None:
         return known_id
 
-    own_id = _own_name_hit(conn, source_id, accommodation, destination_id)
+    own_id = own_name_hit(conn, source_id, accommodation, destination_id)
     if own_id is not None:
         return own_id
 
@@ -67,21 +67,21 @@ def resolve_or_create(
     ):
         return current_id
 
-    match = _match(conn, accommodation, canonical, destination_id)
+    match = find_match(conn, accommodation, canonical, destination_id)
     if match.accommodation_id is not None:
-        _fill_unknown(conn, match.accommodation_id, accommodation)
+        fill_unknown(conn, match.accommodation_id, accommodation)
         return match.accommodation_id
 
     created = _create(conn, accommodation, destination_id, canonical)
     _remember_alias(
         conn, created, source_id, destination_id, accommodation, canonical, match.status
     )
-    _propose(conn, created, match.proposals)
+    propose(conn, created, match.proposals)
     return created
 
 
 @dataclass(frozen=True)
-class _Match:
+class Match:
     """`accommodation_id` samo kad važe sva sigurna pravila (`normalizacija-v1.md`, 4.4)."""
 
     accommodation_id: int | None
@@ -91,27 +91,27 @@ class _Match:
     status: AliasStatus
 
 
-def _match(
+def find_match(
     conn: psycopg.Connection[db.Row],
     accommodation: AccommodationIn,
     canonical: str,
     destination_id: int | None,
-) -> _Match:
+) -> Match:
     if destination_id is None:
         # Dva nepoznata mesta nisu isto mesto, pa nema ni sa čim da se uporedi.
-        return _Match(None, {}, AliasStatus.PENDING)
+        return Match(None, {}, AliasStatus.PENDING)
 
     same_name = _same_name(conn, canonical, destination_id)
     candidates = [row["id"] for row in same_name if _compatible(accommodation, row)]
     if len(candidates) == 1 and _is_distinctive(canonical):
-        return _Match(candidates[0], {}, AliasStatus.CONFIRMED)
+        return Match(candidates[0], {}, AliasStatus.CONFIRMED)
 
     similar = _similar_names(conn, canonical, destination_id)
     proposals = similar | {row["id"]: Decimal(1) for row in same_name}
     # Isto ime druge vrste ili zvezdica je po svemu što znamo drugi objekat: predlaže se, ali
     # njegovo ime ostaje u upotrebi.
     unsure = bool(candidates or similar)
-    return _Match(None, proposals, AliasStatus.PENDING if unsure else AliasStatus.CONFIRMED)
+    return Match(None, proposals, AliasStatus.PENDING if unsure else AliasStatus.CONFIRMED)
 
 
 def _stars(name: str, stars: float | Decimal | None) -> float | None:
@@ -153,7 +153,7 @@ def _external_id_hit(
     return row["accommodation_id"] if row else None
 
 
-def _own_name_hit(
+def own_name_hit(
     conn: psycopg.Connection[db.Row],
     source_id: int,
     accommodation: AccommodationIn,
@@ -162,17 +162,18 @@ def _own_name_hit(
     """Isti izvor istim punim imenom u istom mestu zove isti objekat.
 
     Tako dve ponude za jedan smeštaj (bus i sopstveni prevoz) ostaju zajedno i kad je ime od
-    jedne reči, i dok smeštaj čeka odluku.
+    jedne reči, i dok smeštaj čeka odluku. Ime koje je vlasnik potvrdio važi i kad se vrsta
+    ili zvezdice protive.
     """
     if destination_id is None:
         return None
     rows = conn.execute(
         """
-        SELECT a.id, a.name, a.kind, a.stars
+        SELECT a.id, a.name, a.kind, a.stars, n.decided_at
         FROM accommodation_alias n JOIN accommodation a ON a.id = n.accommodation_id
         WHERE n.source_id = %(source_id)s AND n.destination_id = %(destination_id)s
           AND norm_text(n.raw_name) = %(name)s AND n.status <> 'REJECTED'
-        ORDER BY n.id
+        ORDER BY n.decided_at IS NULL, n.id
         """,
         {
             "source_id": source_id,
@@ -180,7 +181,14 @@ def _own_name_hit(
             "name": normalize(accommodation.name),
         },
     ).fetchall()
-    return next((row["id"] for row in rows if _compatible(accommodation, row)), None)
+    return next(
+        (
+            row["id"]
+            for row in rows
+            if row["decided_at"] is not None or _compatible(accommodation, row)
+        ),
+        None,
+    )
 
 
 def _still_fits(
@@ -219,7 +227,7 @@ def _same_name(
     ).fetchall()
 
 
-def _fill_unknown(
+def fill_unknown(
     conn: psycopg.Connection[db.Row], accommodation_id: int, accommodation: AccommodationIn
 ) -> None:
     """Dopunjava vrstu i zvezdice koje smeštaj nema.
@@ -285,7 +293,7 @@ def _similar_names(
     return dict(sorted(scores.items(), key=lambda item: -item[1])[:MAX_PROPOSALS])
 
 
-def _propose(
+def propose(
     conn: psycopg.Connection[db.Row], accommodation_id: int, proposals: dict[int, Decimal]
 ) -> None:
     for candidate_id, similarity in proposals.items():
@@ -377,7 +385,7 @@ def _remember_alias(
             (%(accommodation_id)s, %(source_id)s, %(destination_id)s, %(external_id)s,
              %(raw_name)s, %(normalized)s, %(status)s)
         ON CONFLICT (normalized, COALESCE(source_id, 0), COALESCE(destination_id, 0),
-                     COALESCE(accommodation_id, 0)) DO NOTHING
+                     COALESCE(accommodation_id, 0), norm_text(raw_name)) DO NOTHING
         """,
         {
             "accommodation_id": accommodation_id,

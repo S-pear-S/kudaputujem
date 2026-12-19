@@ -18,6 +18,6 @@ duplikata.
 | 1, ime od jedne reci ("Marija", "Vila Marija") samo predlaze | uradjeno. Izuzetak: isti izvor istim punim imenom u istom mestu zove isti objekat, jer jedan smestaj stize kao vise ponuda |
 | 1, slicnost samo predlaze | uradjeno (V15): od 0,90 u istom mestu pravi predlog u `accommodation_proposal`; predlaze se i isto ime druge vrste ili zvezdica |
 | 2 | vec vazi |
-| 3 i 4 | nije; smestaj koji ceka ima drugo ime u stanju `PENDING`, ali komanda i red za potvrdu ne postoje |
+| 3 i 4 | uradjeno (V16): `cd apps/api && python -m travelapi.review`; potvrda odmah ispravlja i vec upisane ponude, odbijeno se vise ne nudi. Admin strana nije |
 | 5 | nije; uz to treba izuzetak u pravilu 7 u `apps/scrapers/CLAUDE.md` |
 | 6 | nije; tacan tekst usluge se ne cuva |

@@ -126,6 +126,7 @@ python -m mypy --strict packages/travelcore/src/travelcore apps/scrapers/src/tra
 lint-imports                                         # ocekivano: 3 kept, 0 broken
 cd apps/api && alembic upgrade head                  # jedina staza do baze
 cd apps/api && uvicorn travelapi.app:app --reload --port 8080
+cd apps/api && python -m travelapi.review              # potvrda nejasnih mesta i smestaja; --list samo ispisuje
 cd apps/web && npm run dev
 (cd apps/web && npm test && npm run lint && npx tsc --noEmit)
 ```

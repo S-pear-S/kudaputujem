@@ -66,8 +66,8 @@ class WriteResult:
 def write(offer: OfferIn, source_id: int, agency_id: int) -> WriteResult:
     with db.transaction() as conn:
         existing = conn.execute(
-            "SELECT id, content_hash, accommodation_id FROM offer WHERE source_id = %(source_id)s "
-            "AND external_id = %(external_id)s",
+            "SELECT id, content_hash, accommodation_id, destination_id FROM offer "
+            "WHERE source_id = %(source_id)s AND external_id = %(external_id)s",
             {"source_id": source_id, "external_id": offer.external_id},
         ).fetchone()
 
@@ -83,7 +83,17 @@ def write(offer: OfferIn, source_id: int, agency_id: int) -> WriteResult:
             )
 
         content_hash = offer.content_hash()
-        if existing is not None and existing["content_hash"] == content_hash:
+        # Mesto koje je u međuvremenu prepoznato mora da se upiše i kad se ponuda nije menjala.
+        place_found = (
+            existing is not None
+            and existing["destination_id"] is None
+            and destination.destination_id is not None
+        )
+        if (
+            existing is not None
+            and existing["content_hash"] == content_hash
+            and not place_found
+        ):
             offer_id: int = existing["id"]
             _touch(conn, offer_id, offer)
             return WriteResult(offer_id, Outcome.UNCHANGED)
@@ -114,12 +124,14 @@ def _upsert_offer(
         """
         INSERT INTO offer (
             source_id, agency_id, external_id, product_kind, title, slug, url,
-            accommodation_id, destination_id, country_code, transport_type, board_type,
+            accommodation_id, destination_id, destination_raw, country_code,
+            transport_type, board_type,
             description, images, highlights, included, not_included, raw_attributes,
             currency, content_hash, is_active, last_seen_at, last_changed_at
         ) VALUES (
             %(source_id)s, %(agency_id)s, %(external_id)s, %(product_kind)s, %(title)s,
-            %(slug)s, %(url)s, %(accommodation_id)s, %(destination_id)s, %(country_code)s,
+            %(slug)s, %(url)s, %(accommodation_id)s, %(destination_id)s,
+            %(destination_raw)s, %(country_code)s,
             %(transport_type)s, %(board_type)s, %(description)s, %(images)s, %(highlights)s,
             %(included)s, %(not_included)s, %(raw_attributes)s, %(currency)s,
             %(content_hash)s, TRUE, now(), now()
@@ -131,6 +143,7 @@ def _upsert_offer(
             url = EXCLUDED.url,
             accommodation_id = COALESCE(EXCLUDED.accommodation_id, offer.accommodation_id),
             destination_id = COALESCE(EXCLUDED.destination_id, offer.destination_id),
+            destination_raw = EXCLUDED.destination_raw,
             country_code = COALESCE(EXCLUDED.country_code, offer.country_code),
             transport_type = EXCLUDED.transport_type,
             board_type = EXCLUDED.board_type,
@@ -158,6 +171,7 @@ def _upsert_offer(
             "url": offer.url,
             "accommodation_id": accommodation_id,
             "destination_id": destination.destination_id,
+            "destination_raw": offer.destination_raw,
             "country_code": destination.country_code,
             "transport_type": offer.transport_type.value,
             "board_type": offer.board_type.value,
@@ -179,8 +193,9 @@ def _upsert_offer(
 
 def _touch(conn: psycopg.Connection[db.Row], offer_id: int, offer: OfferIn) -> None:
     conn.execute(
-        "UPDATE offer SET last_seen_at = now(), is_active = TRUE WHERE id = %(id)s",
-        {"id": offer_id},
+        "UPDATE offer SET last_seen_at = now(), is_active = TRUE,"
+        " destination_raw = %(destination_raw)s WHERE id = %(id)s",
+        {"id": offer_id, "destination_raw": offer.destination_raw},
     )
     _mark_seen(conn, offer_id, offer)
 
