@@ -44,7 +44,7 @@ def resolve_or_create(
     if not canonical.strip():
         return None
 
-    known_id = _external_id_hit(conn, source_id, accommodation.external_id)
+    known_id = _external_id_hit(conn, source_id, accommodation)
     if known_id is not None:
         return known_id
 
@@ -63,9 +63,10 @@ def resolve_or_create(
         found: int = candidates[0]["id"]
         return found
 
-    # Više kandidata koji se ne protive: ne pogađa se, odluka čeka čoveka.
-    status = AliasStatus.PENDING if candidates else AliasStatus.CONFIRMED
-    if not candidates:
+    # Više kandidata koji se ne protive, ili nepoznato mesto: ne pogađa se, odluka čeka čoveka.
+    unsure = bool(candidates) or destination_id is None
+    status = AliasStatus.PENDING if unsure else AliasStatus.CONFIRMED
+    if not unsure:
         fuzzy_hit = _fuzzy_hit(conn, canonical, destination_id, accommodation)
         if fuzzy_hit is not None:
             _fill_unknown(conn, fuzzy_hit, accommodation)
@@ -95,15 +96,20 @@ def _compatible(accommodation: AccommodationIn, existing: db.Row) -> bool:
 
 
 def _external_id_hit(
-    conn: psycopg.Connection[db.Row], source_id: int, external_id: str | None
+    conn: psycopg.Connection[db.Row], source_id: int, accommodation: AccommodationIn
 ) -> int | None:
-    """Isti izvor i ista oznaka na njegovom sajtu: ista stavka, bez obzira na mesto."""
-    if external_id is None:
+    """Isti izvor i ista oznaka na njegovom sajtu: ista stavka, bez obzira na mesto.
+
+    Oznaka napravljena od imena (`slugify(ime)`, oba današnja adaptera) nije oznaka sa sajta:
+    ne govori ništa više od imena, pa se preskače.
+    """
+    external_id = accommodation.external_id
+    if external_id is None or external_id == slugify(accommodation.name):
         return None
     row = conn.execute(
         """
         SELECT accommodation_id FROM accommodation_alias
-        WHERE accommodation_id IS NOT NULL AND status = 'CONFIRMED'
+        WHERE accommodation_id IS NOT NULL AND status <> 'REJECTED'
           AND source_id = %(source_id)s AND external_id = %(external_id)s
         ORDER BY id
         LIMIT 1
@@ -134,14 +140,19 @@ def _still_fits(
 def _same_name(
     conn: psycopg.Connection[db.Row], canonical: str, destination_id: int | None
 ) -> list[db.Row]:
-    """Smeštaji sa istim skraćenim imenom u istom mestu (ADR 0003)."""
+    """Smeštaji sa istim skraćenim imenom u istom mestu (ADR 0003).
+
+    Dva nepoznata mesta nisu isto mesto, pa se bez mesta ne nudi nijedan kandidat.
+    """
+    if destination_id is None:
+        return []
     return conn.execute(
         """
         SELECT id, name, kind, stars FROM accommodation
         WHERE id IN (
             SELECT accommodation_id FROM accommodation_alias
             WHERE status = 'CONFIRMED' AND normalized = %(canonical)s
-              AND destination_id IS NOT DISTINCT FROM %(destination_id)s
+              AND destination_id = %(destination_id)s
         )
         ORDER BY id
         """,

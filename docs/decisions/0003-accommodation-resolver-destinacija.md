@@ -122,3 +122,20 @@ dira, samo se menja šema unapred.
 Ako se pokaže da je destinaciono ograničenje previše strogo u praksi (npr. isti hotel legitimno
 menja dodeljenu destinaciju između dva skrepovanja i time gubi kontinuitet aliasa) — otvoriti
 novi razgovor, ne menjati ćutke. Do tada ova odluka stoji.
+
+## Dopuna, 19.12.2026.
+
+Odluka iznad ostaje kako je zapisana. Menjaju se dva njena dela, jer su dozvoljavala pogrešno spajanje
+(`docs/design/normalizacija-v1.md`, N1 i N2; odluka vlasnika u `0007-normalizacija.md`).
+
+1. **Dva nepoznata mesta više nisu isto mesto.** `IS NOT DISTINCT FROM` je zamenjen sa `=`. Smeštaj bez poznatog
+   mesta dobija svoj red i drugo ime u stanju `PENDING`. Ista ponuda i dalje zadržava smeštaj koji već ima, pa se u
+   sledećem krugu ne pravi nov red.
+2. **`external_id` važi samo kad je stvarna oznaka sa sajta.** Oba današnja adaptera u to polje upisuju
+   `slugify(ime)`, pa je "Vila Marija" istog izvora u dva mesta ipak bila spojena. Takva oznaka se sada preskače.
+
+Uz isto ime i isto mesto traži se još da se vrsta objekta i zvezdice ne protive. Zato u jedinstveni ključ drugih imena ulazi i
+`accommodation_id` (migracija V11). Ako isto ime odgovara više smeštaja, ne bira se nijedan, nego se pravi nov red sa
+drugim imenom u stanju `PENDING`.
+
+Dokaz: testovi pod naslovima N1 i N2 u `apps/api/tests/test_accommodation_resolver.py`.

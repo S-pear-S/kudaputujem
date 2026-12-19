@@ -15,8 +15,9 @@ import os
 import uuid
 
 import pytest
-from travelcore.enums import AccommodationKind
-from travelcore.models import AccommodationIn
+from travelcore.enums import AccommodationKind, ProductKind
+from travelcore.models import AccommodationIn, OfferIn
+from travelcore.normalize.text import slugify
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
 pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="nema DATABASE_URL")
@@ -172,3 +173,74 @@ def _alias_statuses(accommodation_id: int) -> list[str]:
             {"id": accommodation_id},
         ).fetchall()
     return [row["status"] for row in rows]
+
+
+# --- N2: nepoznato mesto nije isto mesto
+
+
+def test_same_name_in_unknown_place_is_not_merged(source_id: int, other_source_id: int) -> None:
+    villa = AccommodationIn(name=f"Vila Sunce {uuid.uuid4().hex[:8]}", kind=AccommodationKind.VILLA)
+
+    first = _resolve(villa, None, source_id)
+    second = _resolve(villa, None, other_source_id)
+
+    assert first != second
+    assert _alias_statuses(first) == ["PENDING"]
+    assert _alias_statuses(second) == ["PENDING"]
+
+
+def test_external_id_made_from_the_name_is_not_proof(source_id: int) -> None:
+    """Oba današnja adaptera u `external_id` upisuju `slugify(ime)`, a ne broj sa sajta."""
+    name = f"Vila Sunce {uuid.uuid4().hex[:8]}"
+    villa = AccommodationIn(name=name, kind=AccommodationKind.VILLA, external_id=slugify(name))
+
+    assert _resolve(villa, None, source_id) != _resolve(villa, None, source_id)
+    assert _resolve(villa, _BUDVA_ID, source_id) != _resolve(villa, _SITONIJA_ID, source_id)
+
+
+def test_real_external_id_still_wins_without_a_place(source_id: int) -> None:
+    number = uuid.uuid4().hex
+    villa = AccommodationIn(name=f"Vila Sunce {number[:8]}", external_id=number)
+
+    assert _resolve(villa, None, source_id) == _resolve(villa, None, source_id)
+
+
+def test_same_offer_keeps_its_accommodation_every_day(source_id: int) -> None:
+    """Bez ovoga bi ponuda sa nepoznatim mestom svaki dan dobijala nov smeštaj."""
+    from travelapi import db
+    from travelapi.ingest.writer import write
+
+    suffix = uuid.uuid4().hex[:8]
+    with db.transaction() as conn:
+        row = conn.execute(
+            "SELECT agency_id FROM source WHERE id = %(id)s", {"id": source_id}
+        ).fetchone()
+    assert row is not None
+
+    def day(title: str) -> int:
+        offer = OfferIn(
+            source_slug="soleazur-grcka",
+            external_id=f"nepoznato-mesto-{suffix}",
+            product_kind=ProductKind.ACCOMMODATION,
+            title=title,
+            url="https://soleazur.rs/probna",
+            destination_raw=f"Nepoznato mesto {suffix}",
+            accommodation=AccommodationIn(
+                name=f"Vila Sunce {suffix}", kind=AccommodationKind.VILLA
+            ),
+        )
+        offer_id = write(offer, source_id, row["agency_id"]).offer_id
+        with db.transaction() as conn:
+            found = conn.execute(
+                "SELECT accommodation_id, (SELECT count(*) FROM accommodation"
+                " WHERE name = %(name)s) AS total FROM offer WHERE id = %(id)s",
+                {"id": offer_id, "name": f"Vila Sunce {suffix}"},
+            ).fetchone()
+        assert found is not None
+        assert found["total"] == 1
+        accommodation_id: int = found["accommodation_id"]
+        return accommodation_id
+
+    first = day("Vila Sunce")
+    assert day("Vila Sunce") == first
+    assert day("Vila Sunce, nov naslov") == first
