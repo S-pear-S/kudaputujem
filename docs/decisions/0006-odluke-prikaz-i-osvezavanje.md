@@ -38,6 +38,13 @@ Dopunjuje 0004 i 0005. Odgovori na pitanja iz `docs/design/search-v2.md`, `funkc
 
     Time se dopunjuje pravilo 7 u `apps/scrapers/CLAUDE.md`. Izuzetak vazi samo za popravku adaptera.
 
+## Dopuna posle lokalnog pregleda, 19.12.2026
+
+12. **Sortiranje i filteri su na stranici rezultata**, kao dve kartice. Forma za pretragu nema izbor sortiranja, ni na pocetnoj ni iznad rezultata.
+13. **Stranica detalja pocinje od vrha.** Ranije je klik na red vodio na izabrani termin, pa je strana pocinjala od sredine ili dna.
+14. **Svaka ponuda ima link ka originalnom sajtu agencije**: u redu rezultata, na detaljima kod svakog termina i u poredjenju.
+15. **Poredjenje cena sa drugim agencijama za isti smestaj** je deo stranice detalja.
+
 ## Prihvaceno po predlogu
 
 Ostali predlozi iz tabela odluka u ta tri dokumenta, medju njima:

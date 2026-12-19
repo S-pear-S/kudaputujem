@@ -92,8 +92,8 @@ prikazuje, a praznina se nikad ne tumači kao "nije uključeno".
 | C3 | "Da li ste mislili: Halkidiki?" kad nema tačnog pogotka | C2 | 1 | 1 | [VLASNIK] |
 | C4 | Broj ponuda uz predlog, i oznaka mesta bez ponuda | C1 | 1 | 2 | [0006] |
 | C5 | Prazan rezultat predlaže širi upit | ništa | 2 | 2 | [VLASNIK] |
-| C6 | Filteri usluga i tip prevoza u formi (API ih već prima) | ništa | 1 | 1 | [0006] |
-| C7 | Filter cene, od i do | M2, za sastave sa decom | 2 | 2 | [0006] |
+| C6 | Filteri usluga i tip prevoza (API ih već prima); urađeno, na stranici rezultata | ništa | 1 | 1 | [0006] |
+| C7 | Filter cene, od i do; urađeno za odrasle, ukupna cena u EUR | M2, za sastave sa decom | 2 | 2 | [0006] |
 | C8 | Filter zvezdica | adapteri koji čitaju zvezdice | 1 + po adapteru | 3 | [0006] |
 | C9 | Filter broja noći | ništa | 1 | 2 | [0006] |
 | C10 | Deca i broj soba | `search-v2.md` | po tom dokumentu | M2 | [0006] |
