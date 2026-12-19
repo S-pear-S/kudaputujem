@@ -278,7 +278,7 @@ def test_similar_name_only_proposes(source_id: int, other_source_id: int) -> Non
 
 def test_similarity_ignores_the_word_hotel(source_id: int, other_source_id: int) -> None:
     """Ranije se skraćeno ime poredilo sa punim, pa "Hotel" obori sličnost ispod praga."""
-    unique = f"x{uuid.uuid4().hex[:12]}"
+    unique = f"x{uuid.uuid4().hex}"
     first = AccommodationIn(name=f"Hotel Apartments Resort {unique} Panorama Beach")
     second = AccommodationIn(name=f"{unique} Panorama Beachs")
     first_id = _resolve(first, _SITONIJA_ID, source_id)
