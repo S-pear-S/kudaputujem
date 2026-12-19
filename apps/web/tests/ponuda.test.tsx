@@ -1,0 +1,182 @@
+import { render, screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import PonudaPage from '@/app/ponuda/[idSlug]/page';
+import type { OfferDetail, Surcharge } from '@/lib/types';
+import { departure, detail, roomPrice } from './fixtures';
+
+vi.mock('next/navigation', () => ({
+  notFound: () => {
+    throw new Error('NOT_FOUND');
+  },
+}));
+
+const fetchMock = vi.fn();
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  vi.stubGlobal('fetch', fetchMock);
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+
+async function open(
+  result: OfferDetail | Response,
+  { idSlug = '1-vila-proba-hanioti', adults }: { idSlug?: string; adults?: string } = {},
+) {
+  fetchMock.mockImplementation(async () =>
+    result instanceof Response ? result : Response.json(result),
+  );
+  render(
+    await PonudaPage({
+      params: Promise.resolve({ idSlug }),
+      searchParams: Promise.resolve({ adults }),
+    }),
+  );
+}
+
+const term = (id = 10) => document.getElementById(`termin-${id}`) as HTMLElement;
+const tax = (changes: Partial<Surcharge> = {}): Surcharge => ({
+  name: 'Taksa',
+  kind: 'MANDATORY',
+  unit: 'PER_PERSON',
+  amount: '1.50',
+  currency: 'EUR',
+  payable: 'ON_SITE',
+  ...changes,
+});
+
+describe('aktivna ponuda', () => {
+  it('nosi smeštaj, termin, prevoz, agenciju i svežinu', async () => {
+    await open(detail());
+    expect(screen.getByRole('heading', { level: 1, name: 'Vila Proba' })).toBeTruthy();
+    const link = screen.getByRole('link', { name: 'Na sajt: Prva agencija' });
+    expect(link.getAttribute('href')).toBe('https://agencija.example/vila-proba');
+    expect(screen.getByText(/Ažurirano pre manje od sata/)).toBeTruthy();
+    expect(term().textContent).toContain('10 noćenja');
+    expect(term().textContent).toContain('Autobus, polazak: Niš');
+    expect(term().textContent).toContain('Procena za 2 odraslih');
+    expect(screen.queryByText(/Istekla|Popunjena|oslednja cena/)).toBeNull();
+  });
+
+  it('cene stoje po sobi i slotu, sa osnovom', async () => {
+    const prices = [
+      roomPrice({ originalAmount: '250.00', discountLabel: 'first minute' }),
+      roomPrice({ slot: 'CHILD', childAgeFrom: 2, childAgeTo: 11, amount: '99.90' }),
+      roomPrice({
+        roomCode: 'A4',
+        roomName: null,
+        slot: 'UNIT',
+        pricingBasis: 'PER_UNIT_PER_NIGHT',
+        boardType: 'HB',
+        minStayNights: 7,
+      }),
+    ];
+    await open(detail({ departures: [departure({ prices })] }));
+    const [, adult, child, unit] = within(term()).getAllByRole('row').map((r) => r.textContent);
+    expect(adult).toMatch(/Studio.*Odrasli.*200.*po osobi za boravak.*250.*first minute/);
+    expect(child).toMatch(/Dete od 2 do 11 god\..*99,90/);
+    expect(unit).toMatch(/A4.*Polupansion.*Cela jedinica.*po jedinici za noć.*najmanje 7 noćenja/);
+    expect(child).not.toContain('250');
+  });
+
+  it('doplata bez iznosa piše se bez iznosa, obavezne odvojeno od opcionih', async () => {
+    await open(
+      detail({
+        surcharges: [tax(), tax({ name: 'Izlet', kind: 'OPTIONAL', amount: null, currency: null })],
+      }),
+    );
+    const list = (name: string) =>
+      screen.getByRole('heading', { name }).nextElementSibling?.textContent;
+    expect(list('Obavezne doplate')).toMatch(/Taksa.*1,50.*po osobi.*na licu mesta/);
+    expect(list('Obavezne doplate')).not.toContain('Izlet');
+    expect(list('Opcione doplate')).toMatch(/Izlet.*iznos nije naveden/);
+    expect(list('Opcione doplate')).not.toContain('0');
+  });
+
+  it('prazni odeljci se ne prikazuju', async () => {
+    await open(detail());
+    const headings = screen.getAllByRole('heading').map((h) => h.textContent);
+    for (const name of ['Uključeno', 'Nije uključeno', 'Opis', 'Pogodnosti', 'Obavezne doplate']) {
+      expect(headings).not.toContain(name);
+    }
+  });
+
+  it('popunjeni odeljci se prikazuju', async () => {
+    await open(detail({ included: ['Prevoz'], notIncluded: ['Osiguranje'] }));
+    expect(screen.getByRole('heading', { name: 'Uključeno' }).nextElementSibling?.textContent).toBe(
+      'Prevoz',
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Nije uključeno' }).nextElementSibling?.textContent,
+    ).toBe('Osiguranje');
+  });
+
+  it('termin bez procene to i kaže', async () => {
+    await open(detail({ departures: [departure({ estimate: null })] }));
+    expect(term().textContent).toContain('Nema procene za traženi broj odraslih');
+  });
+
+  it('link koji nije http se ne prikazuje', async () => {
+    await open(detail({ url: 'javascript:alert(1)' }));
+    expect(screen.queryByRole('link', { name: /Na sajt/ })).toBeNull();
+  });
+});
+
+describe('istekla i popunjena', () => {
+  it.each([
+    ['EXPIRED', 'Istekla', 'Poslednja cena pre isteka'],
+    ['SOLD_OUT', 'Popunjena', 'Poslednja cena pre popunjavanja'],
+  ] as const)('%s je označena, sa poslednjom cenom i novom pretragom', async (state, label, price) => {
+    await open(detail({ state, departures: [departure({ state })] }));
+    expect(screen.getByRole('status').textContent).toContain(label);
+    expect(term().textContent).toContain(price);
+    expect(term().textContent).toContain('400');
+    expect(
+      screen.getByRole('link', { name: 'Pretraži: Hanioti' }).getAttribute('href'),
+    ).toBe('/pretraga?destinationSlug=hanioti');
+  });
+
+  it('nestao termin uz aktivan ne označava celu ponudu', async () => {
+    const old = departure({ departureId: 11, state: 'EXPIRED' });
+    await open(detail({ departures: [departure(), old] }));
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(term(10).textContent).not.toContain('Poslednja cena');
+    expect(term(11).textContent).toContain('Poslednja cena pre isteka');
+  });
+
+  it.each([
+    ['GONE', 'Ova ponuda više nije na sajtu agencije'],
+    ['STALE', 'Podaci o ovoj ponudi su zastareli'],
+  ] as const)('%s nema cenu ni termine', async (state, text) => {
+    await open(detail({ state, departures: [], included: ['Prevoz'] }));
+    expect(screen.getByRole('status').textContent).toContain(text);
+    expect(document.body.textContent).not.toMatch(/€|EUR/);
+    expect(screen.queryByRole('heading', { name: 'Termini i cene' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Uključeno' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Pretraži: Hanioti' })).toBeTruthy();
+  });
+});
+
+describe('adresa', () => {
+  it.each([
+    ['1-vila-proba-hanioti', '4', '/api/offers/1?adults=4'],
+    ['1', undefined, '/api/offers/1'],
+    ['1-a', '99', '/api/offers/1'],
+  ])('%s uz adults=%s', async (idSlug, adults, path) => {
+    await open(detail(), { idSlug, adults });
+    expect(fetchMock.mock.calls[0][0]).toMatch(new RegExp(`${path.replace('?', '\\?')}$`));
+  });
+
+  it.each(['abc', 'vila-1', '1vila', '-1', ''])('%j nije ponuda', async (idSlug) => {
+    await expect(open(detail(), { idSlug })).rejects.toThrow('NOT_FOUND');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([404, 422])('odgovor %i je "nema ponude"', async (status) => {
+    await expect(open(new Response(null, { status }))).rejects.toThrow('NOT_FOUND');
+  });
+
+  it('kvar API-ja nije "nema ponude"', async () => {
+    await open(new Response(null, { status: 500 }));
+    expect(screen.getByRole('alert').textContent).toContain('Ponuda trenutno nije dostupna');
+  });
+});

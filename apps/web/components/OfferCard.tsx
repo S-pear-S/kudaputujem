@@ -1,4 +1,6 @@
-import { Clock, ExternalLink, Star } from 'lucide-react';
+import { Clock, Star } from 'lucide-react';
+import Link from 'next/link';
+import SiteLink from '@/components/SiteLink';
 import type { OfferCard as OfferCardType, TransportMode, TransportOption } from '@/lib/types';
 import {
   BOARD_LABEL,
@@ -6,9 +8,9 @@ import {
   TRANSPORT_LABEL,
   formatDate,
   formatPrice,
+  offerHref,
   plural,
   relativeTime,
-  safeUrl,
 } from '@/lib/utils';
 
 interface Props {
@@ -16,13 +18,14 @@ interface Props {
   transportMode: TransportMode;
 }
 
-/** Jedan red je jedna ponuda jedne agencije (docs/decisions/0005). Kupuje se na sajtu agencije. */
+/** Jedan red je jedna ponuda jedne agencije (docs/decisions/0005). Klik na red vodi na naše
+ * detalje, a kupuje se na sajtu agencije. */
 export default function OfferCard({ offer, transportMode }: Props) {
   const { accommodation, destination, departure, price, agency } = offer;
   const board = BOARD_LABEL[departure.boardType];
 
   return (
-    <article className="bg-white rounded-xl border border-slate-200 overflow-hidden hover:shadow-md transition-shadow p-4">
+    <article className="relative bg-white rounded-xl border border-slate-200 overflow-hidden hover:shadow-md transition-shadow p-4">
       <div className="flex flex-col sm:flex-row sm:justify-between gap-4">
         {/* Smeštaj, termin, agencija */}
         <div className="min-w-0 space-y-2">
@@ -32,7 +35,13 @@ export default function OfferCard({ offer, transportMode }: Props) {
             )}
             <div className="flex items-center gap-2">
               <h2 className="font-semibold text-slate-900 leading-snug">
-                {accommodation?.name ?? offer.title}
+                {/* `after` širi link na ceo red; linkovi ka agencijama su iznad njega */}
+                <Link
+                  href={offerHref(offer, price.adults, departure.departureId)}
+                  className="after:absolute after:inset-0"
+                >
+                  {accommodation?.name ?? offer.title}
+                </Link>
               </h2>
               {accommodation?.stars != null && (
                 <span className="flex items-center gap-0.5 text-amber-400 shrink-0">
@@ -142,26 +151,5 @@ function TransportRow({ option }: { option: TransportOption }) {
         <SiteLink url={option.url} label={`Na sajt: ${agency.name}, prevoz`} />
       </span>
     </li>
-  );
-}
-
-function SiteLink({ url, label, primary }: { url: string; label: string; primary?: boolean }) {
-  const href = safeUrl(url);
-  if (href === null) return null;
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label={label}
-      className={
-        primary
-          ? 'inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4 py-2.5 rounded-lg transition-colors whitespace-nowrap'
-          : 'inline-flex items-center gap-1 text-blue-600 hover:text-blue-700 font-medium whitespace-nowrap'
-      }
-    >
-      Na sajt
-      <ExternalLink size={14} />
-    </a>
   );
 }

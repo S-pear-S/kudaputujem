@@ -1,4 +1,4 @@
-import type { DestinationsResponse, SearchParams, SearchResponse } from './types';
+import type { DestinationsResponse, OfferDetail, SearchParams, SearchResponse } from './types';
 
 // Adresa API-ja. Čita se samo na serveru; forma je dobija kao prop, pa nema NEXT_PUBLIC_
 // varijante. Zato adresa mora da bude dostupna i iz pregledača.
@@ -68,6 +68,24 @@ export async function fetchOffers(params: SearchParams): Promise<SearchOutcome> 
   } catch (err) {
     console.error(`Pretraga: API nije dostupan na ${API_BASE_URL}`, err);
     return { ok: false, failure: { status: null, retryAfter: null } };
+  }
+}
+
+export type OfferOutcome = { ok: true; offer: OfferDetail } | { ok: false; status: number | null };
+
+/** `adults` izostaje kad nije zadat; tada API računa za podrazumevani broj. */
+export async function fetchOffer(id: string, adults?: string): Promise<OfferOutcome> {
+  const url = `${API_BASE_URL}/api/offers/${id}${adults ? `?adults=${adults}` : ''}`;
+  try {
+    const res = await fetch(url, { cache: NO_STORE });
+    if (!res.ok) {
+      if (res.status !== 404) console.error(`Detalji: API je vratio ${res.status} za ${url}`);
+      return { ok: false, status: res.status };
+    }
+    return { ok: true, offer: (await res.json()) as OfferDetail };
+  } catch (err) {
+    console.error(`Detalji: API nije dostupan na ${API_BASE_URL}`, err);
+    return { ok: false, status: null };
   }
 }
 

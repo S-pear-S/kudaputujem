@@ -1,6 +1,6 @@
 import { format, parseISO } from 'date-fns';
 import { srLatn } from 'date-fns/locale';
-import type { BoardType, TransportType } from './types';
+import type { BoardType, RoomPrice, Surcharge, TransportType } from './types';
 
 export function formatDate(iso: string): string {
   return format(parseISO(iso), 'd. MMM yyyy.', { locale: srLatn });
@@ -38,6 +38,30 @@ export const BOARD_LABEL: Record<BoardType, string> = {
   AI: 'All inclusive',
   UAI: 'Ultra all inclusive',
   NONE: '',
+};
+
+export const SLOT_LABEL: Record<RoomPrice['slot'], string> = {
+  ADULT: 'Odrasli',
+  CHILD: 'Dete',
+  INFANT: 'Beba',
+  EXTRA_BED: 'Pomoćni ležaj',
+  UNIT: 'Cela jedinica',
+  SINGLE_SUPPLEMENT: 'Doplata za jednokrevetno korišćenje',
+};
+
+export const BASIS_LABEL: Record<RoomPrice['pricingBasis'], string> = {
+  PER_PERSON_PER_STAY: 'po osobi za boravak',
+  PER_PERSON_PER_NIGHT: 'po osobi za noć',
+  PER_UNIT_PER_STAY: 'po jedinici za boravak',
+  PER_UNIT_PER_NIGHT: 'po jedinici za noć',
+};
+
+export const SURCHARGE_UNIT_LABEL: Record<Surcharge['unit'], string> = {
+  PER_PERSON: 'po osobi',
+  PER_PERSON_PER_NIGHT: 'po osobi za noć',
+  PER_UNIT: 'po jedinici',
+  PER_UNIT_PER_NIGHT: 'po jedinici za noć',
+  PER_BOOKING: 'po rezervaciji',
 };
 
 export const TRANSPORT_LABEL: Record<TransportType, string> = {
@@ -86,4 +110,14 @@ export function relativeTime(iso: string): string {
   if (hours < 24) return `pre ${hours}h`;
   const days = Math.floor(hours / 24);
   return `pre ${days} dan${days === 1 ? '' : 'a'}`;
+}
+
+/** Naša stranica detalja, otvorena na datom terminu. Ponudu određuje broj, ime je za čitanje. */
+export function offerHref(
+  offer: { offerId: number; slug: string },
+  adults: number,
+  departureId: number,
+): string {
+  const path = [offer.offerId, offer.slug].filter(Boolean).join('-');
+  return `/ponuda/${path}?adults=${adults}#termin-${departureId}`;
 }

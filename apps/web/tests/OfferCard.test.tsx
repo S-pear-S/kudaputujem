@@ -29,9 +29,17 @@ describe('link na sajt agencije', () => {
         transportMode="AGENCY"
       />,
     );
-    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.queryByRole('link', { name: /Na sajt/ })).toBeNull();
     expect(screen.getByRole('heading', { name: 'Vila Proba' })).toBeTruthy();
   });
+});
+
+it('ime vodi na naše detalje, za isti termin i broj odraslih', () => {
+  render(<OfferCard offer={offer()} transportMode="AGENCY" />);
+  const link = screen.getByRole('link', { name: 'Vila Proba' });
+  expect(link.getAttribute('href')).toBe('/ponuda/1-vila-proba-hanioti?adults=2#termin-10');
+  expect(link.getAttribute('target')).toBeNull();
+  expect(screen.getByRole('link', { name: 'Na sajt: Prva agencija' })).toBeTruthy();
 });
 
 describe('prevoz', () => {

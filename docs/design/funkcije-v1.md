@@ -7,8 +7,8 @@ Status: predlog, čeka pregled. Nastavak `docs/PLAN.md` (M2 do M5). Izgled nije 
 
 ## 1. Stranica detalja ponude
 
-Danas ne postoji, ni u API-ju ni na sajtu: iz rezultata se ide pravo na sajt agencije. **Odlučeno:** klik na red vodi na ovu
-stranicu, a dugme "Na sajt" ostaje u redu.
+**A1, A2 i A3 su urađeni** (`apps/api/src/travelapi/offer/`, `apps/web/app/ponuda/`). Klik na red vodi na ovu stranicu, a dugme
+"Na sajt" ostaje u redu. Od A5 je urađen samo deo na detaljima; u rezultatima isteklih i popunjenih još nema.
 
 | # | Funkcija | Zavisi od | Veličina | Talas | |
 |---|---|---|---|---|---|
@@ -35,6 +35,7 @@ prikazuje, a praznina se nikad ne tumači kao "nije uključeno".
 * Slike: verdikt za oba uključena izvora (V7) kaže da se njihove slike ne preuzimaju i ne prikazuju. Stranica je zato bez slika.
 * A3: dok traje rok iz 1.1, strana se prikazuje sa oznakom "Istekla" ili "Popunjena". Posle roka piše "Ova ponuda više nije na sajtu agencije".
   Uz oznaku stoji i poslednja cena, jasno označena; posle roka cene nema. U oba slučaja ide link na pretragu istog odredišta.
+* Ponuda koju nismo videli duže od 96 sati, a ne znamo da je nestala: piše da su podaci zastareli, bez cene. Isključen izvor ili agencija: 404.
 
 ### 1.1 Istekle i popunjene ponude
 

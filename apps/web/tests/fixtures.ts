@@ -1,4 +1,11 @@
-import type { OfferCard, TransportOption } from '@/lib/types';
+import type {
+  OfferCard,
+  OfferDeparture,
+  OfferDetail,
+  RoomPrice,
+  SearchResponse,
+  TransportOption,
+} from '@/lib/types';
 
 /** Izmišljena ponuda: smeštaj bez prevoza. Test menja samo ono što proverava. */
 export function offer(changes: Partial<OfferCard> = {}): OfferCard {
@@ -58,6 +65,78 @@ export function bus(changes: Partial<TransportOption> = {}): TransportOption {
       adults: 2,
       hasMandatorySurcharges: false,
     },
+    ...changes,
+  };
+}
+
+export function results(changes: Partial<SearchResponse> = {}): SearchResponse {
+  const data = changes.data ?? [offer()];
+  return {
+    data,
+    total: data.length,
+    page: 1,
+    pageSize: 20,
+    totalPages: 1,
+    hasNext: false,
+    unpricedOffers: 0,
+    ...changes,
+  };
+}
+
+export function roomPrice(changes: Partial<RoomPrice> = {}): RoomPrice {
+  return {
+    roomCode: '1/2',
+    roomName: 'Studio',
+    capacityAdults: 2,
+    capacityExtra: 0,
+    slot: 'ADULT',
+    pricingBasis: 'PER_PERSON_PER_STAY',
+    boardType: null,
+    childAgeFrom: null,
+    childAgeTo: null,
+    amount: '200.00',
+    currency: 'EUR',
+    originalAmount: null,
+    discountLabel: null,
+    minStayNights: null,
+    minPaying: null,
+    notes: null,
+    ...changes,
+  };
+}
+
+export function departure(changes: Partial<OfferDeparture> = {}): OfferDeparture {
+  return {
+    ...offer().departure,
+    transportType: 'BUS',
+    departurePlaceRaw: 'Niš',
+    state: 'ACTIVE',
+    transportIncluded: true,
+    estimate: offer().price,
+    prices: [roomPrice()],
+    surcharges: [],
+    ...changes,
+  };
+}
+
+export function detail(changes: Partial<OfferDetail> = {}): OfferDetail {
+  const { offerId, title, slug, url, lastSeenAt, agency, accommodation, destination } = offer();
+  return {
+    offerId,
+    title,
+    slug,
+    url,
+    lastSeenAt,
+    agency,
+    accommodation,
+    destination,
+    state: 'ACTIVE',
+    description: null,
+    highlights: [],
+    included: [],
+    notIncluded: [],
+    departures: [departure()],
+    surcharges: [],
     ...changes,
   };
 }
