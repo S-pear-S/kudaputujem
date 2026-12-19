@@ -4,24 +4,33 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import date
+from typing import Any
+
+import psycopg
 
 from .. import db
 from ..config import settings
 from ..errors import NotFoundError
-from ..search.models import AgencyOut, DepartureState
+from ..search.models import AgencyOut, BasePriceOut, DepartureState
 from ..search.service import (
     DEPARTURE_STATE,
+    FROM,
+    HAS_MANDATORY_SURCHARGES,
+    VISIBLE,
     WITHOUT_TRANSPORT,
     accommodation_out,
     departure_out,
     destination_out,
+    price_fields,
     price_out,
 )
 from .models import (
     OfferDepartureOut,
     OfferDetail,
     OfferState,
+    OtherOfferOut,
     RoomPriceOut,
+    SameAccommodationOut,
     SurchargeOut,
 )
 
@@ -45,17 +54,37 @@ _DEPARTURES = f"""
            COALESCE(d.board_type, o.board_type) AS board_type, d.departure_place_raw, st.state,
            NOT {WITHOUT_TRANSPORT} AS transport_included,
            i.total_amount, i.currency, i.plan,
-           EXISTS (
-               SELECT 1 FROM surcharge x
-               WHERE x.offer_id = o.id AND x.kind = 'MANDATORY'
-                 AND (x.departure_id IS NULL OR x.departure_id = d.id)
-           ) AS has_mandatory_surcharges
+           {HAS_MANDATORY_SURCHARGES.format(offer="o.id", departure="d.id")}
     FROM departure d
     JOIN offer o ON o.id = d.offer_id
     {DEPARTURE_STATE}
     LEFT JOIN departure_price_index i ON i.departure_id = d.id AND i.pax = %(adults)s
     WHERE o.id = %(offer_id)s AND st.in_time AND (st.state <> 'ACTIVE' OR %(is_current)s)
     ORDER BY st.state <> 'ACTIVE', d.start_date, d.end_date, d.id
+"""
+
+
+# Iz svake ponude uzima se jedan termin: sa cenom pre onog bez cene, pa najbliži po datumu
+# polaska, pa po broju noćenja.
+_OTHER_AGENCIES = f"""
+    SELECT * FROM (
+        SELECT DISTINCT ON (o.id)
+               o.id, o.title, o.slug, o.url, o.last_seen_at,
+               a.name AS agency_name, a.slug AS agency_slug,
+               d.id AS departure_id, d.start_date, d.end_date, d.nights, d.transport_type,
+               COALESCE(d.board_type, o.board_type) AS board_type, d.departure_place_raw,
+               NOT {WITHOUT_TRANSPORT} AS transport_included,
+               i.total_rsd, i.total_amount, i.currency,
+               abs(d.start_date - %(start_date)s) AS days_apart,
+               abs(d.nights - %(nights)s) AS nights_apart,
+               {HAS_MANDATORY_SURCHARGES.format(offer="o.id", departure="d.id")}
+        {FROM}
+        WHERE {VISIBLE}
+          AND o.accommodation_id = %(accommodation_id)s AND o.agency_id <> %(agency_id)s
+          AND o.product_kind <> 'TRANSPORT' AND d.start_date >= %(today)s
+        ORDER BY o.id, i.total_rsd IS NULL, days_apart, nights_apart, i.total_rsd, d.id
+    ) nearest
+    ORDER BY total_rsd IS NULL, days_apart, nights_apart, total_rsd, id
 """
 
 
@@ -102,6 +131,10 @@ def get_offer(offer_id: int, adults: int, today: date) -> OfferDetail:
             {"offer_id": offer_id, "ids": shown},
         ):
             surcharges[row["departure_id"]].append(_surcharge(row))
+        same_accommodation = None
+        if rows and offer["accommodation_id"] is not None:
+            # Aktivni termini su prvi u `rows`.
+            same_accommodation = _same_accommodation(conn, offer, rows[0], adults, today)
 
     departures = [
         OfferDepartureOut(
@@ -132,6 +165,53 @@ def get_offer(offer_id: int, adults: int, today: date) -> OfferDetail:
         not_included=offer["not_included"],
         departures=departures,
         surcharges=surcharges[None] if is_shown else [],
+        same_accommodation=same_accommodation,
+    )
+
+
+def _same_accommodation(
+    conn: psycopg.Connection[db.Row],
+    offer: db.Row,
+    compared: db.Row,
+    adults: int,
+    today: date,
+) -> SameAccommodationOut:
+    args: dict[str, Any] = {
+        "accommodation_id": offer["accommodation_id"],
+        "agency_id": offer["agency_id"],
+        "start_date": compared["start_date"],
+        "nights": compared["nights"],
+        "adults": adults,
+        "today": today,
+        "max_staleness_hours": settings.search_max_staleness_hours,
+    }
+    return SameAccommodationOut(
+        departure_id=compared["departure_id"],
+        offers=[
+            _other_offer(row, compared, adults) for row in conn.execute(_OTHER_AGENCIES, args)
+        ],
+    )
+
+
+def _other_offer(row: db.Row, compared: db.Row, adults: int) -> OtherOfferOut:
+    price = None
+    difference = None
+    if row["total_amount"] is not None:
+        price = BasePriceOut(**price_fields(row, adults))
+        # Samo tačno oduzimanje: bez preračunavanja valuta i bez cene koja više ne važi.
+        if compared["state"] == DepartureState.ACTIVE and compared["currency"] == row["currency"]:
+            difference = row["total_amount"] - compared["total_amount"]
+    return OtherOfferOut(
+        offer_id=row["id"],
+        title=row["title"],
+        slug=row["slug"],
+        url=row["url"],
+        last_seen_at=row["last_seen_at"],
+        agency=AgencyOut(name=row["agency_name"], slug=row["agency_slug"]),
+        departure=departure_out(row),
+        transport_included=row["transport_included"],
+        price=price,
+        price_difference=difference,
     )
 
 

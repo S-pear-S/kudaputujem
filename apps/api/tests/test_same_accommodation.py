@@ -1,0 +1,278 @@
+"""Isti smeštaj kod drugih agencija, u `GET /api/offers/{id}` (funkcije-v1, B1 do B3).
+
+Sačuvane stranice Sole Azura i Oktopoda nemaju nijedan zajednički smeštaj, pa su ponude ovde
+izmišljene. Ime ima dve reči, jer se hotel sa imenom od jedne ne spaja sam (ADR 0007).
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Iterator
+from datetime import date, timedelta
+from decimal import Decimal
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from travelcore.enums import BoardType, ProductKind, TransportType
+from travelcore.models import (
+    AccommodationIn,
+    DepartureIn,
+    IngestBatch,
+    OfferIn,
+    PriceIn,
+    SurchargeIn,
+)
+
+DATABASE_URL = os.environ.get("DATABASE_URL")
+pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="nema DATABASE_URL")
+
+_MINE = "soleazur-grcka"
+_OTHER = "oktopod-grcka"
+_JULY = date(2097, 7, 1)
+_today = {"value": date(2097, 1, 1)}
+
+
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    from travelapi.app import app
+    from travelapi.config import settings
+    from travelapi.search.router import today_in_belgrade
+
+    _today["value"] = date(2097, 1, 1)
+    app.dependency_overrides[today_in_belgrade] = lambda: _today["value"]
+    yield TestClient(app, headers={"X-Api-Key": settings.ingest_api_key})
+    app.dependency_overrides.clear()
+
+
+def _departure(
+    start: date = _JULY, price: int | None = 100, *, nights: int = 10, **fields: Any
+) -> DepartureIn:
+    currency = fields.pop("currency", "EUR")
+    prices = (
+        []
+        if price is None
+        else [PriceIn(room_code="1/2", amount=Decimal(price), currency=currency)]
+    )
+    values: dict[str, Any] = {
+        "start_date": start,
+        "end_date": start + timedelta(days=nights),
+        "transport_type": TransportType.BUS,
+        "prices": prices,
+    }
+    return DepartureIn(**{**values, **fields})
+
+
+def _ingest(
+    client: TestClient, slug: str, title: str, *departures: DepartureIn, **fields: Any
+) -> int:
+    """Upisuje ponudu i vraća njen `id`."""
+    values: dict[str, Any] = {
+        "product_kind": ProductKind.PACKAGE,
+        "accommodation": AccommodationIn(name="Vila Plava Laguna"),
+        "board_type": BoardType.BB,
+    }
+    offer = OfferIn(
+        source_slug=slug,
+        external_id=f"isti-{title}",
+        title=title,
+        url=f"https://primer.rs/{title.lower()}",
+        destination_raw="Hanioti",
+        transport_type=TransportType.BUS,
+        departures=list(departures),
+        **{**values, **fields},
+    )
+    run_id = client.post("/internal/runs", json={"source_slug": slug}).json()["run_id"]
+    batch = IngestBatch(run_id=run_id, source_slug=slug, offers=[offer])
+    result = client.post("/internal/ingest/offers", json=batch.model_dump(mode="json"))
+    assert result.json()["failed"] == 0, result.text
+    offer_id: int = _execute("SELECT id FROM offer WHERE title = %(t)s", t=title)[0]["id"]
+    return offer_id
+
+
+def _execute(query: str, **args: Any) -> list[dict[str, Any]]:
+    from travelapi import db
+
+    with db.transaction() as conn:
+        cursor = conn.execute(query, args)
+        return cursor.fetchall() if cursor.description else []
+
+
+def _same(client: TestClient, offer_id: int, **params: Any) -> Any:
+    response = client.get(f"/api/offers/{offer_id}", params=params)
+    assert response.status_code == 200, response.text
+    return response.json()["sameAccommodation"]
+
+
+def _titles(same: dict[str, Any]) -> list[str]:
+    return [other["title"] for other in same["offers"]]
+
+
+def test_ponuda_druge_agencije_sa_razlikom_u_ceni(client: TestClient) -> None:
+    mine = _ingest(client, _MINE, "Moja", _departure(price=100))
+    other = _ingest(
+        client,
+        _OTHER,
+        "Druga",
+        _departure(price=85, surcharges=[SurchargeIn(name="Taksa", amount=Decimal("1"))]),
+        board_type=BoardType.HB,
+    )
+    same = _same(client, mine)
+    (departure,) = client.get(f"/api/offers/{mine}").json()["departures"]
+    assert same["departureId"] == departure["departureId"]
+    (found,) = same["offers"]
+    assert (found["offerId"], found["slug"]) == (other, "druga")
+    assert found["url"] == "https://primer.rs/druga"
+    assert found["agency"]["slug"] == "oktopod-travel"
+    assert found["lastSeenAt"]
+    assert found["departure"]["startDate"] == "2097-07-01"
+    assert found["departure"]["boardType"] == "HB"
+    assert found["transportIncluded"] is True
+    assert found["price"] == {
+        "totalAmount": "170.00",
+        "perPersonAmount": "85.00",
+        "currency": "EUR",
+        "adults": 2,
+        "hasMandatorySurcharges": True,
+    }
+    assert found["priceDifference"] == "-30.00"
+
+    # Isti broj odraslih sa obe strane, i obrnut znak iz ugla druge agencije.
+    assert _same(client, mine, adults=4)["offers"][0]["priceDifference"] == "-60.00"
+    assert _same(client, other)["offers"][0]["priceDifference"] == "30.00"
+
+
+def test_bira_se_isti_pa_najblizi_termin(client: TestClient) -> None:
+    mine = _ingest(client, _MINE, "Moja", _departure())
+    week = timedelta(days=7)
+    _ingest(
+        client,
+        _OTHER,
+        "Druga",
+        _departure(_JULY - 3 * week, 10),
+        _departure(_JULY + week, 90),
+        _departure(_JULY, 95, nights=7),
+        _departure(_JULY, 99),
+    )
+
+    def nearest() -> tuple[str, int]:
+        (found,) = _same(client, mine)["offers"]
+        return found["departure"]["startDate"], found["departure"]["nights"]
+
+    assert nearest() == ("2097-07-01", 10)
+    _execute("UPDATE departure SET gone_at = now() WHERE start_date = '2097-07-01' AND nights = 10"
+             " AND offer_id = (SELECT id FROM offer WHERE title = 'Druga')")
+    assert nearest() == ("2097-07-01", 7)
+    _execute("UPDATE departure SET gone_at = now() WHERE nights = 7")
+    assert nearest() == ("2097-07-08", 10)
+
+
+def test_poredi_se_prvi_aktivan_termin(client: TestClient) -> None:
+    second = _JULY + timedelta(days=10)
+    mine = _ingest(
+        client, _MINE, "Moja", _departure(is_available=False), _departure(second, 200)
+    )
+    _ingest(client, _OTHER, "Druga", _departure(price=90), _departure(second, 150))
+    (found,) = _same(client, mine)["offers"]
+    assert (found["departure"]["startDate"], found["priceDifference"]) == (
+        "2097-07-11",
+        "-100.00",
+    )
+
+
+def test_uz_isteklu_ponudu_nema_razlike(client: TestClient) -> None:
+    """Druge ponude su tada najkorisnije, ali sa poslednjom poznatom cenom se ne poredi."""
+    mine = _ingest(client, _MINE, "Moja", _departure(is_available=False))
+    _ingest(client, _OTHER, "Druga", _departure(price=90))
+    (found,) = _same(client, mine)["offers"]
+    assert (found["price"]["totalAmount"], found["priceDifference"]) == ("180.00", None)
+
+
+def test_druga_valuta_nema_razliku(client: TestClient) -> None:
+    mine = _ingest(client, _MINE, "Moja", _departure())
+    _ingest(client, _OTHER, "Druga", _departure(price=11000, currency="RSD"))
+    (found,) = _same(client, mine)["offers"]
+    assert (found["price"]["currency"], found["priceDifference"]) == ("RSD", None)
+
+
+def test_bez_cene_je_na_kraju_i_bez_izmisljene_cene(client: TestClient) -> None:
+    mine = _ingest(client, _MINE, "Moja", _departure())
+    _ingest(client, _OTHER, "Bez cene", _departure(price=None))
+    _ingest(client, _OTHER, "Dalja", _departure(_JULY + timedelta(days=5), 70))
+    _ingest(client, _OTHER, "Skuplja", _departure(price=90))
+    _ingest(client, _OTHER, "Jeftinija", _departure(price=80))
+    same = _same(client, mine)
+    # Prvo isti termin, po ceni.
+    assert _titles(same) == ["Jeftinija", "Skuplja", "Dalja", "Bez cene"]
+    assert (same["offers"][3]["price"], same["offers"][3]["priceDifference"]) == (None, None)
+
+
+def test_termin_sa_cenom_ima_prednost_nad_blizim_bez_cene(client: TestClient) -> None:
+    mine = _ingest(client, _MINE, "Moja", _departure())
+    _ingest(
+        client,
+        _OTHER,
+        "Druga",
+        _departure(price=None),
+        _departure(_JULY + timedelta(days=10), 90),
+    )
+    (found,) = _same(client, mine)["offers"]
+    assert found["departure"]["startDate"] == "2097-07-11"
+
+
+def test_sta_ne_izlazi(client: TestClient) -> None:
+    mine = _ingest(client, _MINE, "Moja", _departure())
+    _ingest(client, _MINE, "Ista agencija", _departure())
+    _ingest(
+        client,
+        _OTHER,
+        "Drugi hotel",
+        _departure(),
+        accommodation=AccommodationIn(name="Vila Crvena Laguna"),
+    )
+    _ingest(client, _OTHER, "Samo prevoz", _departure(), product_kind=ProductKind.TRANSPORT)
+    _ingest(client, _OTHER, "Popunjena", _departure(is_available=False))
+    _ingest(client, _OTHER, "Nestala", _departure())
+    _execute("UPDATE offer SET is_active = FALSE WHERE title = 'Nestala'")
+    _ingest(client, _OTHER, "Stara", _departure())
+    _execute("UPDATE offer SET last_seen_at = now() - interval '97 hours' WHERE title = 'Stara'")
+    assert _same(client, mine)["offers"] == []
+
+
+def test_prosao_termin_druge_agencije_ne_izlazi(client: TestClient) -> None:
+    mine = _ingest(client, _MINE, "Moja", _departure(_JULY + timedelta(days=3)))
+    _ingest(client, _OTHER, "Druga", _departure())
+    assert len(_same(client, mine)["offers"]) == 1
+    _today["value"] = _JULY + timedelta(days=1)
+    assert _same(client, mine)["offers"] == []
+
+
+@pytest.mark.parametrize("table", ["source", "agency"])
+def test_iskljucen_izvor_ili_agencija_ne_izlazi(client: TestClient, table: str) -> None:
+    mine = _ingest(client, _MINE, "Moja", _departure())
+    _ingest(client, _OTHER, "Druga", _departure())
+    column = {"source": "is_enabled", "agency": "is_active"}[table]
+    switch = (
+        f"UPDATE {table} SET {column} = %(on)s"
+        f" WHERE id = (SELECT {table}_id FROM offer WHERE title = 'Druga')"
+    )
+    try:
+        _execute(switch, on=False)
+        assert _same(client, mine)["offers"] == []
+    finally:
+        _execute(switch, on=True)
+
+
+def test_bez_smestaja_ili_termina_nema_poredjenja(client: TestClient) -> None:
+    bus = _ingest(
+        client,
+        _MINE,
+        "Autobus",
+        _departure(),
+        product_kind=ProductKind.TRANSPORT,
+        accommodation=None,
+    )
+    assert _same(client, bus) is None
+    mine = _ingest(client, _MINE, "Moja", _departure())
+    _execute("UPDATE offer SET is_active = FALSE WHERE title = 'Moja'")
+    assert _same(client, mine) is None

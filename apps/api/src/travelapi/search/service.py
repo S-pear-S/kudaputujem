@@ -33,8 +33,8 @@ _CENTS = Decimal("0.01")
 #: Najviše ponuda prevoza uz jedan red rezultata.
 _MAX_TRANSPORT_OPTIONS = 10
 
-# LEFT JOIN na indeks: termin bez cene za ovaj broj odraslih ne izlazi, ali se broji.
-_FROM = """
+# LEFT JOIN na indeks: termin bez cene za ovaj broj odraslih nema cenu, ali se ne gubi.
+FROM = """
     FROM departure d
     JOIN offer o ON o.id = d.offer_id
     JOIN source s ON s.id = o.source_id
@@ -42,7 +42,8 @@ _FROM = """
     LEFT JOIN departure_price_index i ON i.departure_id = d.id AND i.pax = %(adults)s
 """
 
-_VISIBLE = """
+#: Ponuda i termin koji danas mogu da se kupe. Prošle termine isključuje pozivalac.
+VISIBLE = """
     o.is_active AND s.is_enabled AND a.is_active AND d.is_available AND d.gone_at IS NULL
     AND o.last_seen_at >= now() - make_interval(hours => %(max_staleness_hours)s)
 """
@@ -67,7 +68,7 @@ DEPARTURE_STATE = """
 
 # Isključen izvor ili agencija: i istekle i popunjene nestaju odmah.
 _SHOWABLE = f"""
-    CASE WHEN st.state = 'ACTIVE' THEN {_VISIBLE}
+    CASE WHEN st.state = 'ACTIVE' THEN {VISIBLE}
          ELSE st.in_time AND s.is_enabled AND a.is_active END
 """
 
@@ -91,7 +92,7 @@ _SHOWN = f"""
                NOT {WITHOUT_TRANSPORT} AS transport_included,
                i.total_rsd, i.total_amount, i.currency, i.plan, st.state,
                bool_or(st.state = 'ACTIVE') OVER (PARTITION BY o.id) AS offer_is_active
-        {_FROM} {DEPARTURE_STATE} WHERE {{where}}
+        {FROM} {DEPARTURE_STATE} WHERE {{where}}
     ), candidate AS (
         SELECT * FROM matching WHERE state = 'ACTIVE' OR NOT offer_is_active
     ), shown AS (
@@ -106,7 +107,7 @@ _SHOWN = f"""
     )
 """
 
-_HAS_MANDATORY_SURCHARGES = """
+HAS_MANDATORY_SURCHARGES = """
     EXISTS (
         SELECT 1 FROM surcharge x
         WHERE x.offer_id = {offer} AND x.kind = 'MANDATORY'
@@ -159,7 +160,7 @@ def search(params: SearchParams, today: date) -> SearchResponse:
                    acc.name AS accommodation_name, acc.stars,
                    dest.name_sr AS destination_name, dest.slug AS destination_slug,
                    dest.country_code,
-                   {_HAS_MANDATORY_SURCHARGES.format(
+                   {HAS_MANDATORY_SURCHARGES.format(
                        offer="page.id", departure="page.departure_id"
                    )}
             FROM page
@@ -308,9 +309,9 @@ def _transport_options(
                        d.id AS departure_id, d.start_date, d.end_date, d.nights,
                        d.transport_type, COALESCE(d.board_type, o.board_type) AS board_type,
                        d.departure_place_raw, i.total_rsd, i.total_amount, i.currency,
-                       {_HAS_MANDATORY_SURCHARGES.format(offer="o.id", departure="d.id")}
-                {_FROM}
-                WHERE {_VISIBLE}
+                       {HAS_MANDATORY_SURCHARGES.format(offer="o.id", departure="d.id")}
+                {FROM}
+                WHERE {VISIBLE}
                   AND o.product_kind = 'TRANSPORT'
                   AND o.agency_id <> shown.agency_id
                   AND d.start_date BETWEEN shown.start_date - 1 AND shown.end_date

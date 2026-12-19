@@ -479,6 +479,7 @@ export interface components {
             departures: components["schemas"]["OfferDepartureOut"][];
             /** Surcharges */
             surcharges: components["schemas"]["SurchargeOut"][];
+            sameAccommodation: components["schemas"]["SameAccommodationOut"] | null;
         };
         /**
          * OfferIn
@@ -533,6 +534,32 @@ export interface components {
          * @enum {string}
          */
         OfferState: "ACTIVE" | "SOLD_OUT" | "EXPIRED" | "GONE" | "STALE";
+        /**
+         * OtherOfferOut
+         * @description Ponuda druge agencije za isti smeštaj, sa terminom najbližim poređenom.
+         */
+        OtherOfferOut: {
+            /** Offerid */
+            offerId: number;
+            /** Title */
+            title: string;
+            /** Slug */
+            slug: string;
+            /** Url */
+            url: string;
+            /**
+             * Lastseenat
+             * Format: date-time
+             */
+            lastSeenAt: string;
+            agency: components["schemas"]["AgencyOut"];
+            departure: components["schemas"]["DepartureOut"];
+            /** Transportincluded */
+            transportIncluded: boolean;
+            price: components["schemas"]["BasePriceOut"] | null;
+            /** Pricedifference */
+            priceDifference: string | null;
+        };
         /** ParentOut */
         ParentOut: {
             /** Namesr */
@@ -702,6 +729,13 @@ export interface components {
             average_price: {
                 [key: string]: number | string;
             };
+        };
+        /** SameAccommodationOut */
+        SameAccommodationOut: {
+            /** Departureid */
+            departureId: number;
+            /** Offers */
+            offers: components["schemas"]["OtherOfferOut"][];
         };
         /** SearchResponse */
         SearchResponse: {

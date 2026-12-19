@@ -1,5 +1,6 @@
 import { Clock, Star } from 'lucide-react';
 import Link from 'next/link';
+import SameAccommodation from '@/components/SameAccommodation';
 import SiteLink from '@/components/SiteLink';
 import type { OfferDeparture, OfferDetail, RoomPrice, Surcharge } from '@/lib/types';
 import {
@@ -29,6 +30,8 @@ export default function OfferDetails({ offer }: { offer: OfferDetail }) {
   const { accommodation, agency, destination } = offer;
   const notice = NOTICE[offer.state];
   const hasDetails = offer.state !== 'GONE' && offer.state !== 'STALE';
+  const comparison = offer.sameAccommodation;
+  const compared = offer.departures.find((d) => d.departureId === comparison?.departureId);
 
   return (
     <div className="space-y-8 text-sm text-slate-600">
@@ -90,6 +93,10 @@ export default function OfferDetails({ offer }: { offer: OfferDetail }) {
               ))}
             </div>
           </section>
+
+          {comparison && compared && (
+            <SameAccommodation comparison={comparison} departure={compared} />
+          )}
 
           <Surcharges heading="h2" surcharges={offer.surcharges} />
           <TextList heading="h2" title="Uključeno" items={offer.included} />

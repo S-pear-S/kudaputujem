@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PonudaPage from '@/app/ponuda/[idSlug]/page';
 import type { OfferDetail, Surcharge } from '@/lib/types';
-import { departure, detail, roomPrice } from './fixtures';
+import { departure, detail, other, roomPrice } from './fixtures';
 
 vi.mock('next/navigation', () => ({
   notFound: () => {
@@ -163,6 +163,63 @@ it('svaki termin ima link ka sajtu agencije', async () => {
     const link = within(term(id)).getByRole('link', { name: /^Na sajt: Prva agencija, termin/ });
     expect(link.getAttribute('href')).toBe('https://agencija.example/vila-proba');
   }
+});
+
+describe('isti smeštaj kod drugih agencija', () => {
+  const HEADING = 'Isti smeštaj kod drugih agencija';
+  const section = () =>
+    screen.getByRole('heading', { name: HEADING }).closest('section') as HTMLElement;
+  const compare = (...offers: ReturnType<typeof other>[]) =>
+    open(detail({ sameAccommodation: { departureId: 10, offers } }));
+
+  it('nosi cenu, razliku, uslugu, prevoz i oba linka', async () => {
+    await compare(other());
+    expect(section().textContent).toMatch(/Druga agencija.*10 noćenja.*Autobus · Bez ishrane/);
+    expect(section().textContent).toMatch(/370.*185.*po osobi.*30.*jeftinije/);
+    expect(section().textContent).toContain('Isti termin i uslovi');
+    const link = (name: string) =>
+      within(section()).getByRole('link', { name }).getAttribute('href');
+    expect(link('Druga agencija')).toBe('/ponuda/3-vila-proba?adults=2');
+    expect(link('Na sajt: Druga agencija, Vila Proba')).toBe('https://druga.example/vila-proba');
+  });
+
+  it.each([
+    ['12.50', /12,50.*skuplje/],
+    ['0.00', /Ista cena/],
+  ])('razlika %s', async (priceDifference, text) => {
+    await compare(other({ priceDifference }));
+    expect(section().textContent).toMatch(text);
+    expect(section().textContent).not.toContain('jeftinije');
+  });
+
+  it('piše sve po čemu se uslovi razlikuju', async () => {
+    const { departure: term, price } = other();
+    await compare(
+      other({
+        departure: { ...term, startDate: '2099-07-08', endDate: '2099-07-15', boardType: 'HB' },
+        transportIncluded: false,
+        price: price && { ...price, hasMandatorySurcharges: true },
+      }),
+    );
+    expect(section().textContent).toContain('Razlikuje se: termin, usluga, prevoz, doplate');
+    expect(section().textContent).toContain('Prevoz nije u ceni · Polupansion');
+  });
+
+  it('bez cene ili razlike ništa ne izmišlja', async () => {
+    await compare(other({ price: null, priceDifference: null }));
+    expect(section().textContent).toContain('Nema cene za traženi broj odraslih');
+    expect(section().textContent).not.toMatch(/€|jeftinije|skuplje|Ista cena/);
+  });
+
+  it('kad ih nema, to i kaže', async () => {
+    await compare();
+    expect(section().textContent).toContain('Trenutno nema aktivnih ponuda drugih agencija');
+  });
+
+  it('ponuda bez smeštaja nema ovaj odeljak', async () => {
+    await open(detail({ sameAccommodation: null }));
+    expect(screen.queryByRole('heading', { name: HEADING })).toBeNull();
+  });
 });
 
 describe('adresa', () => {

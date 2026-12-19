@@ -2,6 +2,7 @@ import type {
   OfferCard,
   OfferDeparture,
   OfferDetail,
+  OtherOffer,
   RoomPrice,
   SearchResponse,
   TransportOption,
@@ -121,6 +122,29 @@ export function departure(changes: Partial<OfferDeparture> = {}): OfferDeparture
   };
 }
 
+/** Ista ponuda kod druge agencije: isti termin i uslovi kao `departure()`, 30 evra jeftinije. */
+export function other(changes: Partial<OtherOffer> = {}): OtherOffer {
+  return {
+    offerId: 3,
+    title: 'Vila Proba',
+    slug: 'vila-proba',
+    url: 'https://druga.example/vila-proba',
+    lastSeenAt: new Date().toISOString(),
+    agency: { name: 'Druga agencija', slug: 'druga' },
+    departure: { ...offer().departure, departureId: 30, transportType: 'BUS' },
+    transportIncluded: true,
+    price: {
+      totalAmount: '370.00',
+      perPersonAmount: '185.00',
+      currency: 'EUR',
+      adults: 2,
+      hasMandatorySurcharges: false,
+    },
+    priceDifference: '-30.00',
+    ...changes,
+  };
+}
+
 export function detail(changes: Partial<OfferDetail> = {}): OfferDetail {
   const { offerId, title, slug, url, lastSeenAt, agency, accommodation, destination } = offer();
   return {
@@ -139,6 +163,7 @@ export function detail(changes: Partial<OfferDetail> = {}): OfferDetail {
     notIncluded: [],
     departures: [departure()],
     surcharges: [],
+    sameAccommodation: { departureId: 10, offers: [] },
     ...changes,
   };
 }

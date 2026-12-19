@@ -21,6 +21,7 @@ from ..search.models import (
     AccommodationOut,
     AgencyOut,
     ApiOut,
+    BasePriceOut,
     DepartureOut,
     DepartureState,
     DestinationOut,
@@ -87,6 +88,31 @@ class OfferDepartureOut(DepartureOut):
     surcharges: list[SurchargeOut]
 
 
+class OtherOfferOut(ApiOut):
+    """Ponuda druge agencije za isti smeštaj, sa terminom najbližim poređenom."""
+
+    offer_id: int
+    title: str
+    slug: str
+    url: str
+    last_seen_at: datetime
+    agency: AgencyOut
+    departure: DepartureOut
+    transport_included: bool
+    #: `None` kad nema cene za traženi broj odraslih.
+    price: BasePriceOut | None
+    #: Koliko je skuplja (ili jeftinija, sa minusom) od poređenog termina. `None` kad nema
+    #: šta da se poredi: nema cene, valute su različite, ili poređeni termin više ne važi.
+    price_difference: Decimal | None
+
+
+class SameAccommodationOut(ApiOut):
+    #: Termin ove ponude sa kojim se poredi: prvi aktivan, ili prvi prikazan.
+    departure_id: int
+    #: Prvo isti termin, pa sve dalji; uz isti razmak jeftinija je prva. Bez cene su na kraju.
+    offers: list[OtherOfferOut]
+
+
 class OfferDetail(ApiOut):
     offer_id: int
     title: str
@@ -106,3 +132,5 @@ class OfferDetail(ApiOut):
     departures: list[OfferDepartureOut]
     #: Doplate koje važe za sve termine.
     surcharges: list[SurchargeOut]
+    #: `None` kad ponuda nema smeštaj ili nijedan prikazan termin.
+    same_accommodation: SameAccommodationOut | None

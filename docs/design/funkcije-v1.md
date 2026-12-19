@@ -75,6 +75,8 @@ prikazuje, a praznina se nikad ne tumači kao "nije uključeno".
 
 * **B1 je uslov, ne dodatak.** Pogrešno spojen hotel je gori od duplikata. Približno poklapanje danas retko radi, jer
   poredi skraćeno ime sa punim (`docs/ISTORIJA.md`, odeljak 6). Ispod praga se ne spaja; par čeka ručnu potvrdu.
+* **Urađeno na stranici detalja** (zadatak 059): odeljak "Isti smeštaj kod drugih agencija" zamenjuje posebnu stranicu iz B2. Iz svake ponude
+  druge agencije uzima se termin najbliži prvom aktivnom terminu ove. Razlika u ceni piše samo u istoj valuti, a sve što se razlikuje je navedeno.
 * Sole Azur i Oktopod u sačuvanim stranicama nemaju nijedan zajednički smeštaj, pa se B2 i B3 ne mogu ni probati
   dok ne stigne više izvora.
 * **Poređenje je pošteno samo na istoj osnovi:** isti sastav, broj noći, usluga i prevoz. Kad se nešto razlikuje,
