@@ -43,6 +43,21 @@ pytest
 Testovi sami biraju test bazu (port 5433). Pregled sajta ima svoju bazu (port 5435). Ostale provere
 (`ruff`, `mypy`, `lint-imports`) su u [docs/ISTORIJA.md](docs/ISTORIJA.md), odeljak 7.
 
+## Uslov za objavu
+
+`API_BASE_URL` mora da bude zadat i pri `npm run build` i pri `npm run start`, sa istom vrednošću: javnom adresom API-ja,
+dostupnom iz pregledača posetioca.
+
+```powershell
+$env:API_BASE_URL = "https://api.primer.rs"
+npm run build
+npm run start
+```
+
+Početna strana se pravi pri build-u, pa adresa tada ostaje upisana u nju. Bez nje bi predlozi mesta i smeštaja na početnoj
+strani išli na `http://localhost:8080` i posetiocu ne bi radili, bez greške pri build-u. Adresa sajta mora da bude u
+`CORS_ALLOWED_ORIGINS` kod API-ja.
+
 ## Dokumentacija
 
 * [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): kako delovi rade zajedno
