@@ -20,6 +20,8 @@ Dopunjuje 0004 i 0005. Odgovori na pitanja iz `docs/design/search-v2.md`, `funkc
    | Istekla | termin je prosao, ili je ponuda nestala sa sajta agencije | 7 dana |
    | Popunjena | agencija pise da je rasprodato ili popunjeno | 30 dana |
 
+   Ispravka, 19.12.2026: prikazuju se **sa poslednjom cenom**, jasno oznacenom (npr. "poslednja cena pre isteka"), i stoje iza aktivnih.
+
 6. **Poredjenje** je za najvise 4 ponude.
 7. **Analitika koristi kolacice, uz pristanak.** Pre pristanka nema pracenja; potreban je baner.
 8. **Sajt se objavljuje posle izgleda (M6).**

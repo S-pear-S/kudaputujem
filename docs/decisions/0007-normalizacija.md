@@ -1,0 +1,23 @@
+# Odluke vlasnika o normalizaciji, 19. decembra 2026
+
+Odgovori na sest pitanja iz `docs/design/normalizacija-v1.md`, odeljak 9. Pravilo iznad svega ostaje: pogresno spojen hotel je gori od
+duplikata.
+
+1. **Hoteli se spajaju samo po sigurnim pravilima** iz odeljka 4.4 tog dokumenta. Slicnost imena samo predlaze, nikad ne spaja sama.
+2. **Prag slicnosti za mesta ostaje 0,82.**
+3. **Sporna spajanja potvrdjuje vlasnik.**
+4. **Potvrda ide kroz komandu u terminalu**, a kasnije kroz admin stranu.
+5. **Model sme da dobije imena sa sajtova, samo kao predlog.** Predlog ide u red za potvrdu i nikad se ne primenjuje sam. Vaze ogranicenja iz odeljka 7.
+6. **Sve vrste all inclusive usluge su pod istim filterom**, a u redu stoji tacan tekst agencije.
+
+## Stanje 19.12.2026.
+
+| Odluka | U kodu |
+|---|---|
+| 1, vrsta, zvezdice i nepoznato mesto | uradjeno; dopuna ADR 0003 |
+| 1, ime od jedne reci ("Marija") samo predlaze | nije: i dalje se spaja ako se vrsta i zvezdice ne protive |
+| 1, slicnost samo predlaze | nije: od 0,90 u istom mestu i dalje spaja, ako se vrsta i zvezdice ne protive |
+| 2 | vec vazi |
+| 3 i 4 | nije; smestaj koji ceka ima drugo ime u stanju `PENDING`, ali komanda i red za potvrdu ne postoje |
+| 5 | nije; uz to treba izuzetak u pravilu 7 u `apps/scrapers/CLAUDE.md` |
+| 6 | nije; tacan tekst usluge se ne cuva |

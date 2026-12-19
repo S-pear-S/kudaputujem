@@ -34,7 +34,7 @@ prikazuje, a praznina se nikad ne tumači kao "nije uključeno".
 **Odluke:**
 * Slike: verdikt za oba uključena izvora (V7) kaže da se njihove slike ne preuzimaju i ne prikazuju. Stranica je zato bez slika.
 * A3: dok traje rok iz 1.1, strana se prikazuje sa oznakom "Istekla" ili "Popunjena". Posle roka piše "Ova ponuda više nije na sajtu agencije".
-  U oba slučaja ide link na pretragu istog odredišta, bez stare cene.
+  Uz oznaku stoji i poslednja cena, jasno označena; posle roka cene nema. U oba slučaja ide link na pretragu istog odredišta.
 
 ### 1.1 Istekle i popunjene ponude
 
@@ -58,7 +58,7 @@ prikazuje, a praznina se nikad ne tumači kao "nije uključeno".
   (`apps/api/src/travelapi/ingest/writer.py`), pa bi nestao termin ostao bez traga, a `sold_out_at` bi se izgubio. Termini moraju da se uparuju
   po datumima i mestu polaska.
 * **Ponuda** je nestala kad su svi njeni termini nestali; `offer.is_active` ostaje kao i do sada.
-* **U rezultatima** takvi redovi idu posle aktivnih, bez cene i bez uticaja na broj pronađenih ponuda. Ne ulaze u poređenje ni u kombinacije.
+* **U rezultatima** takvi redovi idu posle aktivnih, sa poslednjom cenom koja je jasno označena (npr. "poslednja cena pre isteka"), bez uticaja na broj pronađenih ponuda. Ne ulaze u poređenje ni u kombinacije.
 * **Šta nije "nestala":** ponuda koju nismo videli jer je krug pao ili je SUSPECT. Ona ostaje aktivna do 96 sati, pa se sklanja bez oznake. Ponude agencije koja
   je tražila uklanjanje, ili je izvor isključen, nestaju odmah.
 * **Popunjena** danas ne može da se pojavi, jer nijedan adapter ne čita taj podatak. Prvo treba utvrditi kako ga koja agencija piše.
@@ -204,7 +204,7 @@ Donete 19.12.2026, [0006](../decisions/0006-odluke-prikaz-i-osvezavanje.md).
 | # | Pitanje | Odluka |
 |---|---|---|
 | 1 | Klik na red rezultata | stranica detalja; dugme "Na sajt" ostaje u redu |
-| 2 | Ponuda koje više nema | oznaka "Istekla" 7 dana ili "Popunjena" 30 dana, pa poruka i pretraga istog odredišta; bez stare cene |
+| 2 | Ponuda koje više nema | oznaka "Istekla" 7 dana ili "Popunjena" 30 dana, uz označenu poslednju cenu; zatim poruka i pretraga istog odredišta, bez cene |
 | 3 | Koliko ponuda se poredi | do 4 |
 | 4 | Uvek vidljivi filteri | prevoz, usluga, cena; ostali pod "Još filtera" |
 | 5 | Mesto bez ponuda u predlozima | prikazuje se sa "nema ponuda" |
