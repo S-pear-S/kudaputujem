@@ -128,6 +128,7 @@ lint-imports                                         # ocekivano: 3 kept, 0 brok
 cd apps/api && alembic upgrade head                  # jedina staza do baze
 cd apps/api && uvicorn travelapi.app:app --reload --port 8080
 cd apps/web && npm run dev
+(cd apps/web && npm test && npm run lint && npx tsc --noEmit)
 ```
 
 ## 8. Gde je sta

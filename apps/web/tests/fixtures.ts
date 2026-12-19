@@ -1,0 +1,62 @@
+import type { OfferCard, TransportOption } from '@/lib/types';
+
+/** Izmišljena ponuda: smeštaj bez prevoza. Test menja samo ono što proverava. */
+export function offer(changes: Partial<OfferCard> = {}): OfferCard {
+  return {
+    offerId: 1,
+    title: 'Vila Proba, Hanioti',
+    url: 'https://agencija.example/vila-proba',
+    lastSeenAt: new Date().toISOString(),
+    agency: { name: 'Prva agencija', slug: 'prva' },
+    accommodation: { name: 'Vila Proba', stars: null },
+    destination: { id: 1, nameSr: 'Hanioti', slug: 'hanioti', countryCode: 'GR' },
+    departure: {
+      departureId: 10,
+      startDate: '2099-07-01',
+      endDate: '2099-07-11',
+      nights: 10,
+      transportType: 'OWN',
+      boardType: 'RO',
+      departurePlaceRaw: null,
+    },
+    matchingDepartures: 1,
+    price: {
+      totalAmount: '400.00',
+      perPersonAmount: '200.00',
+      currency: 'EUR',
+      adults: 2,
+      hasMandatorySurcharges: false,
+      rooms: [],
+    },
+    transportIncluded: false,
+    transportOptions: [],
+    ...changes,
+  };
+}
+
+export function bus(changes: Partial<TransportOption> = {}): TransportOption {
+  return {
+    offerId: 2,
+    title: 'Autobus do Haniotija',
+    url: 'https://prevoznik.example/hanioti',
+    lastSeenAt: new Date().toISOString(),
+    agency: { name: 'Druga agencija', slug: 'druga' },
+    departure: {
+      departureId: 20,
+      startDate: '2099-06-30',
+      endDate: '2099-07-12',
+      nights: 12,
+      transportType: 'BUS',
+      boardType: 'NONE',
+      departurePlaceRaw: 'Beograd',
+    },
+    price: {
+      totalAmount: '120.00',
+      perPersonAmount: '60.00',
+      currency: 'EUR',
+      adults: 2,
+      hasMandatorySurcharges: false,
+    },
+    ...changes,
+  };
+}

@@ -23,6 +23,15 @@ u repou, zato `npm run build` ne traži pokrenut API.
 Da tipovi nisu zastareli proverava `pytest` (`apps/api/tests/test_web_types.py`), bez pokretanja
 servera. Traži `npm install` u ovom folderu; bez njega se taj test preskače.
 
+## Testovi
+
+```bash
+npm test
+```
+
+Vitest i Testing Library, u `tests/`. Ne traže pokrenut API ni bazu: odgovori API-ja su u samom testu. Proverava se
+ponašanje (šta piše, kuda vodi link), ne izgled.
+
 ## Next.js
 
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).

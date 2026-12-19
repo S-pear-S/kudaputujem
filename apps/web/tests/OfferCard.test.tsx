@@ -1,0 +1,93 @@
+import { render, screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import OfferCard from '@/components/OfferCard';
+import { bus, offer } from './fixtures';
+
+const OTHER_AGENCIES = 'Prevoz drugih agencija (kupuje se posebno)';
+const NO_TRANSPORT = 'Prevoz nije u ponudi, putujete samostalno';
+
+describe('link na sajt agencije', () => {
+  it.each(['https://agencija.example/a?b=1', 'http://agencija.example/a'])('vodi na %s', (url) => {
+    render(<OfferCard offer={offer({ url })} transportMode="AGENCY" />);
+    const link = screen.getByRole('link', { name: 'Na sajt: Prva agencija' });
+    expect(link.getAttribute('href')).toBe(url);
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toContain('noopener');
+  });
+
+  it.each([
+    'javascript:alert(1)',
+    ' javascript:alert(1)',
+    'data:text/html,x',
+    '//agencija.example/a',
+    '/pretraga',
+    '',
+  ])('ne postoji za %j', (url) => {
+    render(
+      <OfferCard
+        offer={offer({ url, transportOptions: [bus({ url })] })}
+        transportMode="AGENCY"
+      />,
+    );
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Vila Proba' })).toBeTruthy();
+  });
+});
+
+describe('prevoz', () => {
+  it('drugih agencija stoji uz smeštaj bez prevoza', () => {
+    render(<OfferCard offer={offer({ transportOptions: [bus()] })} transportMode="AGENCY" />);
+
+    expect(screen.getByText('Prevoz nije u ceni', { exact: false })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: OTHER_AGENCIES })).toBeTruthy();
+    const row = screen.getByRole('listitem');
+    expect(row.textContent).toContain('Druga agencija');
+    expect(row.textContent).toContain('Beograd');
+    expect(row.textContent).toContain('120');
+    const link = within(row).getByRole('link', { name: 'Na sajt: Druga agencija, prevoz' });
+    expect(link.getAttribute('href')).toBe('https://prevoznik.example/hanioti');
+    expect(screen.queryByText(NO_TRANSPORT)).toBeNull();
+  });
+
+  it('bez cene piše "cena na upit"', () => {
+    render(
+      <OfferCard
+        offer={offer({ transportOptions: [bus({ price: null })] })}
+        transportMode="AGENCY"
+      />,
+    );
+    expect(screen.getByRole('listitem').textContent).toContain('cena na upit');
+  });
+
+  it('kad ga niko ne nudi, piše da se putuje samostalno', () => {
+    render(<OfferCard offer={offer()} transportMode="AGENCY" />);
+    expect(screen.getByText(NO_TRANSPORT)).toBeTruthy();
+    expect(screen.queryByText(OTHER_AGENCIES)).toBeNull();
+  });
+
+  it('u načinu "Samostalno" nema ni ponuda prevoza ni napomene', () => {
+    render(<OfferCard offer={offer({ transportOptions: [bus()] })} transportMode="OWN" />);
+    expect(screen.queryByText(OTHER_AGENCIES)).toBeNull();
+    expect(screen.queryByText(NO_TRANSPORT)).toBeNull();
+  });
+
+  it('u ceni se vidi u redu, bez prevoza drugih agencija', () => {
+    const departure = {
+      ...offer().departure,
+      transportType: 'BUS' as const,
+      departurePlaceRaw: 'Niš',
+    };
+    render(
+      <OfferCard offer={offer({ departure, transportIncluded: true })} transportMode="AGENCY" />,
+    );
+    expect(screen.getByText('Autobus, polazak: Niš', { exact: false })).toBeTruthy();
+    expect(screen.queryByText('Prevoz nije u ceni', { exact: false })).toBeNull();
+    expect(screen.queryByText(NO_TRANSPORT)).toBeNull();
+  });
+});
+
+it('obavezne doplate se vide uz cenu', () => {
+  const price = { ...offer().price, hasMandatorySurcharges: true };
+  render(<OfferCard offer={offer({ price })} transportMode="AGENCY" />);
+  expect(screen.getByText('+ doplate')).toBeTruthy();
+});
