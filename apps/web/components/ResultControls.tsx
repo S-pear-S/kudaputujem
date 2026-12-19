@@ -1,0 +1,214 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import {
+  BOARD_TYPES,
+  FILTER_KEYS,
+  SORTS,
+  TRANSPORT_MODES,
+  TRANSPORT_TYPES,
+  oneOf,
+  resultsHref,
+  sortOf,
+} from '@/lib/refinements';
+import type { SearchParams } from '@/lib/types';
+
+const TABS = ['Sortiranje', 'Filteri'] as const;
+const FIELD =
+  'w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:border-blue-500';
+const LABEL = 'block text-xs font-medium text-slate-500 mb-1';
+
+/** Sortiranje i filteri nad rezultatima. Stanje je u adresi, ovde je samo otvorena kartica. */
+export default function ResultControls({ params }: { params: SearchParams }) {
+  const [tab, setTab] = useState<(typeof TABS)[number]>('Sortiranje');
+  const active = FILTER_KEYS.filter((key) => params[key]).length;
+
+  return (
+    <section className="mb-6 border border-slate-200 rounded-xl p-4">
+      <div role="tablist" className="flex gap-4 mb-4 border-b border-slate-200">
+        {TABS.map((name) => (
+          <button
+            key={name}
+            id={`kartica-${name}`}
+            type="button"
+            role="tab"
+            aria-selected={tab === name}
+            aria-controls="kartica-sadrzaj"
+            onClick={() => setTab(name)}
+            className={`pb-2 text-sm font-medium border-b-2 ${
+              tab === name
+                ? 'border-blue-600 text-blue-600'
+                : 'border-transparent text-slate-500 hover:text-slate-900'
+            }`}
+          >
+            {name}
+            {name === 'Filteri' && active > 0 && ` (${active})`}
+          </button>
+        ))}
+      </div>
+      <div id="kartica-sadrzaj" role="tabpanel" aria-labelledby={`kartica-${tab}`}>
+        {tab === 'Sortiranje' ? (
+          <Sorting params={params} />
+        ) : (
+          // Nova adresa znači nova polazna polja, npr. posle "nazad" u pregledaču.
+          <Filters key={JSON.stringify(params)} params={params} />
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Sorting({ params }: { params: SearchParams }) {
+  const router = useRouter();
+  return (
+    <label className="block sm:max-w-xs">
+      <span className={LABEL}>Sortiraj po</span>
+      <select
+        value={sortOf(params).value}
+        onChange={(e) => {
+          const [sortBy, sortDir] = e.target.value.split('-');
+          router.push(resultsHref(params, { sortBy, sortDir }));
+        }}
+        className={FIELD}
+      >
+        {SORTS.map((s) => (
+          <option key={s.value} value={s.value}>
+            {s.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function Filters({ params }: { params: SearchParams }) {
+  const router = useRouter();
+  const [mode, setMode] = useState(oneOf(TRANSPORT_MODES, params.transportMode, 'AGENCY'));
+  const [error, setError] = useState<string | null>(null);
+
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const value = (key: string) => String(form.get(key) ?? '');
+    if (isReversed(value('priceMin'), value('priceMax'))) {
+      setError('Najniža cena je veća od najviše.');
+      return;
+    }
+    if (isReversed(value('nightsMin'), value('nightsMax'))) {
+      setError('Najmanji broj noćenja je veći od najvećeg.');
+      return;
+    }
+    const filters = Object.fromEntries(FILTER_KEYS.map((key) => [key, value(key)]));
+    router.push(resultsHref(params, { ...filters, transportMode: mode }));
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <NumberField name="priceMin" label="Ukupna cena od (EUR)" min={0} step="0.01" params={params} />
+        <NumberField name="priceMax" label="Ukupna cena do (EUR)" min={0} step="0.01" params={params} />
+        <NumberField name="nightsMin" label="Noćenja od" min={1} max={365} params={params} />
+        <NumberField name="nightsMax" label="Noćenja do" min={1} max={365} params={params} />
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <label>
+          <span className={LABEL}>Usluga</span>
+          <select
+            name="boardType"
+            defaultValue={oneOf(BOARD_TYPES, params.boardType, '')}
+            className={FIELD}
+          >
+            <option value="">Sve</option>
+            <Options of={BOARD_TYPES} />
+          </select>
+        </label>
+        <label>
+          <span className={LABEL}>Način prevoza</span>
+          <select
+            value={mode}
+            onChange={(e) => setMode(oneOf(TRANSPORT_MODES, e.target.value, 'AGENCY'))}
+            className={FIELD}
+          >
+            <Options of={TRANSPORT_MODES} />
+          </select>
+        </label>
+        {/* Uz samostalan prevoz nema vrste, pa je nema ni u adresi. */}
+        {mode === 'AGENCY' && (
+          <label>
+            <span className={LABEL}>Vrsta prevoza</span>
+            <select
+              name="transportType"
+              defaultValue={oneOf(TRANSPORT_TYPES, params.transportType, '')}
+              className={FIELD}
+            >
+              <option value="">Sve</option>
+              <Options of={TRANSPORT_TYPES} />
+            </select>
+          </label>
+        )}
+      </div>
+      <p className="text-xs text-slate-500">
+        Cena je za sve putnike zajedno, bez doplata. Cene u drugim valutama se porede po kursu.
+      </p>
+      {error && (
+        <p role="alert" className="text-xs text-red-600">
+          {error}
+        </p>
+      )}
+      <div className="flex items-center gap-4">
+        <button
+          type="submit"
+          className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4 py-2.5 rounded-lg transition-colors"
+        >
+          Primeni filtere
+        </button>
+        {FILTER_KEYS.some((key) => params[key]) && (
+          <button
+            type="button"
+            onClick={() =>
+              router.push(
+                resultsHref(params, Object.fromEntries(FILTER_KEYS.map((key) => [key, null]))),
+              )
+            }
+            className="text-sm text-blue-600 font-medium"
+          >
+            Ukloni filtere
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+const isReversed = (low: string, high: string) =>
+  low !== '' && high !== '' && Number(low) > Number(high);
+
+function Options({ of: options }: { of: { value: string; label: string }[] }) {
+  return options.map((o) => (
+    <option key={o.value} value={o.value}>
+      {o.label}
+    </option>
+  ));
+}
+
+function NumberField({
+  name,
+  label,
+  params,
+  ...limits
+}: {
+  name: (typeof FILTER_KEYS)[number];
+  label: string;
+  params: SearchParams;
+  min: number;
+  max?: number;
+  step?: string;
+}) {
+  return (
+    <label>
+      <span className={LABEL}>{label}</span>
+      <input type="number" name={name} defaultValue={params[name]} {...limits} className={FIELD} />
+    </label>
+  );
+}

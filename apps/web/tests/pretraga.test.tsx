@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PretragaPage from '@/app/pretraga/page';
@@ -125,6 +126,24 @@ describe('prazan rezultat', () => {
   });
 });
 
+describe('sortiranje i filteri', () => {
+  it('filteri iz adrese stižu do API-ja', async () => {
+    const filters = { priceMin: '100', priceMax: '700', nightsMin: '7', nightsMax: '10' };
+    await open(results(), { ...filters, boardType: 'HB' });
+    const url = fetchMock.mock.calls.map(([u]) => String(u)).find((u) => u.includes('/search'));
+    const sent = Object.fromEntries(new URL(url ?? '').searchParams);
+    expect(sent).toEqual({ ...filters, boardType: 'HB' });
+  });
+
+  it.each([
+    ['prazan rezultat', results({ data: [] })],
+    ['grešku', new Response(null, { status: 422 })],
+  ])('stoje i uz %s, da filter može da se skine', async (_, result) => {
+    await open(result, { priceMax: '1' });
+    expect(screen.getByRole('tab', { name: 'Filteri (1)' })).toBeTruthy();
+  });
+});
+
 it('greška API-ja nije prazan rezultat', async () => {
   await open(new Response(null, { status: 500 }));
   expect(screen.getByRole('alert').textContent).toContain('Pretraga trenutno nije dostupna');
@@ -135,4 +154,10 @@ it('forma dobija ime destinacije, jer adresa nosi samo slug', async () => {
   await open(results({ data: [offer()] }), { destinationSlug: 'hanioti' });
   const input = screen.getByRole('combobox', { name: 'Destinacija' }) as HTMLInputElement;
   expect(input.value).toBe('Hanioti');
+});
+
+it('nema loading.tsx, jer sa njim promena adrese ne osvežava listu', () => {
+  // Next 15.5.31 i React 19.1.0: posle `router.push` na istu stranu odgovor stigne, a prikaz
+  // čeka sledeći klik. Provera je u pregledaču; ovde se samo čuva da se fajl ne vrati usput.
+  expect(existsSync('app/pretraga/loading.tsx')).toBe(false);
 });

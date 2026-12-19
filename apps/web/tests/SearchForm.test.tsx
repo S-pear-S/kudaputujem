@@ -112,11 +112,7 @@ describe('destinacija', () => {
   it('prazna znači sve destinacije', async () => {
     render(<SearchForm apiBaseUrl={API} />);
     await submit();
-    expect(Object.fromEntries(pushed())).toEqual({
-      adults: '2',
-      transportMode: 'AGENCY',
-      sortBy: 'PRICE',
-    });
+    expect(Object.fromEntries(pushed())).toEqual({ adults: '2', transportMode: 'AGENCY' });
   });
 
   it('bez predloga kaže da je nema, a kad API padne da predlozi nisu dostupni', async () => {
@@ -135,13 +131,48 @@ it('neispravne vrednosti iz adrese zamenjuju se podrazumevanim', async () => {
   render(
     <SearchForm
       apiBaseUrl={API}
-      defaults={{ adults: '99', transportMode: 'RAKETA', sortBy: 'DROP' }}
+      defaults={{
+        adults: '99',
+        transportMode: 'RAKETA',
+        sortBy: 'DROP',
+        boardType: 'XX',
+        priceMax: 'abc',
+      }}
     />,
   );
   await submit();
-  expect(Object.fromEntries(pushed())).toEqual({
-    adults: '2',
-    transportMode: 'AGENCY',
-    sortBy: 'PRICE',
+  expect(Object.fromEntries(pushed())).toEqual({ adults: '2', transportMode: 'AGENCY' });
+});
+
+it('ne bira sortiranje, jer je ono na stranici rezultata', () => {
+  render(<SearchForm apiBaseUrl={API} />);
+  expect(screen.queryByText(/Sortira/)).toBeNull();
+});
+
+describe('nova pretraga sa stranice rezultata', () => {
+  const refined = {
+    adults: '3',
+    sortBy: 'DATE',
+    sortDir: 'DESC',
+    priceMax: '700',
+    nightsMin: '7',
+    boardType: 'HB',
+    transportType: 'BUS',
+    page: '4',
+  };
+
+  it('čuva sortiranje i filtere, a kreće od prve strane', async () => {
+    render(<SearchForm apiBaseUrl={API} defaults={refined} />);
+    await submit();
+    const { page, ...kept } = refined;
+    expect(page).toBe('4');
+    expect(Object.fromEntries(pushed())).toEqual({ ...kept, transportMode: 'AGENCY' });
+  });
+
+  it('samostalan prevoz skida vrstu prevoza', async () => {
+    render(<SearchForm apiBaseUrl={API} defaults={refined} />);
+    await userEvent.selectOptions(screen.getByDisplayValue('Prevoz od agencije'), 'OWN');
+    await submit();
+    expect(pushed().get('transportType')).toBeNull();
   });
 });

@@ -1,7 +1,9 @@
 import OfferCard from '@/components/OfferCard';
+import ResultControls from '@/components/ResultControls';
 import SearchError from '@/components/SearchError';
 import SearchForm from '@/components/SearchForm';
 import { API_BASE_URL, fetchDestinationName, fetchOffers } from '@/lib/api';
+import { resultsHref } from '@/lib/refinements';
 import type { SearchParams, SearchResponse, TransportMode } from '@/lib/types';
 import { plural } from '@/lib/utils';
 
@@ -30,11 +32,16 @@ export default async function PretragaPage({ searchParams }: PageProps) {
       {/* Forma za refinement pretrage */}
       <div className="mb-8">
         <SearchForm
+          // Izmena adrese kroz filtere ili "nazad" mora da se vidi i u formi.
+          key={JSON.stringify(params)}
           apiBaseUrl={API_BASE_URL}
           defaults={params}
           destinationName={destinationName}
         />
       </div>
+
+      {/* Stoji i uz prazan rezultat i grešku, da filter može da se ukloni */}
+      <ResultControls params={params} />
 
       {outcome.ok ? (
         <Results result={outcome.result} params={params} transportMode={transportMode} />
@@ -67,7 +74,7 @@ function Results({
           {listed === 0 ? 'Nema rezultata za zadate kriterijume' : 'Ova strana ne postoji'}
         </p>
         {listed === 0 ? (
-          <p>{unpriced || 'Probajte druge datume, širu destinaciju ili drugi način prevoza.'}</p>
+          <p>{unpriced || 'Probajte druge datume, širu destinaciju, drugi način prevoza ili manje filtera.'}</p>
         ) : (
           <a href={pageHref(params, 1)} className="text-blue-600 font-medium">
             Nazad na prvu stranu
@@ -116,16 +123,7 @@ function Results({
   );
 }
 
-function pageHref(params: SearchParams, page: number): string {
-  const q = new URLSearchParams();
-  Object.entries(params).forEach(([k, v]) => {
-    if (k === 'page') return;
-    if (Array.isArray(v)) v.forEach((x) => q.append(k, x));
-    else if (v !== undefined) q.set(k, v);
-  });
-  q.set('page', String(page));
-  return `/pretraga?${q.toString()}`;
-}
+const pageHref = (params: SearchParams, page: number) => resultsHref(params, { page: String(page) });
 
 function Pagination({
   current,
