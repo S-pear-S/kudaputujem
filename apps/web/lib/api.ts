@@ -13,6 +13,10 @@ const QUERY_KEYS: Record<keyof SearchParams, true> = {
   transportMode: true,
   transportType: true,
   boardType: true,
+  priceMin: true,
+  priceMax: true,
+  nightsMin: true,
+  nightsMax: true,
   sortBy: true,
   sortDir: true,
   page: true,
@@ -24,10 +28,10 @@ const QUERY_KEYS: Record<keyof SearchParams, true> = {
 // stara cena je gora od jednog zahteva više. Keš, ako zatreba, ide u API.
 const NO_STORE: RequestCache = 'no-store';
 
-// Deca, sobe i noćenja dolaze u M2. Forma ih ne šalje, ali stari link može da ih nosi.
+// Deca i sobe dolaze u M2. Forma ih ne šalje, ali stari link može da ih nosi.
 // Prosleđuju se da bi API vratio 422: bez njih bi stigla cena za pogrešan sastav putnika,
 // bez ikakvog upozorenja.
-const UNSUPPORTED_KEYS = ['childAges', 'rooms', 'nightsMin', 'nightsMax'];
+const UNSUPPORTED_KEYS = ['childAges', 'rooms'];
 
 function buildSearchQuery(params: SearchParams): string {
   const q = new URLSearchParams();

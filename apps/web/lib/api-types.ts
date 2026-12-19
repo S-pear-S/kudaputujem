@@ -1056,6 +1056,10 @@ export interface operations {
                 transportMode?: components["schemas"]["TransportMode"];
                 transportType?: components["schemas"]["TransportType"] | null;
                 boardType?: components["schemas"]["BoardType"] | null;
+                priceMin?: number | string | null;
+                priceMax?: number | string | null;
+                nightsMin?: number | null;
+                nightsMax?: number | null;
                 sortBy?: components["schemas"]["SortBy"];
                 sortDir?: components["schemas"]["SortDirection"];
                 page?: number;

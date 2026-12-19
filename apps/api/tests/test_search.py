@@ -19,7 +19,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from travelcore.enums import ProductKind, TransportType
-from travelcore.models import DepartureIn, IngestBatch, OfferIn, PriceIn
+from travelcore.models import AccommodationIn, DepartureIn, IngestBatch, OfferIn, PriceIn
 from travelscrape.adapters.oktopod import parse_hotel_page
 from travelscrape.adapters.soleazur import parse_price_page
 
@@ -313,6 +313,69 @@ def test_prevoz_i_usluga(client: TestClient) -> None:
     assert _search(client, transportType="PLANE")["unpricedOffers"] == 1  # Eleanna
     assert _search(client, boardType="RO")["total"] == 4
     assert _search(client, boardType="AI")["total"] == 0
+
+
+def _prices(body: dict[str, Any]) -> dict[str, str]:
+    return {card["title"]: card["price"]["totalAmount"] for card in body["data"]}
+
+
+@pytest.mark.usefixtures("catalog")
+def test_cena_se_filtrira_po_ukupnom_iznosu_sa_granicama(client: TestClient) -> None:
+    assert _prices(_search(client, priceMax="718")) == {PENNY: "320.00", ANDREW_OWN: "718.00"}
+    assert _prices(_search(client, priceMax="717.99")) == {PENNY: "320.00"}
+    assert set(_prices(_search(client, priceMin="718"))) == {
+        ANDREW_OWN,
+        ANDREW_PLANE,
+        ZAHARULA_PLANE,
+    }
+    assert _prices(_search(client, priceMin="718", priceMax="718")) == {ANDREW_OWN: "718.00"}
+
+    # Ista ponuda, drugi termin: prikazana cena je uvek u traženom rasponu.
+    assert _prices(_search(client, priceMin="600", priceMax="700")) == {PENNY: "660.00"}
+
+
+@pytest.mark.usefixtures("catalog")
+def test_filter_cene_prati_broj_odraslih(client: TestClient) -> None:
+    everyone = _prices(_search(client, adults=4))
+    limit = min(Decimal(price) for price in everyone.values())
+    cheapest = {t: p for t, p in everyone.items() if Decimal(p) == limit}
+    assert limit > 320  # najniža cena za dvoje
+    assert _prices(_search(client, adults=4, priceMax=limit)) == cheapest
+
+
+@pytest.mark.usefixtures("catalog")
+def test_uz_filter_cene_se_ne_broje_ponude_bez_cene(client: TestClient) -> None:
+    body = _search(client, priceMin="0")
+    assert (body["total"], body["unpricedOffers"]) == (4, 0)
+
+
+def test_cena_u_drugoj_valuti_se_poredi_po_kursu(client: TestClient, catalog: str) -> None:
+    price = PriceIn(room_code="1/2", amount=Decimal("11720"), currency="RSD")
+    bus = _bus("Dinarska", date(2026, 9, 1))
+    departure = bus.departures[0].model_copy(update={"prices": [price]})
+    offer = bus.model_copy(
+        update={
+            "product_kind": ProductKind.PACKAGE,
+            "accommodation": AccommodationIn(name="Vila Dinarska"),
+            "departures": [departure],
+        }
+    )
+    _ingest(client, "oktopod-grcka", [offer], catalog)
+    # Rezervni kurs je 117,20, pa je 2 x 11.720 RSD tačno 200 EUR.
+    assert _prices(_search(client, priceMax="200")) == {"Dinarska": "23440.00"}
+    assert _prices(_search(client, priceMax="199.99")) == {}
+
+
+@pytest.mark.usefixtures("catalog")
+def test_broj_nocenja(client: TestClient) -> None:
+    def nights(**params: object) -> set[int]:
+        return {c["departure"]["nights"] for c in _search(client, **params)["data"]}
+
+    assert nights(nightsMin=11) == {11}
+    assert nights(nightsMax=7) == {7}
+    assert nights(nightsMin=8, nightsMax=10) == {10}
+    assert PENNY in _titles(_search(client, nightsMin=8, nightsMax=10))
+    assert nights(nightsMin=12) == set()
 
 
 # --------------------------------------------------------------------------- način prevoza
@@ -682,6 +745,13 @@ def test_strane(client: TestClient) -> None:
         {"dateFrom": "juli"},
         {"dateFrom": "2027-06-02", "dateTo": "2027-06-01"},
         {"destinationId": "1", "destinationSlug": "grcka"},
+        {"priceMin": "-1"},
+        {"priceMax": "NaN"},
+        {"priceMax": "100.001"},
+        {"priceMin": "200", "priceMax": "100"},
+        {"nightsMin": "0"},
+        {"nightsMax": "366"},
+        {"nightsMin": "8", "nightsMax": "7"},
         {"destinationId": "99999999999999999999"},
         {"destinationSlug": "gr\x00cka"},
     ],

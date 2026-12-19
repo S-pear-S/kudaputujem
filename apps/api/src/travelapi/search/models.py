@@ -70,6 +70,11 @@ class SearchParams(BaseModel):
     transport_mode: TransportMode = TransportMode.AGENCY
     transport_type: TransportType | None = None
     board_type: BoardType | None = None
+    #: Ukupna cena za sve putnike, u evrima.
+    price_min: Decimal | None = Field(default=None, ge=0, le=1_000_000, decimal_places=2)
+    price_max: Decimal | None = Field(default=None, ge=0, le=1_000_000, decimal_places=2)
+    nights_min: int | None = Field(default=None, ge=1, le=365)
+    nights_max: int | None = Field(default=None, ge=1, le=365)
     sort_by: SortBy = SortBy.PRICE
     sort_dir: SortDirection = SortDirection.ASC
     # Gornja granica strane čuva OFFSET od prekoračenja bigint-a.
@@ -84,7 +89,15 @@ class SearchParams(BaseModel):
             raise ValueError("zadaje se destinationId ili destinationSlug, ne oba")
         if self.date_from and self.date_to and self.date_from > self.date_to:
             raise ValueError("dateFrom je posle dateTo")
+        if _is_reversed(self.price_min, self.price_max):
+            raise ValueError("priceMin je veće od priceMax")
+        if _is_reversed(self.nights_min, self.nights_max):
+            raise ValueError("nightsMin je veće od nightsMax")
         return self
+
+
+def _is_reversed(low: Decimal | int | None, high: Decimal | int | None) -> bool:
+    return low is not None and high is not None and low > high
 
 
 class ApiOut(BaseModel):

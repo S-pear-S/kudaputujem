@@ -71,7 +71,7 @@ def rebuild_offer(conn: psycopg.Connection[db.Row], offer_id: int) -> int:
             if solution is None:
                 continue
             if solution.currency not in rates:
-                rates[solution.currency] = _current_rate(conn, solution.currency)
+                rates[solution.currency] = current_rate(conn, solution.currency)
             rate = rates[solution.currency]
             if rate is None:
                 break
@@ -134,7 +134,7 @@ def apply_latest_rates() -> dict[str, int]:
     return changed
 
 
-def _current_rate(conn: psycopg.Connection[db.Row], currency: str) -> Rate | None:
+def current_rate(conn: psycopg.Connection[db.Row], currency: str) -> Rate | None:
     """Kurs koji već važi u indeksu, a za valutu koje tamo nema poslednji poznat."""
     return _indexed_rate(conn, currency) or latest_rate(conn, currency)
 

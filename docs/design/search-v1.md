@@ -10,6 +10,8 @@ Status: predlog, čeka pregled. Prekretnica M1 (`docs/PLAN.md`).
 | `dateFrom`, `dateTo` | opseg datuma **polaska**, oba opciona; prošli polasci nikad ne izlaze |
 | `adults` | 1 do 8, podrazumevano 2 |
 | `transportType`, `boardType` | opciono, vrednosti iz `travelcore.enums` |
+| `priceMin`, `priceMax` | opciono, granice su uključene; **ukupna** cena za sve putnike u EUR, isti iznos po kom se sortira; druge valute po kursu iz indeksa |
+| `nightsMin`, `nightsMax` | opciono, 1 do 365, granice su uključene |
 | `sortBy`, `sortDir` | `PRICE` (podrazumevano), `DATE`, `NIGHTS`, `UPDATED`; `ASC`/`DESC` |
 | `page`, `pageSize` | od 1; podrazumevano 20, najviše 100 |
 
@@ -21,6 +23,7 @@ da daju cenu za pogrešan sastav.
 
 Omotač kao danas: `data`, `total`, `page`, `pageSize`, `totalPages`, `hasNext`. Novo je
 `unpricedOffers`: broj ponuda koje odgovaraju filterima, ali nemaju cenu za traženi broj odraslih.
+Uz filter cene je 0, jer se za njih ne zna da li su u rasponu.
 
 Jedan red je jedna ponuda sa jednim terminom:
 

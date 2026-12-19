@@ -11,6 +11,7 @@ import psycopg
 from .. import db
 from ..config import settings
 from ..errors import NotFoundError
+from ..pricing.price_index import current_rate
 from .models import (
     AccommodationOut,
     AgencyOut,
@@ -228,10 +229,31 @@ def _filters(
     if params.board_type is not None:
         conditions.append("COALESCE(d.board_type, o.board_type) = %(board_type)s")
         args["board_type"] = params.board_type.value
+    if params.nights_min is not None:
+        conditions.append("d.nights >= %(nights_min)s")
+        args["nights_min"] = params.nights_min
+    if params.nights_max is not None:
+        conditions.append("d.nights <= %(nights_max)s")
+        args["nights_max"] = params.nights_max
+    # Poredi se isti iznos po kom se sortira. Termin bez cene ovde otpada, pa se i ne broji.
+    if params.price_min is not None:
+        conditions.append("i.total_rsd >= %(price_min)s")
+        args["price_min"] = _eur_to_rsd(conn, params.price_min)
+    if params.price_max is not None:
+        conditions.append("i.total_rsd <= %(price_max)s")
+        args["price_max"] = _eur_to_rsd(conn, params.price_max)
     if params.destination_id is not None or params.destination_slug is not None:
         conditions.append("o.destination_id = ANY(%(destination_ids)s)")
         args["destination_ids"] = _destination_subtree(conn, params)
     return " AND ".join(conditions), args
+
+
+def _eur_to_rsd(conn: psycopg.Connection[db.Row], amount: Decimal) -> Decimal:
+    """Po kursu koji važi u indeksu i istim zaokruživanjem, pa je granica za cene u evrima tačna."""
+    rate = current_rate(conn, "EUR")
+    if rate is None:
+        raise RuntimeError("nema kursa za EUR ni u bazi ni u podešavanjima")
+    return (amount * rate.rsd).quantize(_CENTS, rounding=ROUND_HALF_UP)
 
 
 def _destination_subtree(conn: psycopg.Connection[db.Row], params: SearchParams) -> list[int]:
