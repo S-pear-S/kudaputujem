@@ -9,6 +9,7 @@ konekcionog stringa.
 
 from __future__ import annotations
 
+from decimal import Decimal
 from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -43,6 +44,17 @@ class Settings(BaseSettings):
     suspect_ratio: float = 0.5
     history_window: int = 5
     max_offers_per_batch: int = 500
+
+    # Koliko RSD za jedinicu valute kad u `exchange_rate` nema kursa. Služi SAMO za
+    # poređenje cena u različitim valutama, nikad za prikaz. Isti brojevi kao Kotlin
+    # ExchangeRateService.kt. Valuta koje nema ni ovde ne dobija red u indeksu cena.
+    fallback_rates_rsd: dict[str, Decimal] = {
+        "EUR": Decimal("117.20"),
+        "USD": Decimal("108.00"),
+        "CHF": Decimal("124.00"),
+        "GBP": Decimal("138.00"),
+        "BAM": Decimal("59.90"),
+    }
 
 
 settings = Settings()

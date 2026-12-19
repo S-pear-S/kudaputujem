@@ -43,6 +43,7 @@ from .. import db
 from ..accommodation.resolver import resolve_or_create as resolve_accommodation
 from ..geo.resolver import Resolution, resolve_departure_hub
 from ..geo.resolver import resolve as resolve_destination
+from ..pricing.price_index import rebuild_offer
 
 
 class Outcome(Enum):
@@ -83,6 +84,7 @@ def write(offer: OfferIn, source_id: int, agency_id: int) -> WriteResult:
         )
         _replace_children(conn, offer_id, offer)
         _refresh_denormalized_columns(conn, offer_id)
+        rebuild_offer(conn, offer_id)
 
     return WriteResult(offer_id, Outcome.CREATED if existing is None else Outcome.UPDATED)
 
