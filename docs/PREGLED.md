@@ -75,6 +75,14 @@ Početna strana: <http://localhost:3000>
 * Neos Marmaras, četvoro, samostalan prevoz:
   http://localhost:3000/pretraga?destinationSlug=neos-marmaras&adults=4&transportMode=OWN
 
+Klik na ponudu u rezultatima otvara njenu stranicu. Broj u adresi se menja pri svakom upisu probnih
+ponuda, pa do nje treba doći klikom, a ne sačuvanim linkom. Dobar primer je Vila Penny iz Haniotija:
+
+* svi termini su na jednoj strani, svaki sa svojim datumima, brojem noćenja i prevozom;
+* uz termin stoji procena za dvoje (za 28.08. do 07.09.2026: 660 €, odnosno 330 € po osobi), a ispod nje
+  cene po tipu sobe, onako kako ih je objavila agencija;
+* dugme "Na sajt" vodi na stranicu agencije. To je prava stranica, pa tamo termin i cena mogu biti drugačiji.
+
 Za jednog odraslog nema rezultata: u ovim stranicama nema cene za jednu osobu.
 
 ## 5. Gašenje
