@@ -115,7 +115,7 @@ function Departure({ departure }: { departure: OfferDeparture }) {
   return (
     <article
       id={`termin-${departure.departureId}`}
-      className="scroll-mt-20 border border-slate-200 rounded-xl p-4 space-y-3"
+      className="border border-slate-200 rounded-xl p-4 space-y-3"
     >
       <div className="flex flex-col sm:flex-row sm:justify-between gap-2">
         <div>

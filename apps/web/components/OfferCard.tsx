@@ -40,7 +40,7 @@ export default function OfferCard({ offer, transportMode }: Props) {
               <h2 className="font-semibold text-slate-900 leading-snug">
                 {/* `after` širi link na ceo red; linkovi ka agencijama su iznad njega */}
                 <Link
-                  href={offerHref(offer, price.adults, departure.departureId)}
+                  href={offerHref(offer, price.adults)}
                   className="after:absolute after:inset-0"
                 >
                   {accommodation?.name ?? offer.title}

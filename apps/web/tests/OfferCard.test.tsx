@@ -34,10 +34,11 @@ describe('link na sajt agencije', () => {
   });
 });
 
-it('ime vodi na naše detalje, za isti termin i broj odraslih', () => {
+it('ime vodi na vrh naših detalja, za isti broj odraslih', () => {
   render(<OfferCard offer={offer()} transportMode="AGENCY" />);
   const link = screen.getByRole('link', { name: 'Vila Proba' });
-  expect(link.getAttribute('href')).toBe('/ponuda/1-vila-proba-hanioti?adults=2#termin-10');
+  // Sidro bi pregledač odvelo na termin, pa bi strana počela od sredine ili dna.
+  expect(link.getAttribute('href')).toBe('/ponuda/1-vila-proba-hanioti?adults=2');
   expect(link.getAttribute('target')).toBeNull();
   expect(screen.getByRole('link', { name: 'Na sajt: Prva agencija' })).toBeTruthy();
 });

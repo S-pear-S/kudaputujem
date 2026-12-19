@@ -125,12 +125,8 @@ export function relativeTime(iso: string): string {
   return `pre ${days} dan${days === 1 ? '' : 'a'}`;
 }
 
-/** Naša stranica detalja, otvorena na datom terminu. Ponudu određuje broj, ime je za čitanje. */
-export function offerHref(
-  offer: { offerId: number; slug: string },
-  adults: number,
-  departureId: number,
-): string {
+/** Naša stranica detalja. Ponudu određuje broj, ime je za čitanje. Bez sidra, da počne od vrha. */
+export function offerHref(offer: { offerId: number; slug: string }, adults: number): string {
   const path = [offer.offerId, offer.slug].filter(Boolean).join('-');
-  return `/ponuda/${path}?adults=${adults}#termin-${departureId}`;
+  return `/ponuda/${path}?adults=${adults}`;
 }
