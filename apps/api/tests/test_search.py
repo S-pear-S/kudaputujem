@@ -551,6 +551,28 @@ def test_sklanja_se_samo_termin_koji_ima_prevoz(client: TestClient) -> None:
     assert card["matchingDepartures"] == 1
 
 
+def test_filter_koji_iskljuci_prevoz_ostavlja_smestaj(client: TestClient, catalog: str) -> None:
+    """Verzija sa busom je polupansion, verzija bez prevoza nije."""
+    _ingest(client, "oktopod-grcka", [_bus("Bus druge agencije", date(2026, 9, 7))], catalog)
+    with _db() as conn:
+        conn.execute(
+            "UPDATE departure SET board_type = 'HB' "
+            "WHERE offer_id IN (SELECT id FROM offer WHERE title = %s AND is_active)",
+            (RIDOS_BUS,),
+        )
+
+    def found(**params: object) -> list[str]:
+        return _titles(_search(client, destinationSlug="sitonija", adults=4, **params))
+
+    assert found() == [RIDOS_BUS]
+    assert found(boardType="HB") == [RIDOS_BUS]
+    assert found(boardType="RO") == [RIDOS_OWN]
+    assert found(transportType="OWN") == [RIDOS_OWN]
+    assert found(transportType="BUS") == [RIDOS_BUS]
+    (option,) = _ridos_own(client, boardType="RO")["transportOptions"]
+    assert option["title"] == "Bus druge agencije"
+
+
 @pytest.mark.usefixtures("catalog")
 def test_ponuda_samo_smestaja_je_bez_prevoza(client: TestClient) -> None:
     """`ACCOMMODATION` je bez prevoza i kad izvor uz termin upiše neki prevoz."""

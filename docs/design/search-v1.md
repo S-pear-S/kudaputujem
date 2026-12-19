@@ -138,8 +138,9 @@ filter i gleda prevoz same ponude.
 * `AGENCY` vraća ponude sa prevozom agencije. Termin bez prevoza izlazi samo ako ista agencija za
   isti smeštaj i isti termin (isti prvi dan i broj noćenja) nema i ponudu sa svojim prevozom. Takav
   red nosi `transportIncluded: false` i `transportOptions`, spisak ponuda prevoza drugih agencija.
-  Ponuda sa prevozom se računa samo ako može da izađe u rezultatu: aktivna, sveža, dostupna, iz
-  uključenog izvora i sa cenom za traženi broj odraslih. Inače bi smeštaj nestao bez zamene.
+  Računa se samo ponuda sa prevozom koja i sama prolazi sve filtere zahteva (`boardType`,
+  `transportType`, datumi, odredište) i ima cenu za traženi broj odraslih. Kad je filter isključi,
+  verzija bez prevoza ostaje u rezultatu, inače bi smeštaj nestao bez zamene.
 * `OWN` vraća samo ponude bez prevoza. Cena je bez prevoza, a `transportOptions` je prazan.
 * Ponuda tipa `TRANSPORT` nikad nije sopstveni red. Izlazi samo kao opcija uz smeštaj.
 
@@ -152,8 +153,6 @@ Najviše 10 opcija, po datumu pa po ceni. Zbir se ne računa, jer se svaki deo k
 
 * Mesto polaska je slobodan tekst. Prikazuje se, ali se po njemu ne filtrira.
 * Prevoz koji kreće dan ranije nudi se i kad nije noćni, jer podaci ne nose vreme polaska.
-* Termin bez prevoza se sklanja i kad filter `boardType` ili `transportType` ne propušta ponudu sa
-  prevozom. Verzija bez prevoza se tada vidi samo kroz `OWN`.
 * Datum povratka se ne poredi sa krajem smeštaja. Polazak usred termina se takođe nudi. Zato red
   nosi oba datuma prevoza.
 * Nadređeno odredište može biti i cela zemlja, pa prevoz "Grčka" izlazi uz svako mesto u Grčkoj.

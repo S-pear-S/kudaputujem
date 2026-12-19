@@ -49,20 +49,28 @@ _VISIBLE = """
 # Cena ne sadrži prevoz: samo smeštaj, ili aranžman sa sopstvenim prevozom.
 _WITHOUT_TRANSPORT = "(o.product_kind = 'ACCOMMODATION' OR d.transport_type IN ('OWN', 'NONE'))"
 
-# Ista agencija za isti smeštaj i termin nudi i svoj prevoz. Računa se samo ponuda koja može
-# da izađe u rezultatu, sa cenom za isti broj odraslih: inače bi smeštaj nestao bez zamene.
-_SAME_AGENCY_TRANSPORT = """
-    EXISTS (
-        SELECT 1
-        FROM offer o2
-        JOIN source s2 ON s2.id = o2.source_id
-        JOIN departure d2 ON d2.offer_id = o2.id
-        JOIN departure_price_index i2 ON i2.departure_id = d2.id AND i2.pax = %(adults)s
-        WHERE o2.agency_id = o.agency_id AND o2.accommodation_id = o.accommodation_id
-          AND d2.start_date = d.start_date AND d2.nights = d.nights
-          AND o2.product_kind = 'PACKAGE' AND d2.transport_type NOT IN ('OWN', 'NONE')
-          AND o2.is_active AND s2.is_enabled AND d2.is_available
-          AND o2.last_seen_at >= now() - make_interval(hours => %(max_staleness_hours)s)
+# Termin bez prevoza se sklanja kad ista agencija za isti smeštaj i termin nudi i svoj prevoz.
+# Zamena se traži među terminima koji su već prošli sve filtere zahteva, i to sa cenom: filter
+# koji isključi verziju sa prevozom tako ne može da odnese i smeštaj. U načinu OWN termini sa
+# prevozom nisu ni prošli filter, pa pravilo ništa ne sklanja.
+_SHOWN = f"""
+    candidate AS (
+        SELECT o.id, o.title, o.url, o.last_seen_at, o.accommodation_id, o.destination_id,
+               a.id AS agency_id, a.name AS agency_name, a.slug AS agency_slug,
+               d.id AS departure_id, d.start_date, d.end_date, d.nights,
+               d.transport_type, COALESCE(d.board_type, o.board_type) AS board_type,
+               d.departure_place_raw,
+               NOT {_WITHOUT_TRANSPORT} AS transport_included,
+               i.total_rsd, i.total_amount, i.currency, i.plan
+        {_FROM} WHERE {{where}}
+    ), shown AS (
+        SELECT * FROM candidate c
+        WHERE c.transport_included OR NOT EXISTS (
+            SELECT 1 FROM candidate t
+            WHERE t.transport_included AND t.total_rsd IS NOT NULL
+              AND t.agency_id = c.agency_id AND t.accommodation_id = c.accommodation_id
+              AND t.start_date = c.start_date AND t.nights = c.nights
+        )
     )
 """
 
@@ -81,12 +89,14 @@ def search(params: SearchParams, today: date) -> SearchResponse:
         # Zbir i stranica moraju da vide isto stanje i kad ingest upisuje između dva upita.
         conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         where, args = _filters(conn, params, today)
+        shown = _SHOWN.format(where=where)
 
         counts = conn.execute(
             f"""
-            SELECT count(DISTINCT o.id) AS matching,
-                   count(DISTINCT o.id) FILTER (WHERE i.departure_id IS NOT NULL) AS priced
-            {_FROM} WHERE {where}
+            WITH {shown}
+            SELECT count(DISTINCT id) AS matching,
+                   count(DISTINCT id) FILTER (WHERE total_rsd IS NOT NULL) AS priced
+            FROM shown
             """,
             args,
         ).fetchone()
@@ -95,21 +105,14 @@ def search(params: SearchParams, today: date) -> SearchResponse:
 
         direction = params.sort_dir.sql
         # Ponudu predstavlja najjeftiniji termin, a kod sortiranja po datumu prvi po redu.
-        shown_first = f"d.start_date {direction}, " if params.sort_by is SortBy.DATE else ""
+        shown_first = f"start_date {direction}, " if params.sort_by is SortBy.DATE else ""
         rows = conn.execute(
             f"""
-            WITH chosen AS (
-                SELECT DISTINCT ON (o.id)
-                       o.id, o.title, o.url, o.last_seen_at, o.accommodation_id, o.destination_id,
-                       a.name AS agency_name, a.slug AS agency_slug,
-                       d.id AS departure_id, d.start_date, d.end_date, d.nights,
-                       d.transport_type, COALESCE(d.board_type, o.board_type) AS board_type,
-                       d.departure_place_raw,
-                       NOT {_WITHOUT_TRANSPORT} AS transport_included,
-                       i.total_rsd, i.total_amount, i.currency, i.plan,
-                       count(*) OVER (PARTITION BY o.id) AS matching_departures
-                {_FROM} WHERE {where} AND i.departure_id IS NOT NULL
-                ORDER BY o.id, {shown_first}i.total_rsd, d.start_date, d.id
+            WITH {shown}, chosen AS (
+                SELECT DISTINCT ON (id)
+                       *, count(*) OVER (PARTITION BY id) AS matching_departures
+                FROM shown WHERE total_rsd IS NOT NULL
+                ORDER BY id, {shown_first}total_rsd, start_date, departure_id
             ), page AS (
                 SELECT * FROM chosen
                 ORDER BY {params.sort_by.sql} {direction} NULLS LAST, id
@@ -172,8 +175,6 @@ def _filters(
         args["date_to"] = params.date_to
     if params.transport_mode is TransportMode.OWN:
         conditions.append(_WITHOUT_TRANSPORT)
-    else:
-        conditions.append(f"NOT ({_WITHOUT_TRANSPORT} AND {_SAME_AGENCY_TRANSPORT})")
     if params.transport_type is not None:
         conditions.append("d.transport_type = %(transport_type)s")
         args["transport_type"] = params.transport_type.value

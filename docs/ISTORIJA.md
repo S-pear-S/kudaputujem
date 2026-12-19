@@ -139,12 +139,13 @@ cd apps/web && npm run dev
   `0005-prikaz-rezultata-i-prevoz.md`). `docs/STRATEGIJA-IZVORA.md`: kako do cena i agencija.
 * `docs/SOURCES.md`, `docs/recon/`: katalog izvora i recon izvestaji ("low" pouzdanost znaci
   neprovereno, ne netacno).
-* `instrukcije/` (lokalno, nije u repou): istorija poruka vlasnika i nalog. Ne brise se; sve sto
-  iz nje vazi je u ovom fajlu.
+* `instrukcije/` (lokalno, nije u repou): sadrzi samo `START-OVDE.md` i `PORUKA-ZA-NOVU-SESIJU.md`.
+  Ostali fajlovi su obrisani 19.12.2026; sadrzaj je sazet u odeljku 9 i u istoriji baze van repoa.
 
 ## 9. Pouke i detalji iz istorije (poruke 1 do 14, NALOG, noveodluke, StanjeProjekta)
 
-Ovo je sve sto iz obrisanih fajlova u `instrukcije/` i dalje vazi, a nije vec gore.
+Ovo je sve sto i dalje vazi iz fajlova koji su 19.12.2026 obrisani iz `instrukcije/`, a nije vec
+gore.
 
 **Postupak**
 * Kad se Kotlin prevodi, njegove greske se prenose doslovno, prijave se posebno i ispravljaju u
