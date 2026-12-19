@@ -1,7 +1,7 @@
 # Kapija protiv upisa tajni. Jedna skripta, dva pozivaoca:
 #   1. agentov `PreToolUse` hook na `Write|Edit` (lokalno podesavanje, nije u repou)
 #      -> bez argumenata, cita JSON dogadjaja sa stdin-a
-#   2. `pre-commit` unos na `git commit` (.pre-commit-config.yaml)
+#   2. git hook `.githooks/pre-commit`, pri svakom `git commit`
 #      -> sa `-PreCommit`, skenira samo staged izmene
 #
 # Fail-closed po konstrukciji: sve sto nije dokazano dobro zavrsava se sa `exit 2`,

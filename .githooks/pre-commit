@@ -1,0 +1,5 @@
+#!/bin/sh
+# Kapija protiv upisa tajni: gitleaks nad staged izmenama, pri svakom commitu.
+# Ukljucuje se lokalno: git config core.hooksPath .githooks
+# Fail-closed: bez gitleaks-a ili PowerShell-a commit se odbija.
+exec powershell -NoProfile -File .githooks/gitleaks-gate.ps1 -PreCommit
