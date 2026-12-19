@@ -319,3 +319,45 @@ def test_every_possible_candidate_is_proposed(source_id: int, other_source_id: i
     bare = AccommodationIn(name=name, kind=AccommodationKind.OTHER)
     bare_id = _resolve(bare, _SITONIJA_ID, other_source_id)
     assert [p[0] for p in _proposals(bare_id)] == known
+
+
+# --- ADR 0007, tačka 1: ime od jedne reči nije dovoljno određeno
+
+
+def _word() -> str:
+    """Jedna reč od samih slova, kao "Marija"."""
+    return "marija" + "".join(chr(ord("a") + int(c, 16)) for c in uuid.uuid4().hex[:10])
+
+
+@pytest.mark.parametrize("pattern", ["{}", "Vila {}", "Hotel {} 3*", "Vila {} 2"])
+def test_one_word_name_is_only_proposed(
+    source_id: int, other_source_id: int, pattern: str
+) -> None:
+    accommodation = AccommodationIn(name=pattern.format(_word()), kind=AccommodationKind.OTHER)
+    first_id = _resolve(accommodation, _SITONIJA_ID, source_id)
+    second_id = _resolve(accommodation, _SITONIJA_ID, other_source_id)
+
+    assert first_id != second_id
+    assert _alias_statuses(second_id) == ["PENDING"]
+    assert _proposals(second_id) == [(first_id, "1.000", "PENDING")]
+
+
+def test_one_source_means_the_same_object_by_the_same_name(
+    source_id: int, other_source_id: int
+) -> None:
+    """Isti objekat stiže kao više ponuda istog izvora (bus i sopstveni prevoz)."""
+    villa = AccommodationIn(name=f"Vila {_word()}", kind=AccommodationKind.VILLA)
+    first_id = _resolve(villa, _SITONIJA_ID, source_id)
+    assert _resolve(villa, _SITONIJA_ID, source_id) == first_id
+
+    # I kad smeštaj čeka odluku, druga ponuda istog izvora ne pravi još jedan.
+    waiting_id = _resolve(villa, _SITONIJA_ID, other_source_id)
+    assert waiting_id != first_id
+    assert _resolve(villa, _SITONIJA_ID, other_source_id) == waiting_id
+
+
+def test_one_source_with_other_stars_is_another_object(source_id: int) -> None:
+    name = f"Vila {_word()}"
+    two = AccommodationIn(name=name, kind=AccommodationKind.VILLA, stars=2)
+    five = AccommodationIn(name=name, kind=AccommodationKind.VILLA, stars=5)
+    assert _resolve(two, _SITONIJA_ID, source_id) != _resolve(five, _SITONIJA_ID, source_id)

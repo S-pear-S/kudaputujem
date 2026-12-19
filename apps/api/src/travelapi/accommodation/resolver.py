@@ -23,7 +23,12 @@ import psycopg
 from psycopg.types.json import Jsonb
 from travelcore.enums import AccommodationKind, AliasStatus
 from travelcore.models import AccommodationIn
-from travelcore.normalize.text import canonical_accommodation_name, slugify, strip_stars
+from travelcore.normalize.text import (
+    canonical_accommodation_name,
+    normalize,
+    slugify,
+    strip_stars,
+)
 
 from .. import db
 
@@ -52,6 +57,10 @@ def resolve_or_create(
     known_id = _external_id_hit(conn, source_id, accommodation)
     if known_id is not None:
         return known_id
+
+    own_id = _own_name_hit(conn, source_id, accommodation, destination_id)
+    if own_id is not None:
+        return own_id
 
     if current_id is not None and _still_fits(
         conn, current_id, accommodation, canonical, destination_id
@@ -94,7 +103,7 @@ def _match(
 
     same_name = _same_name(conn, canonical, destination_id)
     candidates = [row["id"] for row in same_name if _compatible(accommodation, row)]
-    if len(candidates) == 1:
+    if len(candidates) == 1 and _is_distinctive(canonical):
         return _Match(candidates[0], {}, AliasStatus.CONFIRMED)
 
     similar = _similar_names(conn, canonical, destination_id)
@@ -142,6 +151,36 @@ def _external_id_hit(
         {"source_id": source_id, "external_id": external_id},
     ).fetchone()
     return row["accommodation_id"] if row else None
+
+
+def _own_name_hit(
+    conn: psycopg.Connection[db.Row],
+    source_id: int,
+    accommodation: AccommodationIn,
+    destination_id: int | None,
+) -> int | None:
+    """Isti izvor istim punim imenom u istom mestu zove isti objekat.
+
+    Tako dve ponude za jedan smeštaj (bus i sopstveni prevoz) ostaju zajedno i kad je ime od
+    jedne reči, i dok smeštaj čeka odluku.
+    """
+    if destination_id is None:
+        return None
+    rows = conn.execute(
+        """
+        SELECT a.id, a.name, a.kind, a.stars
+        FROM accommodation_alias n JOIN accommodation a ON a.id = n.accommodation_id
+        WHERE n.source_id = %(source_id)s AND n.destination_id = %(destination_id)s
+          AND norm_text(n.raw_name) = %(name)s AND n.status <> 'REJECTED'
+        ORDER BY n.id
+        """,
+        {
+            "source_id": source_id,
+            "destination_id": destination_id,
+            "name": normalize(accommodation.name),
+        },
+    ).fetchall()
+    return next((row["id"] for row in rows if _compatible(accommodation, row)), None)
 
 
 def _still_fits(
@@ -203,6 +242,11 @@ def _fill_unknown(
             "stars": _stars(accommodation.name, accommodation.stars),
         },
     )
+
+
+def _is_distinctive(canonical: str) -> bool:
+    """Bar dve reči. "Marija" ili "Marija 2" može da bude više objekata u istom mestu."""
+    return sum(not token.isdigit() for token in canonical.split()) >= 2
 
 
 def _numbers(name: str) -> list[str]:
