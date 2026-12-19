@@ -65,7 +65,8 @@ def test_ip_adresa_nije_u_logu(
 ) -> None:
     from travelapi.config import settings
 
-    monkeypatch.setattr(settings, "api_rate_limit_per_minute", 2)
+    # Tri zahteva uz ograničenje 1: jedan se odbija i kad se minut prelomi između njih.
+    monkeypatch.setattr(settings, "api_rate_limit_per_minute", 1)
     headers = {"X-Forwarded-For": _VISITOR}
     for path in ("/go/0", "/api/search?adults=0", "/api/search?adults=0", "/internal/runs"):
         httpx.get(f"http://{server}{path}", headers=headers)
