@@ -74,25 +74,31 @@ class ResponseCache:
         """Odgovor iz keša, ili nov. `key` mora da sadrži sve od čega odgovor zavisi."""
         if settings.response_cache_seconds <= 0:
             return _response(_render(make()))
-        version = self._current_version()
+        version = self.current_version()
         body = self._get(key)
         if body is None:
-            with self._only_one(key):
+            with self._only_one(key, settings.public_query_timeout_seconds):
                 body = self._get(key)
                 if body is None:
                     body = _render(make())
                     self._put(key, body, version)
         return _response(body)
 
+    def refresh(self, key: Hashable, make: Callable[[], BaseModel], *, timeout: float) -> None:
+        """Računa odgovor i kad ga keš već ima. Dok nov ne stigne, posetioci dobijaju stari."""
+        version = self.current_version()
+        with self._only_one(key, timeout):
+            self._put(key, _render(make()), version)
+
     @contextmanager
-    def _only_one(self, key: Hashable) -> Iterator[None]:
+    def _only_one(self, key: Hashable, timeout: float) -> Iterator[None]:
         """Isti upit računa samo jedan, a ostali čekaju njegov odgovor. Bez ovoga bi posle brisanja
         keša svi pokrenuli istu tešku pretragu, pa nijedna ne bi stigla pre roka."""
         with self._lock:
             making = self._making.setdefault(key, _Making())
             making.interested += 1
         try:
-            if not making.lock.acquire(timeout=settings.public_query_timeout_seconds):
+            if not making.lock.acquire(timeout=timeout):
                 raise QueryTimeoutError
             try:
                 yield
@@ -109,7 +115,7 @@ class ResponseCache:
             self._checked_at = float("-inf")
             self._drop_all()
 
-    def _current_version(self) -> _Version | None:
+    def current_version(self) -> _Version | None:
         now = time.monotonic()
         with self._lock:
             if now - self._checked_at < settings.response_cache_check_seconds:

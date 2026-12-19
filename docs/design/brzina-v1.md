@@ -160,6 +160,26 @@ keš. Ostatak sajta uz to radi (mesto i mesec p95 381 ms, strana ponude 168 ms, 
 | `work_mem` 256 MB | 6,2 do 6,5 s |
 | Isključen JIT | 7,6 do 7,8 s |
 
+## 3.2 Posle rezervacije veza i zagrevanja keša
+
+20.12.2026, 300 izvora, jedan API proces, javni rok 5 s, 1 do 4 odrasla. **p50 / p95 u ms (neuspelih):**
+
+| Stavka | Samo keš, posle brisanja | Uz zagrevanje |
+|---|---|---|
+| Bez mesta, 1 korisnik | svi 503 | 2 / 3 (0%) |
+| Bez mesta, 16 korisnika | svi 503 | 24 / 39 (0%), 630 u sekundi |
+| Cela Grčka, 1 korisnik | 2 zahteva, jedan 503, drugi 19 s | 2 / 3 (0%) |
+| Cela Grčka, 16 korisnika | 23 / 47 (0%), keš već pun | 24 / 41 (0%), 611 u sekundi |
+
+Jedno zagrevanje je 64 pretrage i trajalo je 54 s bez drugih zahteva.
+
+**Uske pretrage dok 16 korisnika bez prestanka traži ponude bez mesta**, bez keša, p50 / p95 u ms:
+
+| Stavka | Bez mesta sme svih 6 veza | Bez mesta najviše 3 |
+|---|---|---|
+| Mesto i mesec dana, 1 korisnik | 1.247 / 2.586 | 134 / 325 |
+| `/api/offers/{id}`, 1 korisnik | 36 / 151 | 22 / 95 |
+
 ## 4. Najsporiji upiti
 
 **Ispravljeno (commit "perf(api): sklanjanje smestaja uz prevoz jednim spajanjem").** Pravilo koje sklanja smeštaj kad ista agencija nudi i prevoz bilo je
@@ -261,6 +281,10 @@ Cene se menjaju jednom dnevno, pa isti odgovor važi satima. Redosled je po dobi
 * **Zbir rokova je 90 minuta**, koliko je vlasnik dozvolio. Čuva ga test.
 * **Pražnjenje sloja 2:** kraj kruga i promena kursa menjaju broj u tabeli `data_version`, a svaki proces ga proverava na 5 sekundi. Dan je deo ključa, jer od njega
   zavisi šta je isteklo. Krug koji nije uspešan ne briše keš.
+* **Zagrevanje** (`warmup.py`): kad podaci posle kraja kruga ili novog kursa miruju 30 sekundi, i posle toga na svakih 20 minuta, jer odgovor u kešu važi 25. Računa
+  pretragu bez mesta i 10 država za 1 do 4 odrasla, i 20 mesta sa najviše ponuda za dvoje, jednu po jednu i sa rokom od 60 s. Spisak je iz broja ponuda; o
+  posetiocima se ništa ne beleži. Svaki API proces zagreva svoj keš.
+* **Šta zagrevanje ne pokriva:** pretragu bez mesta sa datumima ili filterima, i vreme od brisanja keša do kraja zagrevanja. Na 300 izvora je to i dalje 503.
 * **Isti upit u isto vreme računa samo jedan zahtev**, a ostali čekaju njegov odgovor. Bez toga posle brisanja svi pokrenu istu tešku pretragu i nijedna ne stigne pre roka.
 * **Zaglavlje je `CDN-Cache-Control`**, odvojeno od onog za pregledač (60 s). Na Cloudflare-u `s-maxage` isključuje `stale-while-revalidate`, a ovde oba rade.
   Cloudflare sam po sebi ne čuva JSON, pa treba i pravilo koje poštuje zaglavlje. Ponašanje je iz dokumentacije; na pravom Cloudflare-u nije probano.
@@ -310,12 +334,13 @@ Izvori: [Hetzner CPX](https://www.hetzner.com/cloud/regular-performance/), [Hetz
 |---|---|---|---|
 | 1 | N1 i N2: ograničenje po pravom posetiocu, rok za upit | mala | urađeno |
 | 2 | Uzak upit u jednom prolazu, uz poređenje sa starim na istom skupu | srednja | urađeno |
-| 3 | Keš u API-ju sa brojem verzije; bez zagrevanja | srednja | urađeno |
+| 3 | Keš u API-ju sa brojem verzije | srednja | urađeno |
 | 4 | Zaglavlja i pravilo na Cloudflare-u | mala | uz hosting i domen |
 | 5 | Ponovno merenje na pravom serveru | mala | posle postavljanja |
-| 6 | Pretraga bez mesta: zagrevanje keša posle kruga, sa dužim rokom, ili zbir po ponudi unapred | srednja | pre oko 150 izvora (procena) |
+| 6 | Zagrevanje keša posle kruga, sa dužim rokom; tri veze samo za uske pretrage | srednja | urađeno |
+| 7 | Pretraga bez mesta sa filterima: zbir po ponudi unapred | srednja | pre oko 150 izvora (procena) |
 
-Korak 6 je predlog. Na 100 izvora pretraga bez mesta traje 2 s i staje u rok, a na 300 traje 8 do 10 s i uvek daje 503. Zagrevanje rešava početnu pretragu, ali ne i
+Korak 7 je predlog. Na 100 izvora pretraga bez mesta traje 2 s i staje u rok, a na 300 traje 8 do 10 s i uvek daje 503. Zagrevanje rešava početnu pretragu, ali ne i
 svaku kombinaciju filtera; zbir po ponudi rešava oba.
 
 ## 10. Odluke

@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import hmac
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -25,6 +26,7 @@ from .log_privacy import hide_client_addresses
 from .offer.router import router as offer_router
 from .rate_limit import RateLimitMiddleware
 from .search.router import router as search_router
+from .warmup import background_warm_up
 
 log = logging.getLogger(__name__)
 
@@ -61,9 +63,15 @@ class ApiKeyMiddleware(BaseHTTPMiddleware):
         return await call_next(request)
 
 
+@asynccontextmanager
+async def _lifespan(_: FastAPI) -> AsyncIterator[None]:
+    with background_warm_up():
+        yield
+
+
 def create_app() -> FastAPI:
     hide_client_addresses()
-    app = FastAPI(title="Kuda putujem API")
+    app = FastAPI(title="Kuda putujem API", lifespan=_lifespan)
     register_exception_handlers(app)
     app.add_middleware(ApiKeyMiddleware)
     app.add_middleware(RateLimitMiddleware)

@@ -135,8 +135,8 @@ HAS_MANDATORY_SURCHARGES = """
 
 
 @contextmanager
-def _slot(slots: BoundedSemaphore) -> Iterator[None]:
-    if not slots.acquire(timeout=settings.public_query_timeout_seconds):
+def _slot(slots: BoundedSemaphore, timeout: float) -> Iterator[None]:
+    if not slots.acquire(timeout=timeout):
         raise QueryTimeoutError
     try:
         yield
@@ -145,19 +145,23 @@ def _slot(slots: BoundedSemaphore) -> Iterator[None]:
 
 
 @contextmanager
-def _search_slot(params: SearchParams) -> Iterator[None]:
+def _search_slot(params: SearchParams, timeout: float) -> Iterator[None]:
     if params.is_narrow:
-        with _slot(_slots):
+        with _slot(_slots, timeout):
             yield
     else:
         # Prvo mesto među teškim pretragama: dok ga čeka, ne drži mesto uskim.
-        with _slot(_broad_slots), _slot(_slots):
+        with _slot(_broad_slots, timeout), _slot(_slots, timeout):
             yield
 
 
-def search(params: SearchParams, today: date) -> SearchResponse:
-    """`today` zadaje pozivalac: od njega zavisi šta je prošlo, a test mora da bude ponovljiv."""
-    with _search_slot(params), db.public_transaction() as conn:
+def search(params: SearchParams, today: date, *, timeout: float | None = None) -> SearchResponse:
+    """`today` zadaje pozivalac: od njega zavisi šta je prošlo, a test mora da bude ponovljiv.
+
+    `timeout` je duži rok, samo za zagrevanje keša.
+    """
+    timeout = settings.public_query_timeout_seconds if timeout is None else timeout
+    with _search_slot(params, timeout), db.public_transaction(timeout) as conn:
         # Zbir i stranica moraju da vide isto stanje i kad ingest upisuje između dva upita.
         conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         root = _requested_destination(conn, params)

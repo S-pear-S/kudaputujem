@@ -74,14 +74,15 @@ def transaction() -> Iterator[psycopg.Connection[Row]]:
 
 
 @contextmanager
-def public_transaction() -> Iterator[psycopg.Connection[Row]]:
+def public_transaction(timeout: float | None = None) -> Iterator[psycopg.Connection[Row]]:
     """`transaction()` za javne rute, sa rokom (docs/design/brzina-v1.md, N2).
 
     Bez njega upit radi i kad posetilac odustane, pa nekoliko teških pretraga zauzme sve veze.
     Istek roka diže `QueryCanceled` ili `PoolTimeout`, a `errors.py` ih pretvara u 503. Rok važi
-    samo u ovoj transakciji (`SET LOCAL`), pa se veza vraća u pool bez njega.
+    samo u ovoj transakciji (`SET LOCAL`), pa se veza vraća u pool bez njega. Duži `timeout` je za
+    posao u pozadini.
     """
-    seconds = settings.public_query_timeout_seconds
+    seconds = settings.public_query_timeout_seconds if timeout is None else timeout
     with get_pool().connection(timeout=seconds) as conn:
         # Ceo broj, jer SET ne prima vezane parametre. Nula bi isključila rok.
         conn.execute(f"SET LOCAL statement_timeout = {max(1, int(seconds * 1000))}")

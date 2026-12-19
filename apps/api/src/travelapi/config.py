@@ -94,6 +94,11 @@ class Settings(BaseSettings):
     response_cache_max_bytes: int = 32 * 1024 * 1024
     # Koliko često se proverava da li su podaci promenjeni.
     response_cache_check_seconds: float = 5
+    # Zagrevanje keša u pozadini (warmup.py). Obnova mora da stigne pre isteka keša.
+    warm_up_cache: bool = True
+    warm_up_quiet_seconds: float = 30  # koliko podaci miruju posle promene
+    warm_up_every_seconds: float = 1200
+    warm_up_query_timeout_seconds: float = 60
     # Koliko sekundi browser sme da čuva odgovor.
     search_cache_seconds: int = 60
 
