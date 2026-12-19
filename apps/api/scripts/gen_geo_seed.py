@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generiše SQL migraciju sa kanonskom geografijom iz db/seed/geo.yaml.
+"""Generiše SQL migraciju sa kanonskom geografijom iz apps/api/data/geo.yaml.
 
 Pokretanje:
     python apps/api/scripts/gen_geo_seed.py
@@ -9,7 +9,7 @@ Izlaz:
 
 Migracija je idempotentna (ON CONFLICT DO UPDATE), pa se sme regenerisati i
 ponovo primeniti preko alembic revizije 0002 (op.execute) kad se geo.yaml
-proširi (ADR 0001 korak 2 — pre toga je ovo bio Flyway put, `flyway repair`).
+proširi (ADR 0001 korak 2).
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from typing import Any
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-SEED = ROOT / "src/main/resources/db/seed/geo.yaml"
+SEED = ROOT / "data/geo.yaml"
 OUT = ROOT / "migrations/sql/V2__seed_geo.sql"
 
 # Srpska latinica -> ASCII. unicodedata sam ne rešava đ/Đ.
