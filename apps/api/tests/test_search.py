@@ -175,7 +175,7 @@ def test_obavezna_doplata_se_oznacava(client: TestClient) -> None:
     [
         pytest.param(
             "UPDATE source SET is_enabled = FALSE WHERE slug = 'oktopod-grcka'",
-            None,  # conftest posle testa ionako gasi izvore
+            "UPDATE source SET is_enabled = TRUE WHERE slug = 'oktopod-grcka'",
             id="iskljucen izvor",
         ),
         pytest.param(

@@ -1,4 +1,4 @@
-"""V5: baza ne dozvoljava uključen izvor bez proverene dozvole.
+"""V5: baza ne dozvoljava uključen izvor bez proverene dozvole. V7: verdikti dva izvora.
 
 Svaki test radi u transakciji koja se na kraju poništava, pa u bazi ne ostaje ništa.
 """
@@ -103,6 +103,51 @@ def test_enabled_feed_does_not_need_robots_verdict(conn: psycopg.Connection[Any]
     assert _insert_source(
         conn, is_enabled=True, acquisition_mode="FEED", tos_verdict="ALLOW", tos_checked_at=_NOW
     )
+
+
+@pytest.mark.parametrize(
+    ("slug", "robots", "tos_url"),
+    [
+        ("soleazur-grcka", "ALLOW_EXPLICIT", "https://soleazur.rs/oup"),
+        ("oktopod-grcka", "ALLOW_NO_ROBOTS", None),
+    ],
+)
+def test_v7_verdicts(
+    conn: psycopg.Connection[Any], slug: str, robots: str, tos_url: str | None
+) -> None:
+    row = conn.execute(
+        """
+        SELECT is_enabled, acquisition_mode, tos_verdict, robots_verdict, tos_url,
+               (tos_checked_at AT TIME ZONE 'Europe/Belgrade')::date::text,
+               (robots_checked_at AT TIME ZONE 'Europe/Belgrade')::date::text,
+               tos_rights
+        FROM source WHERE slug = %s
+        """,
+        (slug,),
+    ).fetchone()
+    assert row is not None
+    assert row[:7] == (
+        True,
+        "HTML",
+        "ALLOW_WITH_CONDITIONS",
+        robots,
+        tos_url,
+        "2026-12-19",
+        "2026-12-19",
+    )
+    assert set(row[7]) == {
+        "atribucija",
+        "kes_i_sopstvena_baza",
+        "slike",
+        "komercijalna_upotreba",
+    }
+
+
+@pytest.mark.parametrize("slug", ["soleazur-grcka", "oktopod-grcka"])
+def test_enabled_source_cannot_lose_its_verdict(conn: psycopg.Connection[Any], slug: str) -> None:
+    with pytest.raises(psycopg.errors.CheckViolation) as exc:
+        conn.execute("UPDATE source SET tos_verdict = 'UNKNOWN' WHERE slug = %s", (slug,))
+    assert exc.value.diag.constraint_name == _ENABLED_CHECK
 
 
 @pytest.mark.parametrize("column", ["acquisition_mode", "robots_verdict", "tos_verdict"])
