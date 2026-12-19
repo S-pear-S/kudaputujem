@@ -1,7 +1,7 @@
 # Lokalni pregled sajta
 
-Pokreće ceo sajt na ovom računaru, nad test bazom (`postgres-test`, port 5433). Razvojna baza
-(port 5432) se ne dira, i ništa se ne preuzima sa sajtova agencija.
+Pokreće ceo sajt na ovom računaru, nad posebnom bazom za pregled (`postgres-preview`, port 5435).
+Razvojna baza (port 5432) i test baza (port 5433) se ne diraju, i ništa se ne preuzima sa sajtova agencija.
 
 Ponude su iz sačuvanih stranica Sole Azura i Oktopoda. Prevoz agencije **PRIMER (izmišljena
 agencija)** ne postoji; tu je samo da se vidi red "Prevoz drugih agencija".
@@ -15,8 +15,8 @@ korena: `cd D:\Kiki\kudaputujem`.
 ## 1. Baza i ponude (prvi prozor)
 
 ```powershell
-docker compose --profile test up -d --wait postgres-test
-$env:DATABASE_URL = "postgresql://kudaputujem_test:kudaputujem_test@localhost:5433/kudaputujem_test"
+docker compose --profile preview up -d --wait postgres-preview
+$env:DATABASE_URL = "postgresql://kudaputujem_preview:kudaputujem_preview@localhost:5435/kudaputujem_preview"
 Push-Location apps\api
 ..\..\.venv\Scripts\python.exe -m alembic upgrade head
 Pop-Location
@@ -24,7 +24,7 @@ Pop-Location
 ```
 
 Na kraju treba da pišu tri reda, svaki sa "neuspelih 0". Poruka "Nema kursa za EUR u bazi" je
-očekivana: koristi se rezervni kurs. Nalog u adresi je javan nalog test baze
+očekivana: koristi se rezervni kurs. Nalog u adresi je javan nalog baze za pregled
 iz `docker-compose.yml`, nije tajna.
 
 ## 2. API (isti prozor)
@@ -78,6 +78,7 @@ Početna strana: <http://localhost:3000>
 Klik na ponudu u rezultatima otvara njenu stranicu. Broj u adresi se menja pri svakom upisu probnih
 ponuda, pa do nje treba doći klikom, a ne sačuvanim linkom. Dobar primer je Vila Penny iz Haniotija:
 
+* termin na koji je kliknuto nosi oznaku "Izabrani termin"; strana počinje od vrha;
 * svi termini su na jednoj strani, svaki sa svojim datumima, brojem noćenja i prevozom;
 * uz termin stoji procena za dvoje (za 28.08. do 07.09.2026: 660 €, odnosno 330 € po osobi), a ispod nje
   cene po tipu sobe, onako kako ih je objavila agencija;
@@ -90,17 +91,17 @@ Za jednog odraslog nema rezultata: u ovim stranicama nema cene za jednu osobu.
 U oba prozora `Ctrl+C`, pa u prvom:
 
 ```powershell
-docker compose --profile test rm -sf postgres-test
+docker compose --profile preview rm -sf postgres-preview
 Remove-Item Env:DATABASE_URL, Env:PREVIEW_TODAY
 ```
 
-Podaci test baze su u memoriji i nestaju sa kontejnerom. Ne koristiti `docker compose down`: to
-gasi i razvojnu bazu.
+Prva komanda gasi samo bazu za pregled; njeni podaci su u memoriji i nestaju sa kontejnerom. Ne koristiti
+`docker compose down`: to gasi i razvojnu bazu.
 
 ## Ako nešto ne radi
 
 * **Nema rezultata posle nekoliko dana:** ponude starije od 96 sati se ne prikazuju. Ponovo
   pokrenuti `preview_seed.py`.
-* **Nema rezultata posle `pytest`:** testovi rade nad istom bazom i brišu ove ponude. Ponovo
-  pokrenuti `preview_seed.py`.
+* **`pytest` u toku pregleda:** pokrenuti ga u novom prozoru. U prvom prozoru `DATABASE_URL` pokazuje na bazu
+  za pregled, pa bi testovi radili nad njom i obrisali ove ponude.
 * **`WinError 10048` pri pokretanju API-ja:** port 8080 je zauzet, vidi korak 2.

@@ -1,10 +1,10 @@
-"""Puni test bazu ponudama za lokalni pregled sajta. Uputstvo: docs/PREGLED.md.
+"""Puni bazu za pregled ponudama iz fixture-a, za lokalni pregled sajta. Uputstvo: docs/PREGLED.md.
 
 Ponude dolaze iz fixture-a (sačuvane stranice agencija), kroz prave parsere i pravi ingest,
 bez mreže. Uz njih ide jedan izmišljen prevoz, od agencije koja ne postoji, da se vidi red sa
 prevozom drugih agencija. Može da se pokrene više puta.
 
-Radi samo nad `postgres-test` (port 5433); svaku drugu bazu odbija pre povezivanja.
+Radi samo nad `postgres-preview` (port 5435); svaku drugu bazu, i test bazu, odbija pre povezivanja.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from travelscrape.adapters.oktopod import parse_hotel_page
 from travelscrape.adapters.soleazur import parse_price_page
 
 from travelapi import db
-from travelapi.config import is_test_database
+from travelapi.config import is_preview_database
 from travelapi.crawl import service as crawl
 from travelapi.crawl.models import FinishRunRequest, StartRunRequest
 from travelapi.ingest import service as ingest
@@ -114,18 +114,24 @@ def _ingest(slug: str, offers: list[OfferIn]) -> bool:
     return ok
 
 
+def seed() -> bool:
+    """Bez provere baze; nju radi `main`."""
+    _add_example_source()
+    results = [_ingest(slug, offers) for slug, offers in preview_offers()]
+    return all(results)
+
+
 def main() -> int:
     # Iz okruženja, ne iz podešavanja: ona bez DATABASE_URL čitaju .env, a tamo je razvojna baza.
-    if not is_test_database(os.environ.get("DATABASE_URL", "")):
+    if not is_preview_database(os.environ.get("DATABASE_URL", "")):
         print(
-            "Odbijeno: DATABASE_URL mora da bude postgres-test, localhost:5433/kudaputujem_test "
+            "Odbijeno: DATABASE_URL mora da bude postgres-preview, "
+            "localhost:5435/kudaputujem_preview "
             "(docs/PREGLED.md). Ništa nije upisano.",
             file=sys.stderr,
         )
         return 1
-    _add_example_source()
-    results = [_ingest(slug, offers) for slug, offers in preview_offers()]
-    return 0 if all(results) else 1
+    return 0 if seed() else 1
 
 
 if __name__ == "__main__":

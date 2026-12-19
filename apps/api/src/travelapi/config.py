@@ -25,16 +25,16 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 _REPO_ROOT_ENV = Path(__file__).resolve().parents[4] / ".env"
 
 
-def is_test_database(database_url: str) -> bool:
-    """Da li adresa vodi na `postgres-test` iz docker-compose.yml, i samo na njega.
+def is_preview_database(database_url: str) -> bool:
+    """Da li adresa vodi na `postgres-preview` iz docker-compose.yml, i samo na njega.
 
     Port mora da piše: bez njega libpq ide na 5432, gde je razvojna baza.
     """
     info = conninfo_to_dict(database_url)
     return (
         info.get("host") in ("localhost", "127.0.0.1")
-        and info.get("port") == "5433"
-        and info.get("dbname") == "kudaputujem_test"
+        and info.get("port") == "5435"
+        and info.get("dbname") == "kudaputujem_preview"
         and "hostaddr" not in info
     )
 
@@ -99,13 +99,13 @@ class Settings(BaseSettings):
     }
 
     # Samo za lokalni pregled (docs/PREGLED.md): dan od kog pretraga računa da je danas,
-    # jer su termini u fixture-ima prošli. Van test baze API sa ovim ne može da se pokrene.
+    # jer su termini u fixture-ima prošli. Van baze za pregled API sa ovim ne može da se pokrene.
     preview_today: date | None = None
 
     @model_validator(mode="after")
-    def _preview_only_on_test_database(self) -> Self:
-        if self.preview_today is not None and not is_test_database(self.database_url):
-            raise ValueError("PREVIEW_TODAY je dozvoljen samo uz postgres-test na portu 5433")
+    def _preview_only_on_preview_database(self) -> Self:
+        if self.preview_today is not None and not is_preview_database(self.database_url):
+            raise ValueError("PREVIEW_TODAY je dozvoljen samo uz postgres-preview na portu 5435")
         return self
 
 

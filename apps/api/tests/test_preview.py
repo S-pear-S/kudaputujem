@@ -27,15 +27,21 @@ _GUIDE = _ROOT / "docs" / "PREGLED.md"
 
 # Nalog ne postoji ni u jednoj bazi: ni pokvarena provera ne bi stigla do razvojnih podataka.
 _WRONG_DATABASES = [
-    pytest.param("postgresql://niko:niko@localhost:5432/kudaputujem_test", id="port-razvojne"),
-    pytest.param("postgresql://niko:niko@localhost/kudaputujem_test", id="bez-porta"),
-    pytest.param("postgresql://niko:niko@localhost:5433/kudaputujem", id="drugo-ime-baze"),
-    pytest.param("postgresql://niko:niko@db.primer.rs:5433/kudaputujem_test", id="drugi-racunar"),
+    pytest.param("postgresql://niko:niko@localhost:5432/kudaputujem", id="razvojna"),
+    pytest.param("postgresql://niko:niko@localhost:5433/kudaputujem_test", id="test"),
+    pytest.param("postgresql://niko:niko@localhost:5432/kudaputujem_preview", id="port-razvojne"),
+    pytest.param("postgresql://niko:niko@localhost:5433/kudaputujem_preview", id="port-test"),
+    pytest.param("postgresql://niko:niko@localhost/kudaputujem_preview", id="bez-porta"),
+    pytest.param("postgresql://niko:niko@localhost:5435/kudaputujem", id="drugo-ime-baze"),
     pytest.param(
-        "postgresql://niko:niko@localhost:5433,localhost:5432/kudaputujem_test", id="dve-adrese"
+        "postgresql://niko:niko@db.primer.rs:5435/kudaputujem_preview", id="drugi-racunar"
     ),
     pytest.param(
-        "postgresql://niko:niko@localhost:5433/kudaputujem_test?hostaddr=10.0.0.1",
+        "postgresql://niko:niko@localhost:5435,localhost:5432/kudaputujem_preview",
+        id="dve-adrese",
+    ),
+    pytest.param(
+        "postgresql://niko:niko@localhost:5435/kudaputujem_preview?hostaddr=10.0.0.1",
         id="hostaddr",
     ),
 ]
@@ -65,12 +71,29 @@ def test_script_refuses_other_databases(database_url: str | None) -> None:
 
 
 @pytest.mark.parametrize("database_url", _WRONG_DATABASES)
-def test_preview_today_is_rejected_outside_test_database(database_url: str) -> None:
+def test_preview_today_is_rejected_outside_preview_database(database_url: str) -> None:
     from travelapi.config import Settings
 
     with pytest.raises(ValidationError, match="PREVIEW_TODAY") as exc:
         Settings(database_url=database_url, preview_today=date(2026, 8, 16))
     assert "niko" not in str(exc.value)  # poruka ide u log
+
+
+def test_guide_uses_preview_database() -> None:
+    """Adresa iz uputstva prolazi proveru, a vodi na servis iz docker-compose.yml."""
+    from travelapi.config import Settings
+
+    match = re.search(r'\$env:DATABASE_URL = "(\S+)"', _GUIDE.read_text(encoding="utf-8"))
+    assert match is not None
+    url = urlsplit(match.group(1))
+    assert Settings(database_url=match.group(1), preview_today=_guide_today()).preview_today
+
+    compose = (_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    service = compose.split("\n  postgres-preview:\n")[1]
+    assert f'"{url.port}:5432"' in service
+    assert f"POSTGRES_DB: {url.path.lstrip('/')}\n" in service
+    assert f"POSTGRES_USER: {url.username}\n" in service
+    assert f"POSTGRES_PASSWORD: {url.password}\n" in service
 
 
 def test_preview_today_is_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -104,9 +127,10 @@ def client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
 
 @pytest.fixture
 def seeded(client: TestClient) -> Iterator[None]:
+    """Upis bez provere baze: `main()` prima samo bazu za pregled, a test radi nad test bazom."""
     script = runpy.run_path(str(_SCRIPT))
     try:
-        assert script["main"]() == 0
+        assert script["seed"]()
         yield
     finally:
         assert DATABASE_URL is not None
@@ -140,6 +164,6 @@ def test_seeding_twice_does_not_duplicate() -> None:
     assert DATABASE_URL is not None
     with psycopg.connect(DATABASE_URL) as conn:
         before = conn.execute("SELECT count(*) FROM offer").fetchone()
-    assert runpy.run_path(str(_SCRIPT))["main"]() == 0
+    assert runpy.run_path(str(_SCRIPT))["seed"]()
     with psycopg.connect(DATABASE_URL) as conn:
         assert conn.execute("SELECT count(*) FROM offer").fetchone() == before

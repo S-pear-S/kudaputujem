@@ -43,5 +43,28 @@ services:
       timeout: 5s
       retries: 15
 
+  # Baza za lokalni pregled sajta (docs/PREGLED.md), odvojena i od testova, koji brisu ponude:
+  # docker compose --profile preview up -d postgres-preview
+  # Podaci su u memoriji, nalog nije tajna. Port i ime baze proverava `is_preview_database`
+  # u apps/api/src/travelapi/config.py; menjaju se zajedno.
+  postgres-preview:
+    profiles: ["preview"]
+    image: postgres:16-alpine
+    container_name: kudaputujem-postgres-preview
+    environment:
+      POSTGRES_DB: kudaputujem_preview
+      POSTGRES_USER: kudaputujem_preview
+      POSTGRES_PASSWORD: kudaputujem_preview
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+    ports:
+      - "5435:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U kudaputujem_preview -d kudaputujem_preview"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
 volumes:
   postgres_data:

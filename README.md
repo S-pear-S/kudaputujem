@@ -40,7 +40,7 @@ docker compose --profile test up -d --wait postgres-test
 pytest
 ```
 
-Testovi sami biraju test bazu (port 5433). Brišu probne ponude iz pregleda, pa ih posle treba ponovo upisati. Ostale provere
+Testovi sami biraju test bazu (port 5433). Pregled sajta ima svoju bazu (port 5435). Ostale provere
 (`ruff`, `mypy`, `lint-imports`) su u [docs/ISTORIJA.md](docs/ISTORIJA.md), odeljak 7.
 
 ## Dokumentacija
