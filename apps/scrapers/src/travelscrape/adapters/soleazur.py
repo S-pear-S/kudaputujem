@@ -105,6 +105,7 @@ _ORIGINAL = re.compile(r"\(([^()]*)\)")
 _SUFFIX = re.compile(r"\s*(leto|zima|letovanje|zimovanje)\s*\d{4}\s*$", re.IGNORECASE)
 
 # Redosled je bitan: "sopstveni" pre "bus" jer zaglavlje glasi "Sopstveni prevoz/Bus prevoz".
+# Traži se početak reči: "voz" je i u "prevoz", pa bi svaka kolona dobila i voz.
 _TRANSPORT_WORDS: tuple[tuple[str, TransportType], ...] = (
     ("sopstven", TransportType.OWN),
     ("bus", TransportType.BUS),
@@ -155,7 +156,7 @@ class _Object:
 
 def _transports(text: str) -> tuple[TransportType, ...]:
     lowered = text.lower()
-    found = [kind for word, kind in _TRANSPORT_WORDS if word in lowered]
+    found = [kind for word, kind in _TRANSPORT_WORDS if re.search(rf"\b{word}", lowered)]
     return tuple(found) or (TransportType.OWN,)
 
 
@@ -191,7 +192,18 @@ def _parse_header(table: Node, year: int) -> list[_Period | None]:
         return []
     # Prve dve kolone su uvek "Objekat" i "Soba".
     cells = row.css("th, td")[2:]
-    return [_period_from_header(_cell_text(cell), year) for cell in cells]
+    periods: list[_Period | None] = []
+    for cell in cells:
+        text = _cell_text(cell)
+        period = _period_from_header(text, year)
+        if period is None:
+            log.warning(
+                "%s: kolona preskočena, termin nije pročitan iz %r",
+                SoleAzurAdapter.source_slug,
+                text,
+            )
+        periods.append(period)
+    return periods
 
 
 # ---------------------------------------------------------------------------
@@ -226,6 +238,16 @@ def _parse_price_cell(text: str, period: _Period) -> list[_Price]:
     # Broj delova prati zaglavlje: dva prevoza -> dva dela, jedan prevoz -> jedan.
     parts = [p.strip() for p in text.split("/")]
     out: list[_Price] = []
+
+    # Višak se ne pogađa (ne zna se čiji je), ali ne sme da nestane bez traga.
+    if any(char.isdigit() for part in parts[len(period.transports) :] for char in part):
+        log.warning(
+            "%s: termin %s do %s, više cena nego prevoza u zaglavlju, višak odbačen iz %r",
+            SoleAzurAdapter.source_slug,
+            period.start_date,
+            period.end_date,
+            text,
+        )
 
     # strict=False je namerno: ćelija sme imati manje delova nego što zaglavlje
     # najavljuje (npr. '265€ (x€) / 335€' gde drugi deo nema zagradu).

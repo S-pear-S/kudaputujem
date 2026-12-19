@@ -126,3 +126,58 @@ def test_soleazur_necitljiva_kolona_ne_pomera_cene() -> None:
         (date(2026, 8, 28), "1/2"): Decimal("300"),
         (date(2026, 8, 28), "1/3"): Decimal("310"),
     }
+
+
+def _warnings(caplog) -> list[str]:
+    return [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+
+
+def test_soleazur_visak_cena_u_celiji_se_prijavljuje(caplog) -> None:
+    """Zaglavlje ima jedan prevoz, ćelija dve cene: ne zna se čija je druga."""
+    offers = _soleazur("209€ / 275€")
+    assert [o.transport_type for o in offers] == [TransportType.OWN]  # "prevoz" nije voz
+    assert [p.amount for p in _prices(offers)] == [Decimal("209")]
+    (message,) = _warnings(caplog)
+    assert "soleazur-grcka" in message
+    assert "2026-08-28" in message
+    assert repr("209€ / 275€") in message
+
+
+@pytest.mark.parametrize("cell", ["209€ /", "209€ / x€", "209€ / /"])
+def test_soleazur_visak_bez_cene_nije_greska(cell: str, caplog) -> None:
+    assert len(_prices(_soleazur(cell))) == 1
+    assert _warnings(caplog) == []
+
+
+@pytest.mark.parametrize("header", ["termin po dogovoru Sopstveni prevoz", "31.02.-05.03.", ""])
+def test_soleazur_kolona_bez_termina_se_prijavljuje(header: str, caplog) -> None:
+    parse_price_page(
+        "<h2>Neos Marmaras leto 2026</h2><table><thead><tr><th>Objekat</th><th>Soba</th>"
+        f"<th>10 noci 08.08.-18.08. Sopstveni prevoz</th><th>{header}</th></tr></thead>"
+        "<tbody><tr><td>Vila Test</td><td>1/2</td><td>100€</td><td>200€</td></tr>"
+        "</tbody></table>"
+    )
+    (message,) = _warnings(caplog)
+    assert "soleazur-grcka" in message
+    assert repr(header) in message
+
+
+@pytest.mark.parametrize(
+    ("nights", "dates"), [("10", "po dogovoru"), ("deset", "20.08. 30.08.")]
+)
+def test_oktopod_kolona_bez_termina_se_prijavljuje(nights: str, dates: str, caplog) -> None:
+    offers = parse_hotel_page(
+        "<html><head><title>VILA TEST / HANIOTI — Oktopod Travel</title></head><body>"
+        '<table class="CSSTableGenerator"><tr><td>autobuski prevoz</td></tr>'
+        "<tr><td>Struktura</td></tr>"
+        f"<tr><td>10</td><td>{nights}</td></tr>"
+        f"<tr><td>01.08. 11.08.</td><td>{dates}</td></tr>"
+        "<tr><td>1/2 STD</td><td>-</td><td>2</td><td>200</td><td>300</td></tr>"
+        "</table></body></html>",
+        _OKTOPOD_URL,
+        reference=date(2026, 7, 16),
+    )
+    assert [p.amount for p in _prices(offers)] == [Decimal("200")]
+    (message,) = _warnings(caplog)
+    assert "oktopod-grcka" in message
+    assert dates in message and nights in message

@@ -214,6 +214,12 @@ def _parse_periods(header_row: Node, dates_row: Node, reference: date) -> list[_
         nights_text, date_text = nights_cells[i], date_cells[i]
         date_range = parse_date_range(date_text, reference=reference)
         if date_range is None or not nights_text.strip().isdigit():
+            log.warning(
+                "%s: kolona preskočena, termin nije pročitan iz %r (noćenja %r)",
+                OktopodAdapter.source_slug,
+                date_text,
+                nights_text,
+            )
             periods.append(None)
             continue
         start, end = date_range
