@@ -42,7 +42,7 @@ _FROM = """
 """
 
 _VISIBLE = """
-    o.is_active AND s.is_enabled AND a.is_active AND d.is_available
+    o.is_active AND s.is_enabled AND a.is_active AND d.is_available AND d.gone_at IS NULL
     AND o.last_seen_at >= now() - make_interval(hours => %(max_staleness_hours)s)
 """
 

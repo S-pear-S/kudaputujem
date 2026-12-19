@@ -1,13 +1,14 @@
 """Upisuje jednu ponudu sa svim terminima i cenama — prevod `ingest/OfferWriter.kt`.
 
-## Zašto se termini i cene BRIŠU pa ponovo upisuju
+## Termini se uparuju, ne brišu
 
-Cena i termin nemaju stabilan identitet na sajtu agencije — danas je red "1/2 349", sutra
-"1/2 359", i to je ista stvar sa novom vrednošću, a ne nova stvar. Diff-ovanje bi tražilo
-veštački ključ koji agencija ne daje. Brisanje i ponovni upis je jednostavnije, brže u
-batch-u, i nema rizik od "duh" redova koji ostanu iz prethodne runde.
+Termin se prepoznaje po datumima i mestu polaska (jedinstveni indeks u bazi). Menja se samo
+ono što je drugačije: termin sa istim podacima zadržava svoj red, cene, doplate i prevoz.
+Termin koji više nije na sajtu dobija `gone_at` i ostaje u bazi sa poslednjom cenom, a kad se
+vrati, isti red ponovo važi (`docs/design/funkcije-v1.md`, 1.1). Pretraga takve ne vraća.
 
-Ponuda se NE briše, jer ona ima stabilan `external_id`, SEO stranicu i istoriju.
+Cene, doplate i prevoz nemaju stabilan identitet na sajtu agencije: "1/2 349" sutra je
+"1/2 359". Zato se za termin na kom se bilo šta od toga promenilo cela ta lista zameni.
 
 ## Zašto nema `offer.validate()` poziva kao u Kotlinu
 
@@ -30,10 +31,14 @@ prethodno komitovane ponude u istom batch-u ostaju upisane.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
+from datetime import date
 from enum import Enum, auto
+from typing import Any, LiteralString
 
 import psycopg
+from psycopg import sql
 from psycopg.types.json import Jsonb
 from travelcore.enums import PriceSlot
 from travelcore.models import DepartureIn, OfferIn, PriceIn, SurchargeIn, TransportLegIn
@@ -80,13 +85,13 @@ def write(offer: OfferIn, source_id: int, agency_id: int) -> WriteResult:
         content_hash = offer.content_hash()
         if existing is not None and existing["content_hash"] == content_hash:
             offer_id: int = existing["id"]
-            _touch(conn, offer_id)
+            _touch(conn, offer_id, offer)
             return WriteResult(offer_id, Outcome.UNCHANGED)
 
         offer_id = _upsert_offer(
             conn, offer, source_id, agency_id, destination, accommodation_id, content_hash
         )
-        _replace_children(conn, offer_id, offer)
+        _sync_children(conn, offer_id, offer)
         _refresh_denormalized_columns(conn, offer_id)
         rebuild_offer(conn, offer_id)
 
@@ -172,202 +177,275 @@ def _upsert_offer(
     return upserted_id
 
 
-def _touch(conn: psycopg.Connection[db.Row], offer_id: int) -> None:
+def _touch(conn: psycopg.Connection[db.Row], offer_id: int, offer: OfferIn) -> None:
     conn.execute(
         "UPDATE offer SET last_seen_at = now(), is_active = TRUE WHERE id = %(id)s",
         {"id": offer_id},
     )
-    conn.execute(
-        "UPDATE departure SET last_seen_at = now() WHERE offer_id = %(id)s", {"id": offer_id}
-    )
+    _mark_seen(conn, offer_id, offer)
 
 
 # ------------------------------------------------------------------ termini i cene
 
 
-def _replace_children(conn: psycopg.Connection[db.Row], offer_id: int, offer: OfferIn) -> None:
-    # CASCADE briše price_option, surcharge i transport_leg vezane za termine.
-    conn.execute("DELETE FROM departure WHERE offer_id = %(offer_id)s", {"offer_id": offer_id})
-    conn.execute(
-        "DELETE FROM surcharge WHERE offer_id = %(offer_id)s AND departure_id IS NULL",
-        {"offer_id": offer_id},
+_Values = dict[str, Any]
+_DepartureKey = tuple[date, date, str]
+
+
+def _key(start: date, end: date, place: str | None) -> _DepartureKey:
+    """Isti ključ kao `uq_departure_natural` u bazi."""
+    return (start, end, place or "")
+
+
+def _departure_keys(offer: OfferIn) -> list[_DepartureKey]:
+    return [_key(d.start_date, d.end_date, d.departure_place_raw) for d in offer.departures]
+
+
+def _sync_children(conn: psycopg.Connection[db.Row], offer_id: int, offer: OfferIn) -> None:
+    repeated = [key for key, count in Counter(_departure_keys(offer)).items() if count > 1]
+    if repeated:
+        start, end, place = repeated[0]
+        # Bez ovoga bi drugi termin tiho zamenio cene prvog.
+        raise ValueError(f"isti termin dva puta: {start} do {end}, polazak {place or 'nepoznat'}")
+
+    _sync_rows(
+        conn,
+        "surcharge",
+        offer_id,
+        None,
+        [_surcharge_values(surcharge, offer.currency) for surcharge in offer.surcharges],
     )
 
-    for surcharge in offer.surcharges:
-        _insert_surcharge(conn, offer_id, None, surcharge, offer.currency)
-
-    for departure in offer.departures:
-        departure_id = _insert_departure(conn, offer_id, departure, offer)
-        for price in departure.prices:
-            _insert_price(conn, offer_id, departure_id, price, offer.currency)
-        for surcharge in departure.surcharges:
-            _insert_surcharge(conn, offer_id, departure_id, surcharge, offer.currency)
-        for leg in departure.legs:
-            _insert_leg(conn, offer_id, departure_id, leg)
-
-
-def _insert_departure(
-    conn: psycopg.Connection[db.Row], offer_id: int, departure: DepartureIn, offer: OfferIn
-) -> int:
-    min_price = min(
-        (p.amount for p in departure.prices if p.slot in (PriceSlot.ADULT, PriceSlot.UNIT)),
-        default=None,
-    )
-    board_type = departure.board_type or offer.board_type
-
-    row = conn.execute(
-        """
-        INSERT INTO departure (
-            offer_id, external_id, start_date, end_date, nights, days,
-            transport_type, departure_place_id, departure_place_raw, board_type,
-            is_available, seats_left, is_last_minute, min_price, currency, last_seen_at
-        ) VALUES (
-            %(offer_id)s, %(external_id)s, %(start_date)s, %(end_date)s, %(nights)s, %(days)s,
-            %(transport_type)s, %(departure_place_id)s, %(departure_place_raw)s, %(board_type)s,
-            %(is_available)s, %(seats_left)s, %(is_last_minute)s, %(min_price)s, %(currency)s,
-            now()
+    existing = {
+        _key(row["start_date"], row["end_date"], row["departure_place_raw"]): row
+        for row in conn.execute(
+            "SELECT * FROM departure WHERE offer_id = %(offer_id)s", {"offer_id": offer_id}
         )
-        RETURNING id
+    }
+    for key, departure in zip(_departure_keys(offer), offer.departures, strict=True):
+        departure_id = _write_departure(
+            conn, offer_id, existing.get(key), _departure_values(conn, departure, offer)
+        )
+        _sync_rows(
+            conn,
+            "price_option",
+            offer_id,
+            departure_id,
+            [_price_values(price, offer.currency) for price in departure.prices],
+        )
+        _sync_rows(
+            conn,
+            "surcharge",
+            offer_id,
+            departure_id,
+            [_surcharge_values(surcharge, offer.currency) for surcharge in departure.surcharges],
+        )
+        _sync_rows(
+            conn,
+            "transport_leg",
+            offer_id,
+            departure_id,
+            [_leg_values(leg) for leg in departure.legs],
+        )
+
+    seen = _mark_seen(conn, offer_id, offer)
+    conn.execute(
+        """
+        UPDATE departure SET gone_at = now(), updated_at = now()
+        WHERE offer_id = %(offer_id)s AND gone_at IS NULL AND id <> ALL(%(seen)s::bigint[])
+        """,
+        {"offer_id": offer_id, "seen": seen},
+    )
+
+
+def _mark_seen(conn: psycopg.Connection[db.Row], offer_id: int, offer: OfferIn) -> list[int]:
+    """Termini koji su sada na sajtu: viđeni su, i nisu nestali ako su ranije bili."""
+    keys = _departure_keys(offer)
+    rows = conn.execute(
+        """
+        UPDATE departure d SET last_seen_at = now(), gone_at = NULL
+        FROM unnest(%(starts)s::date[], %(ends)s::date[], %(places)s::text[])
+             AS s (start_date, end_date, place)
+        WHERE d.offer_id = %(offer_id)s AND d.start_date = s.start_date
+          AND d.end_date = s.end_date AND COALESCE(d.departure_place_raw, '') = s.place
+        RETURNING d.id
         """,
         {
             "offer_id": offer_id,
-            "external_id": departure.external_id,
-            "start_date": departure.start_date,
-            "end_date": departure.end_date,
-            "nights": departure.nights,
-            "days": departure.days,
-            "transport_type": departure.transport_type.value,
-            "departure_place_id": resolve_departure_hub(conn, departure.departure_place_raw),
-            "departure_place_raw": departure.departure_place_raw,
-            "board_type": board_type.value,
-            "is_available": departure.is_available,
-            "seats_left": departure.seats_left,
-            "is_last_minute": departure.is_last_minute,
-            "min_price": min_price,
-            "currency": offer.currency,
+            "starts": [key[0] for key in keys],
+            "ends": [key[1] for key in keys],
+            "places": [key[2] for key in keys],
         },
-    ).fetchone()
-    if row is None:  # pragma: no cover — INSERT ... RETURNING uvek vraća red
-        raise RuntimeError("insert departure nije vratio red")
-    departure_id: int = row["id"]
+    ).fetchall()
+    return [row["id"] for row in rows]
+
+
+def _write_departure(
+    conn: psycopg.Connection[db.Row], offer_id: int, existing: db.Row | None, values: _Values
+) -> int:
+    if existing is None:
+        row = conn.execute(
+            _INSERT_DEPARTURE.format(
+                columns=_names(values),
+                values=sql.SQL(", ").join(map(sql.Placeholder, values)),
+            ),
+            {**values, "offer_id": offer_id},
+        ).fetchone()
+        if row is None:  # pragma: no cover — INSERT ... RETURNING uvek vraća red
+            raise RuntimeError("insert departure nije vratio red")
+        inserted_id: int = row["id"]
+        return inserted_id
+
+    departure_id: int = existing["id"]
+    if any(existing[column] != value for column, value in values.items()):
+        conn.execute(
+            _UPDATE_DEPARTURE.format(
+                assignments=sql.SQL(", ").join(
+                    sql.SQL("{} = {}").format(sql.Identifier(column), sql.Placeholder(column))
+                    for column in values
+                )
+            ),
+            {**values, "id": departure_id},
+        )
     return departure_id
 
 
-def _insert_price(
-    conn: psycopg.Connection[db.Row],
-    offer_id: int,
-    departure_id: int,
-    price: PriceIn,
-    fallback_currency: str,
-) -> None:
-    conn.execute(
-        """
-        INSERT INTO price_option (
-            departure_id, offer_id, room_code, room_name, capacity_adults, capacity_extra,
-            capacity_total, slot, pricing_basis, board_type, child_age_from, child_age_to,
-            amount, currency, original_amount, discount_label, is_promo, min_stay_nights, notes,
-            min_paying
-        ) VALUES (
-            %(departure_id)s, %(offer_id)s, %(room_code)s, %(room_name)s, %(capacity_adults)s,
-            %(capacity_extra)s, %(capacity_total)s, %(slot)s, %(pricing_basis)s, %(board_type)s,
-            %(child_age_from)s, %(child_age_to)s, %(amount)s, %(currency)s, %(original_amount)s,
-            %(discount_label)s, %(is_promo)s, %(min_stay_nights)s, %(notes)s,
-            %(min_paying)s
-        )
-        """,
-        {
-            "departure_id": departure_id,
-            "offer_id": offer_id,
-            "room_code": price.room_code,
-            "room_name": price.room_name,
-            "capacity_adults": price.capacity_adults,
-            "capacity_extra": price.capacity_extra,
-            "capacity_total": price.capacity_total,
-            "slot": price.slot.value,
-            "pricing_basis": price.pricing_basis.value,
-            "board_type": price.board_type.value if price.board_type else None,
-            "child_age_from": price.child_age_from,
-            "child_age_to": price.child_age_to,
-            "amount": price.amount,
-            "currency": price.currency or fallback_currency,
-            "original_amount": price.original_amount,
-            "discount_label": price.discount_label,
-            "is_promo": price.is_promo,
-            "min_stay_nights": price.min_stay_nights,
-            "notes": price.notes,
-            "min_paying": price.min_paying,
-        },
-    )
+# `sold_out_at` pamti prvi trenutak kad je termin popunjen, i briše se kad ponovo ima mesta.
+_INSERT_DEPARTURE = sql.SQL("""
+    INSERT INTO departure (offer_id, {columns}, sold_out_at)
+    VALUES (%(offer_id)s, {values}, CASE WHEN %(is_available)s THEN NULL ELSE now() END)
+    RETURNING id
+""")
+_UPDATE_DEPARTURE = sql.SQL("""
+    UPDATE departure SET
+        {assignments}, updated_at = now(),
+        sold_out_at = CASE WHEN %(is_available)s THEN NULL ELSE COALESCE(sold_out_at, now()) END
+    WHERE id = %(id)s
+""")
 
 
-def _insert_surcharge(
+def _names(values: _Values) -> sql.Composed:
+    return sql.SQL(", ").join(map(sql.Identifier, values))
+
+
+def _sync_rows(
     conn: psycopg.Connection[db.Row],
+    table: LiteralString,
     offer_id: int,
     departure_id: int | None,
-    surcharge: SurchargeIn,
-    fallback_currency: str,
+    rows: list[_Values],
 ) -> None:
-    conn.execute(
-        """
-        INSERT INTO surcharge
-            (offer_id, departure_id, code, name, kind, unit, amount, currency, payable, raw_text)
-        VALUES
-            (%(offer_id)s, %(departure_id)s, %(code)s, %(name)s, %(kind)s, %(unit)s, %(amount)s,
-             %(currency)s, %(payable)s, %(raw_text)s)
-        """,
-        {
-            "offer_id": offer_id,
-            "departure_id": departure_id,
-            "code": surcharge.code.value,
-            "name": surcharge.name,
-            "kind": surcharge.kind.value,
-            "unit": surcharge.unit.value,
-            "amount": surcharge.amount,
-            "currency": surcharge.currency or fallback_currency,
-            "payable": surcharge.payable.value,
-            "raw_text": surcharge.raw_text,
-        },
+    """Zamenjuje redove jednog termina (ili cele ponude, kad je `departure_id` prazan), ali samo
+    ako se razlikuju od onih u bazi."""
+    owner = {"offer_id": offer_id, "departure_id": departure_id}
+    mine = sql.SQL(
+        "offer_id = %(offer_id)s AND departure_id IS NOT DISTINCT FROM %(departure_id)s::bigint"
     )
+    current = conn.execute(
+        sql.SQL("SELECT * FROM {} WHERE {}").format(sql.Identifier(table), mine), owner
+    ).fetchall()
+    if rows:
+        columns = list(rows[0])
+        before = Counter(tuple(row[column] for column in columns) for row in current)
+        if before == Counter(tuple(row.values()) for row in rows):
+            return
+    elif not current:
+        return
 
-
-def _insert_leg(
-    conn: psycopg.Connection[db.Row], offer_id: int, departure_id: int, leg: TransportLegIn
-) -> None:
-    conn.execute(
-        """
-        INSERT INTO transport_leg (
-            offer_id, departure_id, leg_index, direction, mode, carrier_name, carrier_code,
-            vehicle_number, from_place_raw, from_terminal, to_place_raw, to_terminal,
-            depart_at, arrive_at, depart_local, arrive_local, duration_minutes, stops
-        ) VALUES (
-            %(offer_id)s, %(departure_id)s, %(leg_index)s, %(direction)s, %(mode)s,
-            %(carrier_name)s, %(carrier_code)s, %(vehicle_number)s, %(from_place_raw)s,
-            %(from_terminal)s, %(to_place_raw)s, %(to_terminal)s,
-            CAST(%(depart_at)s AS timestamptz), CAST(%(arrive_at)s AS timestamptz),
-            %(depart_local)s, %(arrive_local)s, %(duration_minutes)s, %(stops)s
+    conn.execute(sql.SQL("DELETE FROM {} WHERE {}").format(sql.Identifier(table), mine), owner)
+    for row in rows:
+        conn.execute(
+            sql.SQL(
+                "INSERT INTO {} (offer_id, departure_id, {}) "
+                "VALUES (%(offer_id)s, %(departure_id)s, {})"
+            ).format(
+                sql.Identifier(table),
+                _names(row),
+                sql.SQL(", ").join(map(sql.Placeholder, row)),
+            ),
+            {**row, **owner},
         )
-        """,
-        {
-            "offer_id": offer_id,
-            "departure_id": departure_id,
-            "leg_index": leg.leg_index,
-            "direction": leg.direction,
-            "mode": leg.mode.value,
-            "carrier_name": leg.carrier_name,
-            "carrier_code": leg.carrier_code,
-            "vehicle_number": leg.vehicle_number,
-            "from_place_raw": leg.from_place_raw,
-            "from_terminal": leg.from_terminal,
-            "to_place_raw": leg.to_place_raw,
-            "to_terminal": leg.to_terminal,
-            "depart_at": leg.depart_at,
-            "arrive_at": leg.arrive_at,
-            "depart_local": leg.depart_local,
-            "arrive_local": leg.arrive_local,
-            "duration_minutes": leg.duration_minutes,
-            "stops": leg.stops,
-        },
-    )
+
+
+def _departure_values(
+    conn: psycopg.Connection[db.Row], departure: DepartureIn, offer: OfferIn
+) -> _Values:
+    return {
+        "external_id": departure.external_id,
+        "start_date": departure.start_date,
+        "end_date": departure.end_date,
+        "nights": departure.nights,
+        "days": departure.days,
+        "transport_type": departure.transport_type.value,
+        "departure_place_id": resolve_departure_hub(conn, departure.departure_place_raw),
+        "departure_place_raw": departure.departure_place_raw,
+        "board_type": (departure.board_type or offer.board_type).value,
+        "is_available": departure.is_available,
+        "seats_left": departure.seats_left,
+        "is_last_minute": departure.is_last_minute,
+        "min_price": min(
+            (p.amount for p in departure.prices if p.slot in (PriceSlot.ADULT, PriceSlot.UNIT)),
+            default=None,
+        ),
+        "currency": offer.currency,
+    }
+
+
+def _price_values(price: PriceIn, fallback_currency: str) -> _Values:
+    return {
+        "room_code": price.room_code,
+        "room_name": price.room_name,
+        "capacity_adults": price.capacity_adults,
+        "capacity_extra": price.capacity_extra,
+        "capacity_total": price.capacity_total,
+        "min_paying": price.min_paying,
+        "slot": price.slot.value,
+        "pricing_basis": price.pricing_basis.value,
+        "board_type": price.board_type.value if price.board_type else None,
+        "child_age_from": price.child_age_from,
+        "child_age_to": price.child_age_to,
+        "amount": price.amount,
+        "currency": price.currency or fallback_currency,
+        "original_amount": price.original_amount,
+        "discount_label": price.discount_label,
+        "is_promo": price.is_promo,
+        "min_stay_nights": price.min_stay_nights,
+        "notes": price.notes,
+    }
+
+
+def _surcharge_values(surcharge: SurchargeIn, fallback_currency: str) -> _Values:
+    return {
+        "code": surcharge.code.value,
+        "name": surcharge.name,
+        "kind": surcharge.kind.value,
+        "unit": surcharge.unit.value,
+        "amount": surcharge.amount,
+        "currency": surcharge.currency or fallback_currency,
+        "payable": surcharge.payable.value,
+        "raw_text": surcharge.raw_text,
+    }
+
+
+def _leg_values(leg: TransportLegIn) -> _Values:
+    return {
+        "leg_index": leg.leg_index,
+        "direction": leg.direction,
+        "mode": leg.mode.value,
+        "carrier_name": leg.carrier_name,
+        "carrier_code": leg.carrier_code,
+        "vehicle_number": leg.vehicle_number,
+        "from_place_raw": leg.from_place_raw,
+        "from_terminal": leg.from_terminal,
+        "to_place_raw": leg.to_place_raw,
+        "to_terminal": leg.to_terminal,
+        "depart_at": leg.depart_at,
+        "arrive_at": leg.arrive_at,
+        "depart_local": leg.depart_local,
+        "arrive_local": leg.arrive_local,
+        "duration_minutes": leg.duration_minutes,
+        "stops": leg.stops,
+    }
 
 
 def _refresh_denormalized_columns(conn: psycopg.Connection[db.Row], offer_id: int) -> None:
@@ -387,7 +465,7 @@ def _refresh_denormalized_columns(conn: psycopg.Connection[db.Row], offer_id: in
                 MIN(start_date) AS first_departure,
                 MAX(start_date) AS last_departure,
                 COUNT(*) AS departure_count
-            FROM departure WHERE offer_id = %(offer_id)s
+            FROM departure WHERE offer_id = %(offer_id)s AND gone_at IS NULL
         ) agg
         WHERE o.id = %(offer_id)s
         """,

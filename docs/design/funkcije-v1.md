@@ -54,9 +54,8 @@ prikazuje, a praznina se nikad ne tumači kao "nije uključeno".
 * **Nema kolone za status.** Iz dva datuma i `start_date` stanje je uvek jednoznačno, a zapisan status bi svakog dana mogao da zastari.
   Postojeće `is_available` znači isto što i prazan `sold_out_at`, pa se uklanja kad ga pretraga više ne čita.
 * **Ako važi više stanja:** prošao termin je uvek istekla. Inače popunjena ima prednost nad nestalom, jer agencije popunjen termin često posle sklone.
-* **Termin više ne sme da se briše pri izmeni ponude.** Danas se pri svakoj izmeni brišu svi termini i upisuju novi
-  (`apps/api/src/travelapi/ingest/writer.py`), pa bi nestao termin ostao bez traga, a `sold_out_at` bi se izgubio. Termini moraju da se uparuju
-  po datumima i mestu polaska.
+* **Termin se ne briše pri izmeni ponude** (urađeno 19.12.2026, migracija V14). Termini se uparuju po datumima i mestu polaska
+  (`apps/api/src/travelapi/ingest/writer.py`), a nestao ostaje u bazi sa poslednjom cenom.
 * **Ponuda** je nestala kad su svi njeni termini nestali; `offer.is_active` ostaje kao i do sada.
 * **U rezultatima** takvi redovi idu posle aktivnih, sa poslednjom cenom koja je jasno označena (npr. "poslednja cena pre isteka"), bez uticaja na broj pronađenih ponuda. Ne ulaze u poređenje ni u kombinacije.
 * **Šta nije "nestala":** ponuda koju nismo videli jer je krug pao ili je SUSPECT. Ona ostaje aktivna do 96 sati, pa se sklanja bez oznake. Ponude agencije koja

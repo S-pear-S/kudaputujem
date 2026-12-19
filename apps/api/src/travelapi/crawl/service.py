@@ -243,15 +243,26 @@ def _expire_unseen(
     started_at: datetime,
     failed_pages: list[str],
 ) -> int:
-    cursor = conn.execute(
+    """Gasi ponude koje krug nije video i beleži kad su njihovi termini nestali."""
+    row = conn.execute(
         """
-        UPDATE offer SET is_active = FALSE, updated_at = now()
-        WHERE source_id = %(source_id)s AND is_active AND last_seen_at < %(started_at)s
-          AND url <> ALL(%(failed_pages)s::text[])
+        WITH expired AS (
+            UPDATE offer SET is_active = FALSE, updated_at = now()
+            WHERE source_id = %(source_id)s AND is_active AND last_seen_at < %(started_at)s
+              AND url <> ALL(%(failed_pages)s::text[])
+            RETURNING id
+        ), gone AS (
+            UPDATE departure d SET gone_at = now(), updated_at = now()
+            FROM expired WHERE d.offer_id = expired.id AND d.gone_at IS NULL
+        )
+        SELECT count(*) AS total FROM expired
         """,
         {"source_id": source_id, "started_at": started_at, "failed_pages": failed_pages},
-    )
-    return cursor.rowcount
+    ).fetchone()
+    if row is None:  # pragma: no cover — agregat bez GROUP BY uvek vraća jedan red
+        raise RuntimeError("gašenje ponuda nije vratilo red")
+    total: int = row["total"]
+    return total
 
 
 def _update_source_health(
