@@ -15,7 +15,9 @@ from __future__ import annotations
 import logging
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Hashable
+from collections.abc import Callable, Hashable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
 from threading import Lock
 
 import psycopg
@@ -24,6 +26,7 @@ from pydantic import BaseModel
 
 from . import db
 from .config import settings
+from .errors import QueryTimeoutError
 
 log = logging.getLogger(__name__)
 
@@ -49,6 +52,14 @@ def _read_version() -> _Version | None:
     return None if row is None else (row["version"], tuple(row["sources"]))
 
 
+@dataclass
+class _Making:
+    """Odgovor koji se upravo računa."""
+
+    lock: Lock = field(default_factory=Lock)
+    interested: int = 0
+
+
 class ResponseCache:
     def __init__(self) -> None:
         self._lock = Lock()  # rute rade u više niti
@@ -57,6 +68,7 @@ class ResponseCache:
         #: Od najdavnije traženog: (kad je nastao, telo odgovora).
         self._entries: OrderedDict[Hashable, tuple[float, bytes]] = OrderedDict()
         self._size = 0
+        self._making: dict[Hashable, _Making] = {}
 
     def get_or_make(self, key: Hashable, make: Callable[[], BaseModel]) -> Response:
         """Odgovor iz keša, ili nov. `key` mora da sadrži sve od čega odgovor zavisi."""
@@ -65,9 +77,32 @@ class ResponseCache:
         version = self._current_version()
         body = self._get(key)
         if body is None:
-            body = _render(make())
-            self._put(key, body, version)
+            with self._only_one(key):
+                body = self._get(key)
+                if body is None:
+                    body = _render(make())
+                    self._put(key, body, version)
         return _response(body)
+
+    @contextmanager
+    def _only_one(self, key: Hashable) -> Iterator[None]:
+        """Isti upit računa samo jedan, a ostali čekaju njegov odgovor. Bez ovoga bi posle brisanja
+        keša svi pokrenuli istu tešku pretragu, pa nijedna ne bi stigla pre roka."""
+        with self._lock:
+            making = self._making.setdefault(key, _Making())
+            making.interested += 1
+        try:
+            if not making.lock.acquire(timeout=settings.public_query_timeout_seconds):
+                raise QueryTimeoutError
+            try:
+                yield
+            finally:
+                making.lock.release()
+        finally:
+            with self._lock:
+                making.interested -= 1
+                if making.interested == 0:
+                    del self._making[key]
 
     def clear(self) -> None:
         with self._lock:

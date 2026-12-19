@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import os
+import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from decimal import Decimal
+from threading import Event
 from typing import Any
 
 import psycopg
@@ -307,3 +310,49 @@ def test_bez_provere_verzije_sajt_i_dalje_radi(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr("travelapi.response_cache._read_version", broken)
     cache.get_or_make("a", lambda: _count(calls, "a"))
     assert calls == ["a"]
+
+
+def test_isti_upit_u_isto_vreme_racuna_samo_jedan() -> None:
+    """Bez ovoga posle svakog brisanja keša svi posetioci pokrenu istu tešku pretragu, pa nijedna
+    ne stigne pre roka i keš ostane prazan."""
+    from travelapi.response_cache import ResponseCache
+
+    cache, calls = ResponseCache(), list[str]()
+
+    def slow() -> _Body:
+        time.sleep(0.3)
+        if not calls:
+            calls.append("greska")
+            raise ValueError
+        return _count(calls, "a")
+
+    with ThreadPoolExecutor(8) as executor:
+        asked = [executor.submit(cache.get_or_make, "a", slow) for _ in range(8)]
+        failed = [future.exception() for future in asked]
+    # Prvi je pao, sledeći je računao ponovo, a ostali su dobili njegov odgovor.
+    assert calls == ["greska", "a"]
+    assert sum(error is not None for error in failed) == 1
+    assert cache._making == {}
+
+
+def test_cekanje_na_tudj_odgovor_ima_rok(monkeypatch: pytest.MonkeyPatch) -> None:
+    from travelapi.config import settings
+    from travelapi.errors import QueryTimeoutError
+    from travelapi.response_cache import ResponseCache
+
+    monkeypatch.setattr(settings, "public_query_timeout_seconds", 0.2)
+    cache, finish = ResponseCache(), Event()
+
+    def stuck() -> _Body:
+        finish.wait(10)
+        return _Body(text="a")
+
+    with ThreadPoolExecutor(1) as executor:
+        first = executor.submit(cache.get_or_make, "a", stuck)
+        while not cache._making:
+            time.sleep(0.01)
+        with pytest.raises(QueryTimeoutError):
+            cache.get_or_make("a", lambda: _Body(text="b"))
+        assert cache.get_or_make("c", lambda: _Body(text="c")).body == b'{"text":"c"}'
+        finish.set()
+        first.result()
