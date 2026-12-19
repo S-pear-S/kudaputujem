@@ -192,10 +192,9 @@ gore.
 
 ## 10. Otvoreno iz naloga (jos nije uradjeno)
 
-* Kapije: gitleaks kapija postoji (`.githooks/gitleaks-gate.ps1`) i radi sama pri svakom commitu, kroz
-  `.githooks/pre-commit`; trazi `git config core.hooksPath .githooks`. pre-commit i osv-scanner su odobreni (verzije citati iz zvanicnog izvora u trenutku
-  instalacije, nikad `@latest`), nisu instalirani; `pre-commit install` se sukobljava sa
-  `core.hooksPath`. `pre-push` kapija po obrascima
+* Kapije: gitleaks radi sam pri svakom commitu (`.githooks/pre-commit`); trazi
+  `git config core.hooksPath .githooks`. osv-scanner je odobren (verziju citati iz zvanicnog izvora u
+  trenutku instalacije, nikad `@latest`), nije instaliran. `pre-push` kapija po obrascima
   atribucije nije napisana. Mehanizam koji pada ako se u lock fajlu pojavi paket za rotaciju
   proxy-ja ili laziran browser nije napisan.
 * Ugovor adaptera kao test usaglasenosti nad svim adapterima (NALOG Faza 2) nije napisan; matrica
