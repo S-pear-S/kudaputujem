@@ -5,6 +5,7 @@ export function offer(changes: Partial<OfferCard> = {}): OfferCard {
   return {
     offerId: 1,
     title: 'Vila Proba, Hanioti',
+    slug: 'vila-proba-hanioti',
     url: 'https://agencija.example/vila-proba',
     lastSeenAt: new Date().toISOString(),
     agency: { name: 'Prva agencija', slug: 'prva' },

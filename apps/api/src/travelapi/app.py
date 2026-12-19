@@ -20,6 +20,7 @@ from .crawl.router import router as crawl_router
 from .errors import register_exception_handlers
 from .geo.router import router as geo_router
 from .ingest.router import router as ingest_router
+from .offer.router import router as offer_router
 from .rate_limit import RateLimitMiddleware
 from .search.router import router as search_router
 
@@ -75,6 +76,7 @@ def create_app() -> FastAPI:
     app.include_router(ingest_router)
     app.include_router(search_router)
     app.include_router(geo_router)
+    app.include_router(offer_router)
     return app
 
 

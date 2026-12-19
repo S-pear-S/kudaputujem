@@ -87,28 +87,28 @@ class SearchParams(BaseModel):
         return self
 
 
-class _Out(BaseModel):
+class ApiOut(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
 
-class AgencyOut(_Out):
+class AgencyOut(ApiOut):
     name: str
     slug: str
 
 
-class AccommodationOut(_Out):
+class AccommodationOut(ApiOut):
     name: str
     stars: float | None
 
 
-class DestinationOut(_Out):
+class DestinationOut(ApiOut):
     id: int
     name_sr: str
     slug: str
     country_code: str
 
 
-class DepartureOut(_Out):
+class DepartureOut(ApiOut):
     departure_id: int
     start_date: date
     end_date: date
@@ -118,13 +118,13 @@ class DepartureOut(_Out):
     departure_place_raw: str | None
 
 
-class RoomOut(_Out):
+class RoomOut(ApiOut):
     room_code: str
     room_name: str | None = None
     count: int
 
 
-class BasePriceOut(_Out):
+class BasePriceOut(ApiOut):
     """Procena za poređenje, u valuti agencije. Doplate nisu uračunate."""
 
     total_amount: Decimal
@@ -138,7 +138,7 @@ class PriceOut(BasePriceOut):
     rooms: list[RoomOut]
 
 
-class TransportOptionOut(_Out):
+class TransportOptionOut(ApiOut):
     """Prevoz druge agencije uz ponudu samo sa smeštajem. Kupuje se kod te agencije."""
 
     offer_id: int
@@ -151,9 +151,11 @@ class TransportOptionOut(_Out):
     price: BasePriceOut | None
 
 
-class OfferCard(_Out):
+class OfferCard(ApiOut):
     offer_id: int
     title: str
+    #: Za adresu stranice detalja; ponudu određuje `offer_id`.
+    slug: str
     url: str
     last_seen_at: datetime
     agency: AgencyOut
@@ -168,7 +170,7 @@ class OfferCard(_Out):
     transport_options: list[TransportOptionOut]
 
 
-class SearchResponse(_Out):
+class SearchResponse(ApiOut):
     data: list[OfferCard]
     total: int
     page: int

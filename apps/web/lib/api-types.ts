@@ -106,6 +106,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/offers/{offer_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Offer */
+        get: operations["offer_api_offers__offer_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -245,6 +262,11 @@ export interface components {
             /** Departureplaceraw */
             departurePlaceRaw: string | null;
         };
+        /**
+         * DepartureState
+         * @enum {string}
+         */
+        DepartureState: "ACTIVE" | "SOLD_OUT" | "EXPIRED";
         /** DestinationOut */
         DestinationOut: {
             /** Id */
@@ -375,6 +397,8 @@ export interface components {
             offerId: number;
             /** Title */
             title: string;
+            /** Slug */
+            slug: string;
             /** Url */
             url: string;
             /**
@@ -393,6 +417,67 @@ export interface components {
             transportIncluded: boolean;
             /** Transportoptions */
             transportOptions: components["schemas"]["TransportOptionOut"][];
+        };
+        /** OfferDepartureOut */
+        OfferDepartureOut: {
+            /** Departureid */
+            departureId: number;
+            /**
+             * Startdate
+             * Format: date
+             */
+            startDate: string;
+            /**
+             * Enddate
+             * Format: date
+             */
+            endDate: string;
+            /** Nights */
+            nights: number;
+            transportType: components["schemas"]["TransportType"];
+            boardType: components["schemas"]["BoardType"];
+            /** Departureplaceraw */
+            departurePlaceRaw: string | null;
+            state: components["schemas"]["DepartureState"];
+            /** Transportincluded */
+            transportIncluded: boolean;
+            estimate: components["schemas"]["PriceOut"] | null;
+            /** Prices */
+            prices: components["schemas"]["RoomPriceOut"][];
+            /** Surcharges */
+            surcharges: components["schemas"]["SurchargeOut"][];
+        };
+        /** OfferDetail */
+        OfferDetail: {
+            /** Offerid */
+            offerId: number;
+            /** Title */
+            title: string;
+            /** Slug */
+            slug: string;
+            /** Url */
+            url: string;
+            /**
+             * Lastseenat
+             * Format: date-time
+             */
+            lastSeenAt: string;
+            state: components["schemas"]["OfferState"];
+            agency: components["schemas"]["AgencyOut"];
+            accommodation: components["schemas"]["AccommodationOut"] | null;
+            destination: components["schemas"]["DestinationOut"] | null;
+            /** Description */
+            description: string | null;
+            /** Highlights */
+            highlights: string[];
+            /** Included */
+            included: string[];
+            /** Notincluded */
+            notIncluded: string[];
+            /** Departures */
+            departures: components["schemas"]["OfferDepartureOut"][];
+            /** Surcharges */
+            surcharges: components["schemas"]["SurchargeOut"][];
         };
         /**
          * OfferIn
@@ -441,6 +526,12 @@ export interface components {
             /** Surcharges */
             surcharges?: components["schemas"]["SurchargeIn"][];
         };
+        /**
+         * OfferState
+         * @description Termine sa cenom nose `ACTIVE`, `SOLD_OUT` i `EXPIRED`. Ostala dva nemaju ni jedan.
+         * @enum {string}
+         */
+        OfferState: "ACTIVE" | "SOLD_OUT" | "EXPIRED" | "GONE" | "STALE";
         /** ParentOut */
         ParentOut: {
             /** Namesr */
@@ -563,6 +654,38 @@ export interface components {
             /** Count */
             count: number;
         };
+        /** RoomPriceOut */
+        RoomPriceOut: {
+            /** Roomcode */
+            roomCode: string;
+            /** Roomname */
+            roomName: string | null;
+            /** Capacityadults */
+            capacityAdults: number;
+            /** Capacityextra */
+            capacityExtra: number;
+            slot: components["schemas"]["PriceSlot"];
+            pricingBasis: components["schemas"]["PricingBasis"];
+            boardType: components["schemas"]["BoardType"] | null;
+            /** Childagefrom */
+            childAgeFrom: number | null;
+            /** Childageto */
+            childAgeTo: number | null;
+            /** Amount */
+            amount: string;
+            /** Currency */
+            currency: string;
+            /** Originalamount */
+            originalAmount: string | null;
+            /** Discountlabel */
+            discountLabel: string | null;
+            /** Minstaynights */
+            minStayNights: number | null;
+            /** Minpaying */
+            minPaying: number | null;
+            /** Notes */
+            notes: string | null;
+        };
         /**
          * RunMetrics
          * @description Zbir celog kruga. API ga poredi sa prethodnim dobrim krugom pre nego što se išta upiše.
@@ -670,6 +793,18 @@ export interface components {
          * @enum {string}
          */
         SurchargeKind: "MANDATORY" | "OPTIONAL";
+        /** SurchargeOut */
+        SurchargeOut: {
+            /** Name */
+            name: string;
+            kind: components["schemas"]["SurchargeKind"];
+            unit: components["schemas"]["SurchargeUnit"];
+            /** Amount */
+            amount: string | null;
+            /** Currency */
+            currency: string | null;
+            payable: components["schemas"]["Payable"];
+        };
         /**
          * SurchargeUnit
          * @enum {string}
@@ -967,6 +1102,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DestinationsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offer_api_offers__offer_id__get: {
+        parameters: {
+            query?: {
+                adults?: number;
+            };
+            header?: never;
+            path: {
+                offer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfferDetail"];
                 };
             };
             /** @description Validation Error */

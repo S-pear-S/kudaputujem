@@ -25,7 +25,7 @@ apps/api: provera, prepoznavanje odredišta i smeštaja, upis
     |  ista transakcija: ponuda, termini, cene i indeks cena
     v
 PostgreSQL 16
-    |  GET /api/search, GET /api/destinations
+    |  GET /api/search, GET /api/offers/{id}, GET /api/destinations
     v
 apps/web (Next.js, iscrtava na serveru) -> link na ponudu kod agencije
 ```

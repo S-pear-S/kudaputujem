@@ -1,0 +1,113 @@
+"""Ugovor `GET /api/offers/{id}`. Cene su onakve kako ih piše agencija, po sobi i slotu."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from decimal import Decimal
+from enum import StrEnum
+
+from pydantic import BaseModel, ConfigDict, Field
+from travelcore.enums import (
+    BoardType,
+    Payable,
+    PriceSlot,
+    PricingBasis,
+    SurchargeKind,
+    SurchargeUnit,
+)
+
+from ..pricing.occupancy import MAX_ADULTS
+from ..search.models import (
+    AccommodationOut,
+    AgencyOut,
+    ApiOut,
+    DepartureOut,
+    DestinationOut,
+    PriceOut,
+)
+
+
+class OfferParams(BaseModel):
+    """Nepoznat parametar je greška, iz istog razloga kao u pretrazi."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    adults: int = Field(default=2, ge=1, le=MAX_ADULTS)
+
+
+class DepartureState(StrEnum):
+    ACTIVE = "ACTIVE"
+    SOLD_OUT = "SOLD_OUT"
+    EXPIRED = "EXPIRED"  # prošao, ili ga više nema na sajtu agencije
+
+
+class OfferState(StrEnum):
+    """Termine sa cenom nose `ACTIVE`, `SOLD_OUT` i `EXPIRED`. Ostala dva nemaju ni jedan."""
+
+    ACTIVE = "ACTIVE"
+    SOLD_OUT = "SOLD_OUT"
+    EXPIRED = "EXPIRED"
+    GONE = "GONE"  # rok za prikaz je istekao
+    STALE = "STALE"  # nismo je skoro videli, a ne znamo da je nestala
+
+
+class RoomPriceOut(ApiOut):
+    room_code: str
+    room_name: str | None
+    capacity_adults: int
+    capacity_extra: int
+    slot: PriceSlot
+    pricing_basis: PricingBasis
+    #: `None` kad važi usluga termina.
+    board_type: BoardType | None
+    child_age_from: int | None
+    child_age_to: int | None
+    amount: Decimal
+    currency: str
+    #: Cena pre popusta, samo kad je agencija ističe.
+    original_amount: Decimal | None
+    discount_label: str | None
+    min_stay_nights: int | None
+    #: Koliko osoba se najmanje naplaćuje kad soba nije puna.
+    min_paying: int | None
+    notes: str | None
+
+
+class SurchargeOut(ApiOut):
+    name: str
+    kind: SurchargeKind
+    unit: SurchargeUnit
+    #: `None` kad agencija ne navodi iznos. Nije isto što i nula.
+    amount: Decimal | None
+    currency: str | None
+    payable: Payable
+
+
+class OfferDepartureOut(DepartureOut):
+    state: DepartureState
+    transport_included: bool
+    #: Ista cena kao u pretrazi. `None` kad se za traženi broj odraslih ne može izračunati.
+    estimate: PriceOut | None
+    prices: list[RoomPriceOut]
+    surcharges: list[SurchargeOut]
+
+
+class OfferDetail(ApiOut):
+    offer_id: int
+    title: str
+    slug: str
+    url: str
+    last_seen_at: datetime
+    state: OfferState
+    agency: AgencyOut
+    accommodation: AccommodationOut | None
+    destination: DestinationOut | None
+    description: str | None
+    highlights: list[str]
+    #: Prazno znači da agencija ne navodi, ne da nešto nije uključeno.
+    included: list[str]
+    not_included: list[str]
+    #: Aktivni termini su prvi. Termin kome je istekao rok za prikaz ne izlazi.
+    departures: list[OfferDepartureOut]
+    #: Doplate koje važe za sve termine.
+    surcharges: list[SurchargeOut]

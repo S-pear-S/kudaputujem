@@ -47,7 +47,7 @@ _VISIBLE = """
 """
 
 # Cena ne sadrži prevoz: samo smeštaj, ili aranžman sa sopstvenim prevozom.
-_WITHOUT_TRANSPORT = "(o.product_kind = 'ACCOMMODATION' OR d.transport_type IN ('OWN', 'NONE'))"
+WITHOUT_TRANSPORT = "(o.product_kind = 'ACCOMMODATION' OR d.transport_type IN ('OWN', 'NONE'))"
 
 # Termin bez prevoza se sklanja kad ista agencija za isti smeštaj i termin nudi i svoj prevoz.
 # Zamena se traži među terminima koji su već prošli sve filtere zahteva, i to sa cenom: filter
@@ -55,12 +55,12 @@ _WITHOUT_TRANSPORT = "(o.product_kind = 'ACCOMMODATION' OR d.transport_type IN (
 # prevozom nisu ni prošli filter, pa pravilo ništa ne sklanja.
 _SHOWN = f"""
     candidate AS (
-        SELECT o.id, o.title, o.url, o.last_seen_at, o.accommodation_id, o.destination_id,
+        SELECT o.id, o.title, o.slug, o.url, o.last_seen_at, o.accommodation_id, o.destination_id,
                a.id AS agency_id, a.name AS agency_name, a.slug AS agency_slug,
                d.id AS departure_id, d.start_date, d.end_date, d.nights,
                d.transport_type, COALESCE(d.board_type, o.board_type) AS board_type,
                d.departure_place_raw,
-               NOT {_WITHOUT_TRANSPORT} AS transport_included,
+               NOT {WITHOUT_TRANSPORT} AS transport_included,
                i.total_rsd, i.total_amount, i.currency, i.plan
         {_FROM} WHERE {{where}}
     ), shown AS (
@@ -174,7 +174,7 @@ def _filters(
         conditions.append("d.start_date <= %(date_to)s")
         args["date_to"] = params.date_to
     if params.transport_mode is TransportMode.OWN:
-        conditions.append(_WITHOUT_TRANSPORT)
+        conditions.append(WITHOUT_TRANSPORT)
     if params.transport_type is not None:
         conditions.append("d.transport_type = %(transport_type)s")
         args["transport_type"] = params.transport_type.value
@@ -263,7 +263,7 @@ def _transport_options(
     for row in rows:
         price = None
         if row["total_amount"] is not None:
-            price = BasePriceOut(**_price_fields(row, args["adults"]))
+            price = BasePriceOut(**price_fields(row, args["adults"]))
         options.setdefault(row["for_departure_id"], []).append(
             TransportOptionOut(
                 offer_id=row["id"],
@@ -271,14 +271,14 @@ def _transport_options(
                 url=row["url"],
                 last_seen_at=row["last_seen_at"],
                 agency=AgencyOut(name=row["agency_name"], slug=row["agency_slug"]),
-                departure=_departure(row),
+                departure=departure_out(row),
                 price=price,
             )
         )
     return options
 
 
-def _departure(row: db.Row) -> DepartureOut:
+def departure_out(row: db.Row) -> DepartureOut:
     return DepartureOut(
         departure_id=row["departure_id"],
         start_date=row["start_date"],
@@ -290,7 +290,7 @@ def _departure(row: db.Row) -> DepartureOut:
     )
 
 
-def _price_fields(row: db.Row, adults: int) -> dict[str, Any]:
+def price_fields(row: db.Row, adults: int) -> dict[str, Any]:
     total: Decimal = row["total_amount"]
     return {
         "total_amount": total,
@@ -301,31 +301,40 @@ def _price_fields(row: db.Row, adults: int) -> dict[str, Any]:
     }
 
 
+def accommodation_out(row: db.Row) -> AccommodationOut | None:
+    if row["accommodation_name"] is None:
+        return None
+    return AccommodationOut(name=row["accommodation_name"], stars=row["stars"])
+
+
+def destination_out(row: db.Row) -> DestinationOut | None:
+    if row["destination_name"] is None:
+        return None
+    return DestinationOut(
+        id=row["destination_id"],
+        name_sr=row["destination_name"],
+        slug=row["destination_slug"],
+        country_code=row["country_code"],
+    )
+
+
+def price_out(row: db.Row, adults: int) -> PriceOut:
+    return PriceOut(**price_fields(row, adults), rooms=[RoomOut(**room) for room in row["plan"]])
+
+
 def _card(row: db.Row, adults: int, transport_options: list[TransportOptionOut]) -> OfferCard:
-    accommodation = None
-    if row["accommodation_name"] is not None:
-        accommodation = AccommodationOut(name=row["accommodation_name"], stars=row["stars"])
-    destination = None
-    if row["destination_name"] is not None:
-        destination = DestinationOut(
-            id=row["destination_id"],
-            name_sr=row["destination_name"],
-            slug=row["destination_slug"],
-            country_code=row["country_code"],
-        )
     return OfferCard(
         offer_id=row["id"],
         title=row["title"],
+        slug=row["slug"],
         url=row["url"],
         last_seen_at=row["last_seen_at"],
         agency=AgencyOut(name=row["agency_name"], slug=row["agency_slug"]),
-        accommodation=accommodation,
-        destination=destination,
-        departure=_departure(row),
+        accommodation=accommodation_out(row),
+        destination=destination_out(row),
+        departure=departure_out(row),
         matching_departures=row["matching_departures"],
-        price=PriceOut(
-            **_price_fields(row, adults), rooms=[RoomOut(**room) for room in row["plan"]]
-        ),
+        price=price_out(row, adults),
         transport_included=row["transport_included"],
         transport_options=transport_options,
     )

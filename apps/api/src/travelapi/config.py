@@ -76,6 +76,10 @@ class Settings(BaseSettings):
     search_max_page_size: int = 100
     search_max_staleness_hours: int = 96
 
+    # Koliko dana se istekao i popunjen termin još prikazuje (docs/decisions/0006, tačka 5).
+    expired_shown_days: int = 7
+    sold_out_shown_days: int = 30
+
     # Koliko sekundi browser sme da čuva odgovor pretrage i predloga destinacija.
     search_cache_seconds: int = 60
 
