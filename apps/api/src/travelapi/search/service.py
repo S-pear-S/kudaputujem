@@ -166,6 +166,8 @@ def search(params: SearchParams, today: date, *, timeout: float | None = None) -
         conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         root = _requested_destination(conn, params)
         accommodation = _requested_accommodation(conn, params)
+        if accommodation is not None:
+            params = params.model_copy(update={"accommodation_id": accommodation.id})
         where, args = _filters(conn, params, today, root)
         shown = _SHOWN.format(where=where)
 
@@ -334,10 +336,16 @@ def _requested_destination(
 def _requested_accommodation(
     conn: psycopg.Connection[db.Row], params: SearchParams
 ) -> RequestedAccommodationOut | None:
+    """Traženi smeštaj, ili onaj u koji je u međuvremenu spojen."""
     if params.accommodation_id is None:
         return None
     row = conn.execute(
-        "SELECT id, name FROM accommodation WHERE id = %(id)s", {"id": params.accommodation_id}
+        """
+        SELECT COALESCE(target.id, a.id) AS id, COALESCE(target.name, a.name) AS name
+        FROM accommodation a LEFT JOIN accommodation target ON target.id = a.merged_into_id
+        WHERE a.id = %(id)s
+        """,
+        {"id": params.accommodation_id},
     ).fetchone()
     if row is None:
         raise NotFoundError("Smeštaj", code="accommodation_not_found")

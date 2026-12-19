@@ -7,7 +7,7 @@ Status: predlog, čeka pregled. Prekretnica M1 (`docs/PLAN.md`).
 | Parametar | Pravilo |
 |---|---|
 | `destinationId` ili `destinationSlug` | opciono, najviše jedan; uključuje sve podređene destinacije; nepoznata daje 404 |
-| `accommodationId` | opciono, umesto mesta (oba daju 422); sve agencije i termini za taj smeštaj; nepoznat daje 404 |
+| `accommodationId` | opciono, umesto mesta (oba daju 422); sve agencije i termini za taj smeštaj; spojen smeštaj daje rezultate onog u koji je spojen; nepoznat daje 404 |
 | `dateFrom`, `dateTo` | opseg datuma **polaska**, oba opciona; prošli polasci nikad ne izlaze |
 | `adults` | 1 do 8, podrazumevano 2 |
 | `transportType`, `boardType` | opciono, vrednosti iz `travelcore.enums` |

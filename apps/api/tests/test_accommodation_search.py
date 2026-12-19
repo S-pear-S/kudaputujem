@@ -326,3 +326,39 @@ def test_nepoznat_smestaj_je_404(client: TestClient) -> None:
 )
 def test_neispravan_zahtev_je_422(client: TestClient, params: dict[str, str]) -> None:
     assert client.get("/api/search", params=params).status_code == 422
+
+
+# ------------------------------------------------------------------------- spojen smeštaj
+
+
+def _join(from_id: int, into_id: int) -> None:
+    """Vlasnik potvrđuje da su isti."""
+    from travelapi import db
+    from travelapi.accommodation.review import confirm_same
+
+    with db.transaction() as conn:
+        row = conn.execute(
+            """
+            INSERT INTO accommodation_proposal (accommodation_id, candidate_id, similarity)
+            VALUES (%(from_id)s, %(into_id)s, 1) RETURNING id
+            """,
+            {"from_id": from_id, "into_id": into_id},
+        ).fetchone()
+        assert row is not None
+        confirm_same(conn, row["id"])
+
+
+def test_stari_link_vodi_na_smestaj_u_koji_je_spojen(client: TestClient) -> None:
+    names = ("Vila Plava Laguna", "Vila Crvena Stena", "Vila Bela Zora")
+    first, second, third = (_ingest(client, n, AccommodationIn(name=n)) for n in names)
+    _join(first, second)
+    for id_ in (first, second):
+        body = _search(client, accommodationId=id_)
+        assert body["accommodation"] == {"id": second, "name": "Vila Crvena Stena"}
+        assert {c["title"] for c in body["data"]} == set(names[:2])
+
+    _join(second, third)  # i smeštaj u koji je spojen može kasnije da se spoji
+    for id_ in (first, second, third):
+        body = _search(client, accommodationId=id_)
+        assert body["accommodation"] == {"id": third, "name": "Vila Bela Zora"}
+        assert body["total"] == 3

@@ -1,7 +1,7 @@
 """Odluka vlasnika o predlogu da su dva smeštaja isti (`docs/decisions/0007-normalizacija.md`).
 
 Odluka odmah važi i za već upisane ponude. Red spojenog smeštaja ostaje u bazi, bez ponuda i
-bez imena, a potvrđen predlog pamti sa čim je spojen.
+bez imena, a `merged_into_id` pamti sa čim je spojen.
 """
 
 from __future__ import annotations
@@ -109,6 +109,15 @@ def _merge(
     conn.execute(
         "UPDATE offer SET accommodation_id = %(into_id)s, updated_at = now()"
         " WHERE accommodation_id = %(from_id)s",
+        params,
+    )
+    # Stari link na rezultate vodi na spojen smeštaj, i kad se spaja više puta zaredom.
+    conn.execute(
+        """
+        UPDATE accommodation SET
+            merged_into_id = %(into_id)s, updated_at = now()
+        WHERE id = %(from_id)s OR merged_into_id = %(from_id)s
+        """,
         params,
     )
     # Ime koje drugi smeštaj već ima od istog izvora ne sme da postoji dva puta.
