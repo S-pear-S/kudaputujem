@@ -88,8 +88,10 @@ _OTHER_AGENCIES = f"""
 """
 
 
-def get_offer(offer_id: int, adults: int, today: date) -> OfferDetail:
-    """`today` zadaje pozivalac, kao u pretrazi."""
+def get_offer(
+    offer_id: int, adults: int, today: date, selected_id: int | None = None
+) -> OfferDetail:
+    """`today` zadaje pozivalac, kao u pretrazi. `selected_id` je termin na koji je kliknuto."""
     with db.transaction() as conn:
         # Termini i cene moraju da budu iz istog stanja i kad ingest upisuje između upita.
         conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
@@ -133,8 +135,9 @@ def get_offer(offer_id: int, adults: int, today: date) -> OfferDetail:
             surcharges[row["departure_id"]].append(_surcharge(row))
         same_accommodation = None
         if rows and offer["accommodation_id"] is not None:
-            # Aktivni termini su prvi u `rows`.
-            same_accommodation = _same_accommodation(conn, offer, rows[0], adults, today)
+            # Bez izabranog prvi u `rows`, a tu su aktivni termini ispred ostalih.
+            compared = next((r for r in rows if r["departure_id"] == selected_id), rows[0])
+            same_accommodation = _same_accommodation(conn, offer, compared, adults, today)
 
     departures = [
         OfferDepartureOut(

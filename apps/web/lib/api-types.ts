@@ -1160,6 +1160,7 @@ export interface operations {
         parameters: {
             query?: {
                 adults?: number;
+                departureId?: number | null;
             };
             header?: never;
             path: {

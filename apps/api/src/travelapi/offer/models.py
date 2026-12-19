@@ -7,6 +7,7 @@ from decimal import Decimal
 from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
+from pydantic.alias_generators import to_camel
 from travelcore.enums import (
     BoardType,
     Payable,
@@ -32,9 +33,11 @@ from ..search.models import (
 class OfferParams(BaseModel):
     """Nepoznat parametar je greška, iz istog razloga kao u pretrazi."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(alias_generator=to_camel, extra="forbid", frozen=True)
 
     adults: int = Field(default=2, ge=1, le=MAX_ADULTS)
+    #: Termin prema kome se porede druge agencije. Ako ga ponuda nema, poredi se prvi aktivan.
+    departure_id: int | None = Field(default=None, ge=1, le=2**63 - 1)
 
 
 class OfferState(StrEnum):

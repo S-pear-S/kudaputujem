@@ -5,17 +5,28 @@ import { fetchOffer, type OfferOutcome } from '@/lib/api';
 
 type PageProps = {
   params: Promise<{ idSlug: string }>;
-  searchParams: Promise<{ adults?: string | string[] }>;
+  searchParams: Promise<{ adults?: string | string[]; departureId?: string | string[] }>;
 };
+
+/** Neispravan parametar je kao da ga nema. */
+function matching(value: string | string[] | undefined, pattern: RegExp): string | undefined {
+  return typeof value === 'string' && pattern.test(value) ? value : undefined;
+}
+
+function selectedDeparture(value: string | string[] | undefined): string | undefined {
+  return matching(value, /^[1-9]\d{0,17}$/);
+}
 
 /** Ponudu određuje samo broj na početku adrese, pa stari link radi i kad agencija promeni naslov. */
 async function load({ params, searchParams }: PageProps): Promise<OfferOutcome> {
   const id = /^(\d+)(-|$)/.exec((await params).idSlug)?.[1];
   if (id === undefined) notFound();
-  const { adults } = await searchParams;
-  const isValid = typeof adults === 'string' && /^[1-8]$/.test(adults);
+  const query = await searchParams;
   // Next spaja isti zahtev iz `generateMetadata` i stranice u jedan.
-  const outcome = await fetchOffer(id, isValid ? adults : undefined);
+  const outcome = await fetchOffer(id, {
+    adults: matching(query.adults, /^[1-8]$/),
+    departureId: selectedDeparture(query.departureId),
+  });
   if (!outcome.ok && (outcome.status === 404 || outcome.status === 422)) notFound();
   return outcome;
 }
@@ -27,10 +38,14 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
 
 export default async function PonudaPage(props: PageProps) {
   const outcome = await load(props);
+  const { departureId } = await props.searchParams;
   return (
     <div className="max-w-4xl mx-auto px-4 py-8">
       {outcome.ok ? (
-        <OfferDetails offer={outcome.offer} />
+        <OfferDetails
+          offer={outcome.offer}
+          selectedId={selectedDeparture(departureId)}
+        />
       ) : (
         <div
           role="alert"

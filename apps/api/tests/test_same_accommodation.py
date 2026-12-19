@@ -180,6 +180,32 @@ def test_poredi_se_prvi_aktivan_termin(client: TestClient) -> None:
     )
 
 
+def test_poredi_se_izabrani_termin(client: TestClient) -> None:
+    second = _JULY + timedelta(days=10)
+    mine = _ingest(client, _MINE, "Moja", _departure(), _departure(second, 200))
+    other = _ingest(client, _OTHER, "Druga", _departure(price=90), _departure(second, 150))
+    first_id, second_id = (
+        d["departureId"] for d in client.get(f"/api/offers/{mine}").json()["departures"]
+    )
+    foreign_id = client.get(f"/api/offers/{other}").json()["departures"][1]["departureId"]
+
+    def compared(**params: Any) -> tuple[int, str, str]:
+        same = _same(client, mine, **params)
+        (found,) = same["offers"]
+        return same["departureId"], found["departure"]["startDate"], found["priceDifference"]
+
+    assert compared(departureId=second_id) == (second_id, "2097-07-11", "-100.00")
+    assert compared(departureId=first_id) == (first_id, "2097-07-01", "-20.00")
+    # Termin koji ova ponuda nema, ili ga više nema: prvi aktivan, kao bez parametra.
+    assert compared(departureId=foreign_id) == compared()
+    assert compared()[0] == first_id
+
+
+def test_neispravan_izabrani_termin(client: TestClient) -> None:
+    for value in ("0", "x", str(2**63)):
+        assert client.get("/api/offers/1", params={"departureId": value}).status_code == 422
+
+
 def test_uz_isteklu_ponudu_nema_razlike(client: TestClient) -> None:
     """Druge ponude su tada najkorisnije, ali sa poslednjom poznatom cenom se ne poredi."""
     mine = _ingest(client, _MINE, "Moja", _departure(is_available=False))

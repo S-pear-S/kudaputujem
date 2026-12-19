@@ -20,7 +20,10 @@ beforeEach(() => {
 
 async function open(
   result: OfferDetail | Response,
-  { idSlug = '1-vila-proba-hanioti', adults }: { idSlug?: string; adults?: string } = {},
+  {
+    idSlug = '1-vila-proba-hanioti',
+    ...query
+  }: { idSlug?: string; adults?: string; departureId?: string | string[] } = {},
 ) {
   fetchMock.mockImplementation(async () =>
     result instanceof Response ? result : Response.json(result),
@@ -28,7 +31,7 @@ async function open(
   render(
     await PonudaPage({
       params: Promise.resolve({ idSlug }),
-      searchParams: Promise.resolve({ adults }),
+      searchParams: Promise.resolve(query),
     }),
   );
 }
@@ -165,6 +168,29 @@ it('svaki termin ima link ka sajtu agencije', async () => {
   }
 });
 
+describe('izabrani termin', () => {
+  const two = () => detail({ departures: [departure(), departure({ departureId: 11 })] });
+  const marked = () =>
+    screen.queryAllByText('Izabrani termin').map((label) => label.closest('article')?.id);
+
+  it('oznaku nosi samo termin iz adrese, a strana ne skače na njega', async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    await open(two(), { departureId: '11' });
+    expect(marked()).toEqual(['termin-11']);
+    expect(term(11).getAttribute('aria-current')).toBe('true');
+    expect(term(10).getAttribute('aria-current')).toBeNull();
+    expect(scroll).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it.each([undefined, '99', 'x', '', ['10', '11']])('departureId=%s: nema oznake', async (id) => {
+    await open(two(), { departureId: id });
+    expect(marked()).toEqual([]);
+    expect(term(10)).toBeTruthy();
+  });
+});
+
 describe('isti smeštaj kod drugih agencija', () => {
   const HEADING = 'Isti smeštaj kod drugih agencija';
   const section = () =>
@@ -179,7 +205,7 @@ describe('isti smeštaj kod drugih agencija', () => {
     expect(section().textContent).toContain('Isti termin i uslovi');
     const link = (name: string) =>
       within(section()).getByRole('link', { name }).getAttribute('href');
-    expect(link('Druga agencija')).toBe('/ponuda/3-vila-proba?adults=2');
+    expect(link('Druga agencija')).toBe('/ponuda/3-vila-proba?adults=2&departureId=30');
     expect(link('Na sajt: Druga agencija, Vila Proba')).toBe('https://druga.example/vila-proba');
   });
 
@@ -227,8 +253,12 @@ describe('adresa', () => {
     ['1-vila-proba-hanioti', '4', '/api/offers/1?adults=4'],
     ['1', undefined, '/api/offers/1'],
     ['1-a', '99', '/api/offers/1'],
-  ])('%s uz adults=%s', async (idSlug, adults, path) => {
-    await open(detail(), { idSlug, adults });
+    ['1', '4', '/api/offers/1?adults=4&departureId=11', '11'],
+    ['1', undefined, '/api/offers/1?departureId=11', '11'],
+    ['1', undefined, '/api/offers/1', '0'],
+    ['1', undefined, '/api/offers/1', '9'.repeat(30)],
+  ])('%s uz adults=%s: %s', async (idSlug, adults, path, departureId = undefined) => {
+    await open(detail(), { idSlug, adults, departureId });
     expect(fetchMock.mock.calls[0][0]).toMatch(new RegExp(`${path.replace('?', '\\?')}$`));
   });
 

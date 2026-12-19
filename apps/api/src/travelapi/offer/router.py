@@ -22,7 +22,7 @@ def offer(
     today: Annotated[date, Depends(today_in_belgrade)],
     response: Response,
 ) -> OfferDetail:
-    result = service.get_offer(offer_id, params.adults, today)
+    result = service.get_offer(offer_id, params.adults, today, params.departure_id)
     response.headers["Cache-Control"] = f"public, max-age={settings.search_cache_seconds}"
     response.headers["Vary"] = "Origin"
     return result

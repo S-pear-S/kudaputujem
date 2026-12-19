@@ -77,9 +77,16 @@ export async function fetchOffers(params: SearchParams): Promise<SearchOutcome> 
 
 export type OfferOutcome = { ok: true; offer: OfferDetail } | { ok: false; status: number | null };
 
-/** `adults` izostaje kad nije zadat; tada API računa za podrazumevani broj. */
-export async function fetchOffer(id: string, adults?: string): Promise<OfferOutcome> {
-  const url = `${API_BASE_URL}/api/offers/${id}${adults ? `?adults=${adults}` : ''}`;
+/** Šta nije zadato izostaje; tada API uzima podrazumevani broj odraslih i prvi aktivan termin. */
+export async function fetchOffer(
+  id: string,
+  { adults, departureId }: { adults?: string; departureId?: string } = {},
+): Promise<OfferOutcome> {
+  const query = new URLSearchParams({
+    ...(adults && { adults }),
+    ...(departureId && { departureId }),
+  }).toString();
+  const url = `${API_BASE_URL}/api/offers/${id}${query && `?${query}`}`;
   try {
     const res = await fetch(url, { cache: NO_STORE });
     if (!res.ok) {

@@ -25,8 +25,15 @@ const NOTICE: Partial<Record<OfferDetail['state'], [string, string]>> = {
   STALE: ['Podaci o ovoj ponudi su zastareli', 'Zato ne prikazujemo cenu.'],
 };
 
-/** Prazan odeljak se ne prikazuje: to što agencija nešto ne navodi ne znači da nije uključeno. */
-export default function OfferDetails({ offer }: { offer: OfferDetail }) {
+/** Prazan odeljak se ne prikazuje: to što agencija nešto ne navodi ne znači da nije uključeno.
+ * `selectedId` je termin iz adrese; ako ga ponuda više nema, nijedan nije označen. */
+export default function OfferDetails({
+  offer,
+  selectedId,
+}: {
+  offer: OfferDetail;
+  selectedId?: string;
+}) {
   const { accommodation, agency, destination } = offer;
   const notice = NOTICE[offer.state];
   const hasDetails = offer.state !== 'GONE' && offer.state !== 'STALE';
@@ -89,7 +96,12 @@ export default function OfferDetails({ offer }: { offer: OfferDetail }) {
             </p>
             <div className="space-y-4">
               {offer.departures.map((departure) => (
-                <Departure key={departure.departureId} departure={departure} offer={offer} />
+                <Departure
+                  key={departure.departureId}
+                  departure={departure}
+                  offer={offer}
+                  isSelected={String(departure.departureId) === selectedId}
+                />
               ))}
             </div>
           </section>
@@ -114,7 +126,15 @@ export default function OfferDetails({ offer }: { offer: OfferDetail }) {
   );
 }
 
-function Departure({ departure, offer }: { departure: OfferDeparture; offer: OfferDetail }) {
+function Departure({
+  departure,
+  offer,
+  isSelected,
+}: {
+  departure: OfferDeparture;
+  offer: OfferDetail;
+  isSelected: boolean;
+}) {
   const { estimate, state } = departure;
   const board = BOARD_LABEL[departure.boardType];
   const label = STATE_LABEL[state];
@@ -122,7 +142,10 @@ function Departure({ departure, offer }: { departure: OfferDeparture; offer: Off
   return (
     <article
       id={`termin-${departure.departureId}`}
-      className="border border-slate-200 rounded-xl p-4 space-y-3"
+      aria-current={isSelected || undefined}
+      className={`border rounded-xl p-4 space-y-3 ${
+        isSelected ? 'border-blue-600 ring-1 ring-blue-600' : 'border-slate-200'
+      }`}
     >
       <div className="flex flex-col sm:flex-row sm:justify-between gap-2">
         <div>
@@ -131,6 +154,11 @@ function Departure({ departure, offer }: { departure: OfferDeparture; offer: Off
             {label && (
               <span className="ml-2 px-2 py-0.5 rounded bg-slate-100 text-xs font-medium text-slate-600">
                 {label}
+              </span>
+            )}
+            {isSelected && (
+              <span className="ml-2 px-2 py-0.5 rounded bg-blue-600 text-xs font-medium text-white">
+                Izabrani termin
               </span>
             )}
           </h3>
