@@ -111,13 +111,14 @@ def _rows(number: int = 1) -> dict[date, dict[str, Any]]:
 
 
 def _found(client: TestClient) -> dict[str, int]:
-    """Termini koje pretraga vraća: prvi termin i broj termina po ponudi."""
+    """Aktivne ponude iz pretrage: prvi termin i broj termina po ponudi."""
     params = {"dateFrom": "2098-01-01", "dateTo": "2098-12-31", "adults": 2}
     response = client.get("/api/search", params=params)
     assert response.status_code == 200, response.text
     return {
         card["departure"]["startDate"]: card["matchingDepartures"]
         for card in response.json()["data"]
+        if card["state"] == "ACTIVE"
     }
 
 
