@@ -255,9 +255,8 @@ def test_destinacija_ukljucuje_podredjena_mesta(client: TestClient) -> None:
     def found(slug: str) -> set[str]:
         return set(_titles(_search(client, destinationSlug=slug, adults=4)))
 
-    ridos = {RIDOS_OWN, RIDOS_BUS}
-    assert found("halkidiki") == {PENNY, *ridos}
-    assert found("sitonija") == found("neos-marmaras") == ridos
+    assert found("halkidiki") == {PENNY, RIDOS_BUS}
+    assert found("sitonija") == found("neos-marmaras") == {RIDOS_BUS}
     assert found("hanioti") == {PENNY}
 
 
@@ -280,7 +279,7 @@ def test_destinacija_po_id_isto_kao_po_slugu(client: TestClient) -> None:
     assert row is not None
     by_id = _search(client, destinationId=row[0], adults=4)
     assert by_id == _search(client, destinationSlug="halkidiki", adults=4)
-    assert by_id["total"] == 3
+    assert by_id["total"] == 2
 
 
 @pytest.mark.parametrize("params", [{"destinationSlug": "nema-me"}, {"destinationId": 2**62}])
@@ -341,8 +340,19 @@ def _bus(title: str, *starts: date, destination: str = "Halkidiki", **changes: A
     )
 
 
+@pytest.fixture
+def without_ridos_bus(catalog: str) -> str:
+    """Agencija za Ridos house nudi samo smeštaj. Daje isti sufiks kao `catalog`."""
+    with _db() as conn:
+        conn.execute("UPDATE offer SET is_active = FALSE WHERE title = %s", (RIDOS_BUS,))
+    return catalog
+
+
 def _ridos_own(client: TestClient, **params: object) -> dict[str, Any]:
-    """Četvoro u Ridos house sopstvenim prevozom: najjeftiniji termin je 07.09. do 17.09."""
+    """Četvoro u Ridos house sopstvenim prevozom: najjeftiniji termin je 07.09. do 17.09.
+
+    U načinu AGENCY red postoji samo uz `without_ridos_bus`.
+    """
     body = _search(client, destinationSlug="neos-marmaras", adults=4, **params)
     (card,) = [c for c in body["data"] if c["title"] == RIDOS_OWN]
     assert (card["departure"]["startDate"], card["departure"]["endDate"]) == (
@@ -352,25 +362,28 @@ def _ridos_own(client: TestClient, **params: object) -> dict[str, Any]:
     return dict(card)
 
 
-def test_prevoz_druge_agencije_uz_smestaj(client: TestClient, catalog: str) -> None:
+def test_prevoz_druge_agencije_uz_smestaj(client: TestClient, without_ridos_bus: str) -> None:
     _ingest(
         client,
         "oktopod-grcka",
         [
             _bus("Bus na dan polaska", date(2026, 9, 7)),
             _bus("Bus poslednjeg dana", date(2026, 9, 17)),
-            _bus("Bus dan ranije", date(2026, 9, 6)),
+            _bus("Bus noć ranije", date(2026, 9, 6)),
+            _bus("Bus dva dana ranije", date(2026, 9, 5)),
             _bus("Bus dan posle", date(2026, 9, 18)),
             _bus("Bus za susedno mesto", date(2026, 9, 7), destination="Hanioti"),
         ],
-        catalog,
+        without_ridos_bus,
     )
-    _ingest(client, "soleazur-grcka", [_bus("Bus iste agencije", date(2026, 9, 7))], catalog)
+    same_agency = _bus("Bus iste agencije", date(2026, 9, 7))
+    _ingest(client, "soleazur-grcka", [same_agency], without_ridos_bus)
 
     card = _ridos_own(client)
     assert card["transportIncluded"] is False
     assert card["price"]["totalAmount"] == "836.00"  # bez prevoza, ne sabira se
-    first, last = card["transportOptions"]
+    night, first, last = card["transportOptions"]
+    assert (night["title"], night["departure"]["startDate"]) == ("Bus noć ranije", "2026-09-06")
     assert (first["title"], last["title"]) == ("Bus na dan polaska", "Bus poslednjeg dana")
     assert first["url"] == "https://primer.rs/bus"
     assert first["agency"]["slug"] == "oktopod-travel"
@@ -386,26 +399,48 @@ def test_prevoz_druge_agencije_uz_smestaj(client: TestClient, catalog: str) -> N
 
 
 def test_iz_jedne_ponude_prevoza_uzima_se_prvi_polazak_u_terminu(
-    client: TestClient, catalog: str
+    client: TestClient, without_ridos_bus: str
 ) -> None:
     starts = [date(2026, 9, 1), date(2026, 9, 10), date(2026, 9, 8)]
-    _ingest(client, "oktopod-grcka", [_bus("Redovna linija", *starts)], catalog)
+    _ingest(client, "oktopod-grcka", [_bus("Redovna linija", *starts)], without_ridos_bus)
     (option,) = _ridos_own(client)["transportOptions"]
     assert option["departure"]["startDate"] == "2026-09-08"
 
 
+def test_nocni_polazak_vazi_i_kad_je_pre_trazenog_datuma(
+    client: TestClient, without_ridos_bus: str
+) -> None:
+    _ingest(client, "oktopod-grcka", [_bus("Noćni", date(2026, 9, 6))], without_ridos_bus)
+    (option,) = _ridos_own(client, dateFrom="2026-09-07")["transportOptions"]
+    assert option["title"] == "Noćni"
+
+
+def test_nocni_polazak_koji_je_prosao_se_ne_nudi(
+    client: TestClient, without_ridos_bus: str
+) -> None:
+    """Smeštaj počinje danas, a autobus je krenuo juče."""
+    from travelapi.app import app
+    from travelapi.search.router import today_in_belgrade
+
+    starts = [date(2026, 9, 6), date(2026, 9, 7)]
+    _ingest(client, "oktopod-grcka", [_bus("Redovna linija", *starts)], without_ridos_bus)
+    app.dependency_overrides[today_in_belgrade] = lambda: date(2026, 9, 7)
+    (option,) = _ridos_own(client)["transportOptions"]
+    assert option["departure"]["startDate"] == "2026-09-07"
+
+
 def test_prevoz_bez_cene_za_trazeni_broj_se_ipak_prikazuje(
-    client: TestClient, catalog: str
+    client: TestClient, without_ridos_bus: str
 ) -> None:
     double = _bus("Bus", date(2026, 9, 7))
     double.departures[0].prices[0].capacity_adults = 3
-    _ingest(client, "oktopod-grcka", [double], catalog)
+    _ingest(client, "oktopod-grcka", [double], without_ridos_bus)
     (option,) = _ridos_own(client)["transportOptions"]
     assert option["price"] is None
 
 
-def test_iskljucen_izvor_ne_daje_ni_prevoz(client: TestClient, catalog: str) -> None:
-    _ingest(client, "oktopod-grcka", [_bus("Bus", date(2026, 9, 7))], catalog)
+def test_iskljucen_izvor_ne_daje_ni_prevoz(client: TestClient, without_ridos_bus: str) -> None:
+    _ingest(client, "oktopod-grcka", [_bus("Bus", date(2026, 9, 7))], without_ridos_bus)
     assert len(_ridos_own(client)["transportOptions"]) == 1
     try:
         with _db() as conn:
@@ -422,17 +457,98 @@ def test_nacin_prevoza_bira_ponude(client: TestClient, catalog: str) -> None:
     agency = _search(client, destinationSlug="halkidiki", adults=4)
     assert agency == _search(client, destinationSlug="halkidiki", adults=4, transportMode="AGENCY")
     # Sam prevoz nije red rezultata, ni u spisku ni u zbiru.
-    assert set(_titles(agency)) == {PENNY, RIDOS_OWN, RIDOS_BUS}
-    assert agency["total"] == 3
-    with_transport = {c["title"]: c["transportIncluded"] for c in agency["data"]}
-    assert with_transport == {PENNY: True, RIDOS_OWN: False, RIDOS_BUS: True}
-    assert all(not c["transportOptions"] for c in agency["data"] if c["transportIncluded"])
+    # Ridos house izlazi jednom: agencija za iste termine nudi i autobus.
+    assert sorted(_titles(agency)) == sorted([PENNY, RIDOS_BUS])
+    assert (agency["total"], agency["unpricedOffers"]) == (2, 0)
+    assert all(c["transportIncluded"] and not c["transportOptions"] for c in agency["data"])
 
     own = _search(client, destinationSlug="halkidiki", adults=4, transportMode="OWN")
     (card,) = own["data"]
     assert (card["title"], card["price"]["totalAmount"]) == (RIDOS_OWN, "836.00")
     assert (card["transportIncluded"], card["transportOptions"]) == (False, [])
     assert own["total"] == 1
+
+
+@pytest.mark.usefixtures("catalog")
+@pytest.mark.parametrize(
+    "change",
+    [
+        pytest.param(
+            "UPDATE departure SET start_date = start_date + 1, end_date = end_date + 1 "
+            "WHERE offer_id IN (SELECT id FROM offer WHERE title = %s)",
+            id="drugi datum",
+        ),
+        pytest.param(
+            "UPDATE departure SET end_date = end_date + 1, nights = nights + 1 "
+            "WHERE offer_id IN (SELECT id FROM offer WHERE title = %s)",
+            id="drugi broj nocenja",
+        ),
+        pytest.param(
+            "UPDATE offer SET accommodation_id = NULL WHERE title = %s", id="drugi smestaj"
+        ),
+        pytest.param(
+            "UPDATE offer SET agency_id = (SELECT id FROM agency WHERE slug = 'oktopod-travel') "
+            "WHERE title = %s",
+            id="druga agencija",
+        ),
+        pytest.param(
+            "UPDATE offer SET last_seen_at = now() - interval '97 hours' WHERE title = %s",
+            id="zastarela",
+        ),
+        pytest.param(
+            "UPDATE departure SET is_available = FALSE "
+            "WHERE offer_id IN (SELECT id FROM offer WHERE title = %s)",
+            id="nedostupna",
+        ),
+        pytest.param(
+            "DELETE FROM departure_price_index "
+            "WHERE offer_id IN (SELECT id FROM offer WHERE title = %s)",
+            id="bez cene",
+        ),
+    ],
+)
+def test_smestaj_ostaje_u_agency_kad_nema_odgovarajuceg_prevoza(
+    client: TestClient, change: str
+) -> None:
+    """Red bez prevoza sklanja samo prikaziva ponuda iste agencije, smeštaja i termina."""
+    assert RIDOS_OWN not in _titles(_search(client, destinationSlug="sitonija", adults=4))
+    with _db() as conn:
+        conn.execute(change.replace("%s", f"'{RIDOS_BUS}' AND is_active"))
+    assert RIDOS_OWN in _titles(_search(client, destinationSlug="sitonija", adults=4))
+
+
+@pytest.mark.usefixtures("catalog")
+def test_prevoz_iz_iskljucenog_izvora_ne_sklanja_smestaj(client: TestClient) -> None:
+    """Ista agencija, a autobus dolazi iz drugog, isključenog izvora."""
+    slug = f"iskljucen-{uuid.uuid4().hex[:8]}"
+    move = "UPDATE offer SET source_id = (SELECT id FROM source WHERE slug = %s) WHERE title = %s"
+    try:
+        with _db() as conn:
+            conn.execute(
+                "INSERT INTO source "
+                "(agency_id, slug, label, base_url, adapter_key, product_kind, is_enabled) "
+                "SELECT agency_id, %s, label, base_url, adapter_key, product_kind, FALSE "
+                "FROM source WHERE slug = 'soleazur-grcka'",
+                (slug,),
+            )
+            conn.execute(move, (slug, RIDOS_BUS))
+        assert _titles(_search(client, destinationSlug="sitonija", adults=4)) == [RIDOS_OWN]
+    finally:
+        with _db() as conn:
+            conn.execute(move, ("soleazur-grcka", RIDOS_BUS))
+            conn.execute("DELETE FROM source WHERE slug = %s", (slug,))
+
+
+@pytest.mark.usefixtures("catalog")
+def test_sklanja_se_samo_termin_koji_ima_prevoz(client: TestClient) -> None:
+    with _db() as conn:
+        conn.execute(
+            "UPDATE departure SET is_available = FALSE WHERE start_date = '2026-09-07' "
+            "AND offer_id IN (SELECT id FROM offer WHERE title = %s AND is_active)",
+            (RIDOS_BUS,),
+        )
+    card = _ridos_own(client)
+    assert card["matchingDepartures"] == 1
 
 
 @pytest.mark.usefixtures("catalog")

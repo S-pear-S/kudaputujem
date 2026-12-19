@@ -49,6 +49,23 @@ _VISIBLE = """
 # Cena ne sadrži prevoz: samo smeštaj, ili aranžman sa sopstvenim prevozom.
 _WITHOUT_TRANSPORT = "(o.product_kind = 'ACCOMMODATION' OR d.transport_type IN ('OWN', 'NONE'))"
 
+# Ista agencija za isti smeštaj i termin nudi i svoj prevoz. Računa se samo ponuda koja može
+# da izađe u rezultatu, sa cenom za isti broj odraslih: inače bi smeštaj nestao bez zamene.
+_SAME_AGENCY_TRANSPORT = """
+    EXISTS (
+        SELECT 1
+        FROM offer o2
+        JOIN source s2 ON s2.id = o2.source_id
+        JOIN departure d2 ON d2.offer_id = o2.id
+        JOIN departure_price_index i2 ON i2.departure_id = d2.id AND i2.pax = %(adults)s
+        WHERE o2.agency_id = o.agency_id AND o2.accommodation_id = o.accommodation_id
+          AND d2.start_date = d.start_date AND d2.nights = d.nights
+          AND o2.product_kind = 'PACKAGE' AND d2.transport_type NOT IN ('OWN', 'NONE')
+          AND o2.is_active AND s2.is_enabled AND d2.is_available
+          AND o2.last_seen_at >= now() - make_interval(hours => %(max_staleness_hours)s)
+    )
+"""
+
 _HAS_MANDATORY_SURCHARGES = """
     EXISTS (
         SELECT 1 FROM surcharge x
@@ -147,6 +164,7 @@ def _filters(
     args: dict[str, Any] = {
         "adults": params.adults,
         "max_staleness_hours": settings.search_max_staleness_hours,
+        "today": today,
         "date_from": max(today, params.date_from or today),
     }
     if params.date_to is not None:
@@ -154,6 +172,8 @@ def _filters(
         args["date_to"] = params.date_to
     if params.transport_mode is TransportMode.OWN:
         conditions.append(_WITHOUT_TRANSPORT)
+    else:
+        conditions.append(f"NOT ({_WITHOUT_TRANSPORT} AND {_SAME_AGENCY_TRANSPORT})")
     if params.transport_type is not None:
         conditions.append("d.transport_type = %(transport_type)s")
         args["transport_type"] = params.transport_type.value
@@ -191,7 +211,7 @@ def _transport_options(
     """Prevoz drugih agencija za date termine, po `departure_id`.
 
     Pravilo i njegova ograničenja: docs/design/search-v1.md, odeljak 8. Iz svake ponude
-    prevoza uzima se prvi polazak koji pada u dane termina.
+    prevoza uzima se prvi polazak od noći pre početka do poslednjeg dana termina.
     """
     if not departure_ids:
         return {}
@@ -223,7 +243,8 @@ def _transport_options(
                 WHERE {_VISIBLE}
                   AND o.product_kind = 'TRANSPORT'
                   AND o.agency_id <> shown.agency_id
-                  AND d.start_date BETWEEN shown.start_date AND shown.end_date
+                  AND d.start_date BETWEEN shown.start_date - 1 AND shown.end_date
+                  AND d.start_date >= %(today)s
                   AND o.destination_id IN (
                       SELECT u.id FROM upward u WHERE u.root = shown.destination_id
                   )
