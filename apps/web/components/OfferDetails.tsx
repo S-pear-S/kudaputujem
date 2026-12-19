@@ -86,7 +86,7 @@ export default function OfferDetails({ offer }: { offer: OfferDetail }) {
             </p>
             <div className="space-y-4">
               {offer.departures.map((departure) => (
-                <Departure key={departure.departureId} departure={departure} />
+                <Departure key={departure.departureId} departure={departure} offer={offer} />
               ))}
             </div>
           </section>
@@ -107,7 +107,7 @@ export default function OfferDetails({ offer }: { offer: OfferDetail }) {
   );
 }
 
-function Departure({ departure }: { departure: OfferDeparture }) {
+function Departure({ departure, offer }: { departure: OfferDeparture; offer: OfferDetail }) {
   const { estimate, state } = departure;
   const board = BOARD_LABEL[departure.boardType];
   const label = STATE_LABEL[state];
@@ -160,6 +160,10 @@ function Departure({ departure }: { departure: OfferDeparture }) {
           ) : (
             <p className="text-xs text-slate-500">Nema procene za traženi broj odraslih</p>
           )}
+          <SiteLink
+            url={offer.url}
+            label={`Na sajt: ${offer.agency.name}, termin ${formatDate(departure.startDate)}`}
+          />
         </div>
       </div>
 

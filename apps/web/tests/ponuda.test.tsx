@@ -156,6 +156,15 @@ describe('istekla i popunjena', () => {
   });
 });
 
+it('svaki termin ima link ka sajtu agencije', async () => {
+  const later = departure({ departureId: 11, startDate: '2099-08-01', endDate: '2099-08-11' });
+  await open(detail({ departures: [departure(), later] }));
+  for (const id of [10, 11]) {
+    const link = within(term(id)).getByRole('link', { name: /^Na sajt: Prva agencija, termin/ });
+    expect(link.getAttribute('href')).toBe('https://agencija.example/vila-proba');
+  }
+});
+
 describe('adresa', () => {
   it.each([
     ['1-vila-proba-hanioti', '4', '/api/offers/1?adults=4'],
