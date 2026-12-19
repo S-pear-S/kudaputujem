@@ -25,18 +25,23 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 _REPO_ROOT_ENV = Path(__file__).resolve().parents[4] / ".env"
 
 
-def is_preview_database(database_url: str) -> bool:
-    """Da li adresa vodi na `postgres-preview` iz docker-compose.yml, i samo na njega.
+def is_local_database(database_url: str, *, port: str, dbname: str) -> bool:
+    """Da li adresa vodi na tu bazu na ovom računaru, i samo na nju.
 
     Port mora da piše: bez njega libpq ide na 5432, gde je razvojna baza.
     """
     info = conninfo_to_dict(database_url)
     return (
         info.get("host") in ("localhost", "127.0.0.1")
-        and info.get("port") == "5435"
-        and info.get("dbname") == "kudaputujem_preview"
+        and info.get("port") == port
+        and info.get("dbname") == dbname
         and "hostaddr" not in info
     )
+
+
+def is_preview_database(database_url: str) -> bool:
+    """`postgres-preview` iz docker-compose.yml."""
+    return is_local_database(database_url, port="5435", dbname="kudaputujem_preview")
 
 
 class Settings(BaseSettings):

@@ -23,6 +23,7 @@ needs_db = pytest.mark.skipif(not DATABASE_URL, reason="nema DATABASE_URL")
 
 _ROOT = Path(__file__).resolve().parents[3]
 _SCRIPT = _ROOT / "apps" / "api" / "scripts" / "preview_seed.py"
+_LOAD_SCRIPT = _SCRIPT.with_name("load_seed.py")
 _GUIDE = _ROOT / "docs" / "PREGLED.md"
 
 # Nalog ne postoji ni u jednoj bazi: ni pokvarena provera ne bi stigla do razvojnih podataka.
@@ -47,12 +48,14 @@ _WRONG_DATABASES = [
 ]
 
 
-def _run_script(database_url: str | None) -> subprocess.CompletedProcess[str]:
+def _run_script(
+    database_url: str | None, script: Path = _SCRIPT, *args: str
+) -> subprocess.CompletedProcess[str]:
     env = {k: v for k, v in os.environ.items() if k != "DATABASE_URL"}
     if database_url is not None:
         env["DATABASE_URL"] = database_url
     return subprocess.run(
-        [sys.executable, str(_SCRIPT)],
+        [sys.executable, str(script), *args],
         env={**env, "PYTHONIOENCODING": "utf-8"},
         capture_output=True,
         text=True,
@@ -94,6 +97,23 @@ def test_guide_uses_preview_database() -> None:
     assert f"POSTGRES_DB: {url.path.lstrip('/')}\n" in service
     assert f"POSTGRES_USER: {url.username}\n" in service
     assert f"POSTGRES_PASSWORD: {url.password}\n" in service
+
+
+@pytest.mark.parametrize(
+    "database_url",
+    [
+        "postgresql://niko:niko@localhost:5432/kudaputujem",
+        "postgresql://niko:niko@localhost:5433/kudaputujem_test",
+        "postgresql://niko:niko@localhost:5435/kudaputujem_preview",
+        "postgresql://niko:niko@localhost:5432/kudaputujem_load",
+        None,
+    ],
+)
+def test_load_script_refuses_other_databases(database_url: str | None) -> None:
+    """Skripta za merenje brzine prvo briše sve ponude, pa pogrešna baza znači gubitak podataka."""
+    result = _run_script(database_url, _LOAD_SCRIPT, "1")
+    assert result.returncode == 1
+    assert "Odbijeno" in result.stderr
 
 
 def test_preview_today_is_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
