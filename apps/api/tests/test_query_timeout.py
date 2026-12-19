@@ -38,17 +38,38 @@ def _slow_down(monkeypatch: pytest.MonkeyPatch, path: str) -> None:
         monkeypatch.setattr("travelapi.click.service._TARGET", f"SELECT {_SLOW}")
 
 
+def _slow_queries() -> list[str]:
+    """Upiti koji upravo spavaju, po stanju u bazi: tekst dugog upita Postgres skrati, pa se
+    `pg_sleep` u njemu ne vidi."""
+    from travelapi import db
+
+    with db.transaction() as conn:
+        rows = conn.execute(
+            """
+            SELECT query FROM pg_stat_activity
+            WHERE state = 'active' AND wait_event = 'PgSleep' AND datname = current_database()
+            """
+        ).fetchall()
+    return [row["query"] for row in rows]
+
+
 @pytest.mark.parametrize("path", ["/api/search", "/api/offers/1", "/api/destinations?q=a", "/go/1"])
 def test_spor_upit_se_prekida_i_daje_503(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, path: str
 ) -> None:
     from travelapi import db
 
-    with monkeypatch.context() as slow:
+    with monkeypatch.context() as slow, ThreadPoolExecutor(1) as executor:
         _slow_down(slow, path)
         started = time.monotonic()
-        response = client.get(path)
+        asked = executor.submit(client.get, path)
+        while not (running := _slow_queries()):
+            assert not asked.done(), "spor upit se nije ni pokrenuo"
+        response = asked.result()
         assert time.monotonic() - started < 5
+    # Radio je baš upit te rute, sa uslovom koji spava unutar njega.
+    (query,) = running
+    assert ("matching AS" in query) is path.startswith("/api/search")
     assert response.status_code == 503
     body = response.json()
     assert (body["code"], body["error"]) == (
@@ -58,15 +79,8 @@ def test_spor_upit_se_prekida_i_daje_503(
     assert "cache-control" not in response.headers
 
     # Upit ne nastavlja da radi u bazi, a veza je slobodna i rok ne ostaje na njoj.
+    assert _slow_queries() == []
     with db.transaction() as conn:
-        running = conn.execute(
-            """
-            SELECT count(*) AS n FROM pg_stat_activity
-            WHERE state = 'active' AND query LIKE '%pg_sleep(20)%' AND pid <> pg_backend_pid()
-              AND datname = current_database()
-            """
-        ).fetchone()
-        assert running == {"n": 0}
         assert conn.execute("SHOW statement_timeout").fetchone() == {"statement_timeout": "0"}
     assert client.get("/api/search").status_code == 200
 
@@ -123,21 +137,6 @@ def _slow_down_searches(monkeypatch: pytest.MonkeyPatch, *, narrow: bool) -> Non
     monkeypatch.setattr(service, "_filters", filters)
 
 
-def _running_slow_queries() -> int:
-    from travelapi import db
-
-    with db.transaction() as conn:
-        row = conn.execute(
-            """
-            SELECT count(*) AS n FROM pg_stat_activity
-            WHERE state = 'active' AND wait_event = 'PgSleep' AND datname = current_database()
-            """
-        ).fetchone()
-    assert row is not None
-    n: int = row["n"]
-    return n
-
-
 def test_pretrage_bez_mesta_ostavljaju_tri_veze_ostalim_pretragama(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -154,7 +153,7 @@ def test_pretrage_bez_mesta_ostavljaju_tri_veze_ostalim_pretragama(
     with ThreadPoolExecutor(10) as executor:
         broad = [executor.submit(client.get, "/api/search") for _ in range(10)]
         time.sleep(1)
-        assert _running_slow_queries() == 3
+        assert len(_slow_queries()) == 3
         started = time.monotonic()
         codes = [
             client.get("/api/search", params=params).status_code
@@ -178,4 +177,4 @@ def test_pretrage_sa_mestom_smeju_svih_sest_veza(
         for _ in range(10):
             executor.submit(client.get, "/api/search?destinationSlug=hanioti")
         time.sleep(1)
-        assert _running_slow_queries() == 6
+        assert len(_slow_queries()) == 6
