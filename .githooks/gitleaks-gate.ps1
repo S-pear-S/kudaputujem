@@ -1,8 +1,6 @@
-# Kapija protiv upisa tajni. Jedna skripta, dva pozivaoca:
-#   1. agentov `PreToolUse` hook na `Write|Edit` (lokalno podesavanje, nije u repou)
-#      -> bez argumenata, cita JSON dogadjaja sa stdin-a
-#   2. git hook `.githooks/pre-commit`, pri svakom `git commit`
-#      -> sa `-PreCommit`, skenira samo staged izmene
+# Kapija protiv upisa tajni za agentov `PreToolUse` hook na `Write|Edit` (lokalno
+# podesavanje, nije u repou). Cita JSON dogadjaja sa stdin-a. Commit cuva posebna kapija,
+# `.githooks/pre-commit`.
 #
 # Fail-closed po konstrukciji: sve sto nije dokazano dobro zavrsava se sa `exit 2`,
 # jer `PreToolUse` blokira SAMO izlaznim kodom 2. Kod 1 ne blokira, propusta.
@@ -20,8 +18,6 @@
 #
 # `-ExecutionPolicy Bypass` se NE koristi: `LocalMachine` je `RemoteSigned`, pa se
 # lokalna skripta pokrece bez njega.
-param([switch]$PreCommit)
-
 function Deny([string]$Message) {
     [Console]::Error.WriteLine($Message)
     exit 2
@@ -29,18 +25,6 @@ function Deny([string]$Message) {
 
 if (-not (Get-Command gitleaks -ErrorAction SilentlyContinue)) {
     Deny "gitleaks nije na PATH-u. Kapija se ne moze izvrsiti, upis odbijen."
-}
-
-if ($PreCommit) {
-    $repo = git rev-parse --show-toplevel 2>$null
-    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($repo)) {
-        Deny "Nisam u git repozitorijumu. Kapija se ne moze izvrsiti, commit odbijen."
-    }
-    gitleaks git --pre-commit --staged --redact --no-banner "$repo"
-    if ($LASTEXITCODE -ne 0) {
-        Deny "Gitleaks nasao tajnu u staged izmenama. Commit odbijen."
-    }
-    exit 0
 }
 
 # Hook: JSON dogadjaja sa stdin-a. UTF-8 u oba smera, inace PowerShell 5.1 pretvara
