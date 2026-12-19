@@ -14,6 +14,15 @@ CLICKS = """
      WHERE k.offer_id = {offer} AND k.created_at >= now() - interval '30 days') AS clicks
 """
 
+_TARGET = """
+    SELECT o.id AS offer_id, o.agency_id, o.url
+    FROM departure d
+    JOIN offer o ON o.id = d.offer_id
+    JOIN source s ON s.id = o.source_id AND s.is_enabled
+    JOIN agency a ON a.id = o.agency_id AND a.is_active
+    WHERE d.id = %(departure_id)s
+"""
+
 _HTTP = re.compile(r"https?://[^\s/]", re.IGNORECASE)
 
 
@@ -28,25 +37,15 @@ class Target:
 def find_target(departure_id: int) -> Target:
     """Odredište je uvek adresa iz baze. Istekao termin i dalje vodi na sajt agencije, a
     isključen izvor ili agencija ne (ADR 0006)."""
-    with db.transaction() as conn:
-        row = conn.execute(
-            """
-            SELECT o.id AS offer_id, o.agency_id, o.url
-            FROM departure d
-            JOIN offer o ON o.id = d.offer_id
-            JOIN source s ON s.id = o.source_id AND s.is_enabled
-            JOIN agency a ON a.id = o.agency_id AND a.is_active
-            WHERE d.id = %(departure_id)s
-            """,
-            {"departure_id": departure_id},
-        ).fetchone()
+    with db.public_transaction() as conn:
+        row = conn.execute(_TARGET, {"departure_id": departure_id}).fetchone()
     if row is None or not _HTTP.match(row["url"]):
         raise NotFoundError("Ponuda", code="offer_not_found")
     return Target(departure_id=departure_id, **row)
 
 
 def record(target: Target) -> None:
-    with db.transaction() as conn:
+    with db.public_transaction() as conn:
         conn.execute(
             """
             INSERT INTO offer_click (offer_id, agency_id, departure_id)

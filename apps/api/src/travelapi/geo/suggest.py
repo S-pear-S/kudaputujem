@@ -87,7 +87,7 @@ def suggest(q: str) -> list[DestinationSuggestion]:
     normalized = normalize(q)
     if not normalized:
         return []
-    with db.transaction() as conn:
+    with db.public_transaction() as conn:
         rows = conn.execute(
             _SUGGEST,
             {"q": normalized, "min_similarity": MIN_SIMILARITY, "limit": MAX_SUGGESTIONS},

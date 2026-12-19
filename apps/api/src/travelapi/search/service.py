@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
+from threading import BoundedSemaphore
 from typing import Any
 
 import psycopg
@@ -11,7 +14,7 @@ import psycopg
 from .. import db
 from ..click.service import CLICKS
 from ..config import settings
-from ..errors import NotFoundError
+from ..errors import NotFoundError, QueryTimeoutError
 from ..pricing.price_index import current_rate
 from .models import (
     AccommodationOut,
@@ -33,6 +36,11 @@ _CENTS = Decimal("0.01")
 
 #: Najviše ponuda prevoza uz jedan red rezultata.
 _MAX_TRANSPORT_OPTIONS = 10
+
+#: Pretraga je jedini težak javni upit. Zauzima najviše ovoliko od 10 veza, da stranica ponude,
+#: predlozi mesta i odlazak na sajt agencije rade i kad su sve pretrage spore.
+_MAX_CONCURRENT = 6
+_slots = BoundedSemaphore(_MAX_CONCURRENT)
 
 # LEFT JOIN na indeks: termin bez cene za ovaj broj odraslih nema cenu, ali se ne gubi.
 FROM = """
@@ -121,9 +129,19 @@ HAS_MANDATORY_SURCHARGES = """
 """
 
 
+@contextmanager
+def _search_slot() -> Iterator[None]:
+    if not _slots.acquire(timeout=settings.public_query_timeout_seconds):
+        raise QueryTimeoutError
+    try:
+        yield
+    finally:
+        _slots.release()
+
+
 def search(params: SearchParams, today: date) -> SearchResponse:
     """`today` zadaje pozivalac: od njega zavisi šta je prošlo, a test mora da bude ponovljiv."""
-    with db.transaction() as conn:
+    with _search_slot(), db.public_transaction() as conn:
         # Zbir i stranica moraju da vide isto stanje i kad ingest upisuje između dva upita.
         conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         root = _requested_destination(conn, params)

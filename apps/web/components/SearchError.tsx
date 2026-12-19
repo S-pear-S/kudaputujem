@@ -28,6 +28,11 @@ function describe({ status, retryAfter }: SearchFailure): [string, string] {
         'Previše pretraga za kratko vreme',
         retryAfter ? `Pokušajte ponovo za ${retryAfter} s.` : 'Pokušajte ponovo za minut.',
       ];
+    case 503:
+      return [
+        'Pretraga je predugo trajala',
+        'Izaberite mesto ili kraći period, ili pokušajte ponovo za koji minut.',
+      ];
     default:
       return ['Pretraga trenutno nije dostupna', 'Pokušajte ponovo za nekoliko minuta.'];
   }

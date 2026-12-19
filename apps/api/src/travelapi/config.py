@@ -83,6 +83,9 @@ class Settings(BaseSettings):
     expired_shown_days: int = 7
     sold_out_shown_days: int = 30
 
+    # Rok za jedan upit i za čekanje na slobodnu vezu, samo na javnim rutama. Posle njega ide 503.
+    public_query_timeout_seconds: float = 5
+
     # Koliko sekundi browser sme da čuva odgovor pretrage i predloga destinacija.
     search_cache_seconds: int = 60
 

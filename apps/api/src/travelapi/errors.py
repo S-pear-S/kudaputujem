@@ -13,6 +13,8 @@ from datetime import UTC, datetime
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from psycopg.errors import QueryCanceled
+from psycopg_pool import PoolTimeout
 from pydantic import BaseModel
 
 log = logging.getLogger(__name__)
@@ -61,6 +63,16 @@ class RateLimitError(ApiError):
         super().__init__(message)
 
 
+class QueryTimeoutError(ApiError):
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    code = "timeout"
+
+    def __init__(
+        self, message: str = "Odgovor se predugo čeka. Pokušajte ponovo za koji minut."
+    ) -> None:
+        super().__init__(message)
+
+
 class ErrorResponse(BaseModel):
     error: str
     code: str
@@ -84,6 +96,12 @@ def register_exception_handlers(app: FastAPI) -> None:
         # Očekivane greške se ne loguju kao ERROR — inače alarmi postanu šum.
         log.debug("%s na %s: %s", exc.code, request.url.path, exc.message)
         return error_response(exc, request.url.path)
+
+    @app.exception_handler(QueryCanceled)
+    @app.exception_handler(PoolTimeout)
+    async def _handle_timeout(request: Request, exc: Exception) -> JSONResponse:
+        log.warning("Istekao rok za bazu na %s: %s", request.url.path, type(exc).__name__)
+        return error_response(QueryTimeoutError(), request.url.path)
 
     @app.exception_handler(RequestValidationError)
     async def _handle_validation_error(

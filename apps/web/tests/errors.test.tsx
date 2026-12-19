@@ -10,6 +10,7 @@ describe('poruka o grešci', () => {
     [422, null, 'Pretraga nije ispravno zadata', 'Proverite datume'],
     [429, 30, 'Previše pretraga za kratko vreme', 'za 30 s.'],
     [429, null, 'Previše pretraga za kratko vreme', 'za minut.'],
+    [503, null, 'Pretraga je predugo trajala', 'Izaberite mesto ili kraći period'],
     [500, null, 'Pretraga trenutno nije dostupna', 'za nekoliko minuta'],
     [null, null, 'Pretraga trenutno nije dostupna', 'za nekoliko minuta'],
   ])('za status %s i Retry-After %s', (status, retryAfter, title, text) => {

@@ -3,6 +3,7 @@
 // Za API mora da bude podignuto API_RATE_LIMIT_PER_MINUTE, jer svi zahtevi stizu sa jedne adrese.
 //   VUS=1,16     broj istovremenih korisnika, bez pauze izmedju zahteva
 //   SECONDS=10   trajanje svake stavke
+//   HEAVY=16     uz sve stavke toliko korisnika bez prestanka trazi ponude bez mesta
 //   ONLY=a,b     samo te stavke; spore se pustaju jedna po jedna, da ne udju jedna drugoj u vreme
 import http from 'k6/http';
 import { check } from 'k6';
@@ -42,7 +43,8 @@ const TARGETS = {
 const only = __ENV.ONLY && __ENV.ONLY.split(',');
 const scenarios = {};
 const thresholds = {};
-let start = 0;
+const HEAVY = Number(__ENV.HEAVY || 0);
+let start = HEAVY ? 5 : 0;
 for (const name of Object.keys(TARGETS).filter((n) => !only || only.includes(n))) {
   for (const vus of VUS) {
     const id = `${name}_${vus}`;
@@ -56,6 +58,12 @@ for (const name of Object.keys(TARGETS).filter((n) => !only || only.includes(n))
     }
     start += SECONDS + 3;
   }
+}
+if (HEAVY) {
+  scenarios.heavy = {
+    executor: 'constant-vus', vus: HEAVY, duration: `${start}s`, gracefulStop: '0s', env: { TARGET: 'search_all' },
+  };
+  for (const metric of ['http_req_duration', 'http_req_failed', 'http_reqs']) thresholds[`${metric}{scenario:heavy}`] = thresholds[`${metric}{scenario:${Object.keys(scenarios)[0]}}`];
 }
 export const options = { scenarios, thresholds, summaryTrendStats: ['med', 'p(95)', 'p(99)', 'max'] };
 
@@ -78,7 +86,7 @@ export function handleSummary({ metrics }) {
   const rows = Object.keys(scenarios).map((id) => {
     const time = of('http_req_duration', id);
     const { count } = of('http_reqs', id);
-    return [id, count, (count / SECONDS).toFixed(1), ms(time.med), ms(time['p(95)']), ms(time['p(99)']), ms(time.max),
+    return [id, count, (count / (id === 'heavy' ? start : SECONDS)).toFixed(1), ms(time.med), ms(time['p(95)']), ms(time['p(99)']), ms(time.max),
       (100 * of('http_req_failed', id).rate).toFixed(1)];
   });
   const table = [['stavka_korisnika', 'zahteva', 'u_sekundi', 'p50_ms', 'p95_ms', 'p99_ms', 'max_ms', 'greske_%'], ...rows];

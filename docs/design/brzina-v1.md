@@ -9,7 +9,7 @@ Prioritet vlasnika ([0006](../decisions/0006-odluke-prikaz-i-osvezavanje.md), ta
 * **Pretraga cele zemlje ili bez mesta je spora**: sa 100 izvora 1 s i 6 s, sa 300 izvora 2,5 s i 25 s. Do nje vodi i prazna forma na početnoj.
 * **Jedna greška je nađena i ispravljena:** pretraga Grčke na 22 izvora trajala je 39 s, a sada 0,6 s (odeljak 4).
 * **Nijedan indeks ne nedostaje.** Sledeći dobitak je drugačiji upit (oko 3 do 7 puta brže, probano), pa keš. Redis ne treba.
-* **Pre objavljivanja mora da se reši:** ograničenje od 120 zahteva u minutu danas važi za sve posetioce zajedno (odeljak 5).
+* **Rešeno posle merenja:** ograničenje zahteva važi po posetiocu, a spora pretraga ima rok i ne zauzima sve veze (odeljak 5).
 * **Trošak:** oko 20 € mesečno za 22 izvora, 37 € za 100 i 71 € za 300, bez PDV-a.
 
 ## 2. Kako je mereno
@@ -51,7 +51,7 @@ k6 run -e ONLY=search_typical -e VUS=1 apps/api/scripts/load_test.js
 docker compose --profile load rm -sf postgres-load
 ```
 
-API se pokreće ponovo pre svake spore stavke, jer napušteni upiti nastavljaju da rade (odeljak 5). Punjenje za 300 izvora traje oko 23 minuta.
+Za stavke sporije od 5 s treba i `PUBLIC_QUERY_TIMEOUT_SECONDS=60`. API se pokreće ponovo pre svake od njih, jer napušteni upiti rade do isteka roka. Punjenje za 300 izvora traje oko 23 minuta.
 
 ## 3. Rezultati, posle ispravke
 
@@ -131,11 +131,36 @@ samo za 20 prikazanih redova; to čitanje nije u ovom vremenu, ali je za 20 redo
 
 | # | Nalaz | Posledica | Predlog |
 |---|---|---|---|
-| N1 | Ograničenje je 120 zahteva u minutu po adresi, a sve strane stižu API-ju sa adrese web servera. `/pretraga` troši dva zahteva | **ceo sajt staje na oko 60 pretraga u minutu**, za sve posetioce zajedno | zahteve web servera izuzeti (ključ u zaglavlju), a posetioce ograničiti na Cloudflare-u ili po pravoj adresi |
-| N2 | Upit nema rok. Kad posetilac odustane, baza nastavlja da radi | 16 teških pretraga zauzme svih 10 veza, pa staju i stranice ponuda | `statement_timeout` od 5 s za javne rute, uz odgovor 503 |
+| N1 | Ograničenje je 120 zahteva u minutu po adresi, a sve strane stižu API-ju sa adrese web servera. `/pretraga` troši dva zahteva | **ceo sajt staje na oko 60 pretraga u minutu**, za sve posetioce zajedno | **rešeno**, vidi ispod |
+| N2 | Upit nema rok. Kad posetilac odustane, baza nastavlja da radi | 16 teških pretraga zauzme svih 10 veza, pa staju i stranice ponuda | **rešeno**, vidi ispod |
 | N3 | `/pretraga` i `/ponuda` šalju `no-store` | Cloudflare ne sme da ih čuva | zaglavlje iz odeljka 7 |
 | N4 | API ne sažima odgovor: 19,6 KB, a sa gzip-om 1,9 KB | malo, jer web i API rade na istom serveru; predlozi mesta su mali | sažimanje na Cloudflare-u ili serveru ispred API-ja, ne u Python-u |
 | N5 | Prošli termini ostaju u bazi zauvek | skup za pretragu raste i kad broj izvora ne raste | za godinu dana proveriti udeo prošlih termina; tada arhiva ili delimičan indeks |
+
+**N1, rešenje.** Web prosleđuje API-ju zaglavlje `X-Forwarded-For` svog posetioca, a uvicorn ga čita samo sa adresa iz `FORWARDED_ALLOW_IPS`.
+Izabrano umesto zajedničke tajne jer uvicorn to već ume, nema ključa koji može da procuri, a isto pravilo važi i za proxy ispred API-ja i za brojanje
+klikova. Jedna pretraga je sada jedan zahtev, jer ime mesta stiže u njenom odgovoru. Uslovi za produkciju su u `apps/web/README.md`.
+
+**N2, rešenje.** Na javnim rutama upit ima rok od 5 s, a toliko se najduže čeka i slobodna veza. Posle toga ide 503. Sam rok nije bio dovoljan: pretrage su i dalje
+držale svih 10 veza. Zato pretraga sme da zauzme najviše 6. Mereno na 100 izvora: 16 korisnika bez prestanka traži ponude bez mesta, a
+jedan posetilac otvara ostalo (`HEAVY=16`, `VUS=1`, po 20 s). Vrednosti su **zahtevi sa statusom 200 (p95)**:
+
+| Stavka | Bez roka | Samo rok | Rok i 6 veza, tri merenja |
+|---|---|---|---|
+| Strana `/ponuda` (*) | 0 (60 s) | 5 (5,7 s) | 203 (172 ms), 40 (198 ms), 254 (116 ms) |
+| `/api/offers/{id}` | 0 (60 s) | 1 (5,0 s) | 52 (1,2 s), 517 (39 ms), 222 (45 ms) |
+| `/api/destinations` | 0 (60 s) | 2 (5,0 s) | 718 (44 ms), 939 (36 ms), 795 (55 ms) |
+| Pretraga mesta i meseca | 0 (60 s) | 1 (5,0 s) | 2, 2 i 1 (5 s) |
+
+(*) Kad API vrati 503, strana i dalje ima status 200, sa porukom o grešci, pa k6 to ne broji kao grešku. Pet strana u koloni "Samo rok" stiglo je posle
+5 s, dakle najverovatnije sa tom porukom.
+
+Šta ostaje:
+
+* **Pretrage i dalje čekaju jedna drugu.** Teške zauzmu svih 6 mesta, pa i pretraga jednog mesta uglavnom dobije 503. To rešavaju koraci 2 i 3 iz odeljka 9.
+* **Redak zastoj.** U svakom od tri merenja po jedan `/api/offers/{id}` nije uspeo, a najduže se čekalo 21 s. Teška pretraga piše privremene fajlove, pa zaguši
+  disk, a Postgres ne može da prekine upit usred upisa: neki su trajali i 27 s umesto 5. Uzak upit piše mnogo manje.
+* Rok važi za jedan upit, a pretraga ih ima dva, pa zajedno sa čekanjem može da traje do oko 15 s.
 
 Strana `/pretraga` ima 176 KB, a sažeta 36 KB. Next je već sažima. Slika nema.
 
@@ -149,7 +174,7 @@ Meri se na serveru, bez keša, za jednog korisnika:
 | Pretraga zemlje ili bez mesta | 500 ms | ne: 1 s i 6,6 s |
 | Strana `/pretraga` i `/ponuda`, do prvog bajta | 500 ms | ispunjeno za mesto, ne za zemlju |
 | Cela strana kod posetioca | 1 s | nije mereno; zavisi od mreže |
-| Najduži dozvoljen upit | 5 s, pa prekid | nema roka |
+| Najduži dozvoljen upit | 5 s, pa prekid | ispunjeno, osim kad je disk zagušen |
 
 Provera pre objavljivanja i posle svake veće promene pretrage: ista k6 skripta nad 100 izvora. Ne ide u redovne testove, jer zavisi od računara.
 
@@ -201,7 +226,7 @@ Sve na jednom serveru: Postgres, API, web, skreper i tajmer. Cene su sa zvaničn
 * Saobraćaj: 20 TB mesečno je uključeno. Uz 36 KB po strani to je više od 500 miliona strana.
 
 **Koliko posetilaca to nosi.** Saobraćaj još ne postoji, pa ga ne pogađamo. Na razvojnom računaru je 100 izvora dalo 21 stranu pretrage u sekundi, bez keša i sa k6 na istom
-procesoru. Server CPX32 ima upola manje niti. I četvrtina toga (5 u sekundi) je oko 18.000 strana na sat. To važi za pretragu mesta i tek kad se reše N1 i N2.
+procesoru. Server CPX32 ima upola manje niti. I četvrtina toga (5 u sekundi) je oko 18.000 strana na sat. To važi za pretragu mesta.
 
 Izvori: [Hetzner CPX](https://www.hetzner.com/cloud/regular-performance/), [Hetzner CX](https://www.hetzner.com/cloud/cost-optimized/),
 [Cloudflare planovi](https://www.cloudflare.com/plans/), [šta Cloudflare čuva](https://developers.cloudflare.com/cache/concepts/default-cache-behavior/),
@@ -212,7 +237,7 @@ Izvori: [Hetzner CPX](https://www.hetzner.com/cloud/regular-performance/), [Hetz
 
 | Korak | Sadržaj | Veličina | Kada |
 |---|---|---|---|
-| 1 | N1 i N2: ograničenje po pravom posetiocu, rok za upit | mala | pre objavljivanja, obavezno |
+| 1 | N1 i N2: ograničenje po pravom posetiocu, rok za upit | mala | urađeno |
 | 2 | Uzak upit u jednom prolazu, uz poređenje sa današnjim na istom skupu | srednja | pre objavljivanja |
 | 3 | Keš u API-ju sa brojem verzije i zagrevanje | srednja | pre objavljivanja |
 | 4 | Zaglavlja i pravilo na Cloudflare-u | mala | uz hosting i domen |
