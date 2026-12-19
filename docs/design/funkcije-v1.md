@@ -97,6 +97,8 @@ prikazuje, a praznina se nikad ne tumači kao "nije uključeno".
 | C10 | Deca i broj soba | `search-v2.md` | po tom dokumentu | M2 | [0006] |
 | C11 | Pretraga po imenu smeštaja | B1 | 2 | 3 | [VLASNIK] |
 
+**C1, C2 i C3 su urađeni** (`apps/api/src/travelapi/geo/suggest.py`). Gledaju se samo aliasi koji važe za sve izvore.
+
 **C1 i C2, provereno na test bazi (19.12.2026):**
 
 * Strana imena su **već u bazi**: "Chalkidiki", "Kefalonia", "Corfu", "Thassos" i "Egypt" postoje kao potvrđeni aliasi.

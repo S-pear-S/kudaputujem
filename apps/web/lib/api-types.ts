@@ -265,6 +265,8 @@ export interface components {
             /** Kind */
             kind: string;
             parent: components["schemas"]["ParentOut"] | null;
+            /** Similar */
+            similar: boolean;
         };
         /** DestinationsResponse */
         DestinationsResponse: {

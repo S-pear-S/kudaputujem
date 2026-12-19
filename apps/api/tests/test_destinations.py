@@ -38,9 +38,10 @@ def test_oblik_odgovora(client: TestClient) -> None:
             "slug": "neos-marmaras",
             "kind": "RESORT",
             "parent": {"nameSr": "Sitonija", "slug": "sitonija"},
+            "similar": False,
         }
     ]
-    (greece,) = _find(client, "grčka")
+    greece = _find(client, "grčka")[0]
     assert (greece["kind"], greece["parent"]) == ("COUNTRY", None)
 
 
@@ -56,6 +57,98 @@ def test_trazi_po_pocetku_bilo_koje_reci(client: TestClient) -> None:
 
 def test_tacno_ime_je_prvo(client: TestClient) -> None:
     assert _slugs(client, "bar")[0] == "bar"
+
+
+@pytest.mark.parametrize(
+    ("q", "slug"),
+    [
+        ("Chalkidiki", "halkidiki"),
+        ("chalk", "halkidiki"),
+        ("Corfu", "krf"),
+        ("Thassos", "tasos"),
+        ("del sol", "kosta-del-sol"),
+        ("arabian", None),
+        ("emirates", "ujedinjeni-arapski-emirati"),
+    ],
+)
+def test_strano_ime_iz_potvrdjenog_aliasa(client: TestClient, q: str, slug: str | None) -> None:
+    exact = [d["slug"] for d in _find(client, q) if not d["similar"]]
+    assert exact[:1] == ([slug] if slug else [])
+
+
+def test_mesto_sa_vise_imena_izlazi_jednom(client: TestClient) -> None:
+    slugs = _slugs(client, "ser") + _slugs(client, "kre")
+    assert {"srbija", "krit"} <= set(slugs)
+    for q in ("ser", "kre", "gr", "sar"):
+        found = _slugs(client, q)
+        assert len(found) == len(set(found))
+
+
+@pytest.mark.parametrize(
+    ("q", "slug"),
+    [
+        ("halkidki", "halkidiki"),
+        ("hanoti", "hanioti"),
+        ("neos marmras", "neos-marmaras"),
+        ("krff", "krf"),
+        ("antalja", "antalija"),
+        ("tursk", "turska"),
+        ("sitnija", "sitonija"),
+        ("zlatbor", "zlatibor"),
+    ],
+)
+def test_pogresno_otkucano_nudi_pravo_mesto(client: TestClient, q: str, slug: str) -> None:
+    """Osam proba iz `docs/design/funkcije-v1.md`, odeljak 3."""
+    first = _find(client, q)[0]
+    assert first["slug"] == slug
+    assert first["similar"] is (q != "tursk")  # "tursk" je početak imena, ne greška
+
+
+def test_greska_u_stranom_imenu(client: TestClient) -> None:
+    first = _find(client, "chalkidki")[0]
+    assert (first["slug"], first["similar"]) == ("halkidiki", True)
+
+
+@pytest.mark.parametrize(
+    ("q", "found", "similar"),
+    [
+        ("kost", {"kosta-brava", "kosta-del-sol", "kosta-dorada"}, "kos"),
+        ("barc", {"barselona"}, "bar"),
+        ("banja luka", {"banja-luka"}, "lukovska-banja"),
+    ],
+)
+def test_tacno_i_pocetak_reci_su_ispred_slicnih(
+    client: TestClient, q: str, found: set[str], similar: str
+) -> None:
+    data = _find(client, q)
+    assert {d["slug"] for d in data if not d["similar"]} == found
+    assert similar in {d["slug"] for d in data if d["similar"]}
+    flags = [d["similar"] for d in data]
+    assert flags == sorted(flags)
+
+
+@pytest.mark.parametrize("q", ["pariz na moru", "xyzabc"])
+def test_ispod_praga_se_ne_nudi(client: TestClient, q: str) -> None:
+    assert _find(client, q) == []
+
+
+def test_nepotvrdjen_i_tudj_alias_se_ne_gledaju(client: TestClient) -> None:
+    """Ime potvrđeno za jednu agenciju ne mora nikome drugom da znači isto mesto."""
+    assert DATABASE_URL is not None
+    with psycopg.connect(DATABASE_URL) as conn:
+        conn.execute(
+            """
+            INSERT INTO destination_alias (destination_id, source_id, raw_name, normalized, status)
+            SELECT d.id, x.source_id, x.name, x.name, x.status
+            FROM destination d, (VALUES
+                ('qqwwtudje', (SELECT min(id) FROM source), 'CONFIRMED'),
+                ('qqwwceka', NULL, 'PENDING'),
+                ('qqwwodbijeno', NULL, 'REJECTED')) x (name, source_id, status)
+            WHERE d.slug = 'hanioti'
+            """
+        )
+    for q in ("qqww", "qqwwtudje", "qqwwceka", "qqwwodbijeno"):
+        assert _find(client, q) == []
 
 
 def test_najvise_deset(client: TestClient) -> None:

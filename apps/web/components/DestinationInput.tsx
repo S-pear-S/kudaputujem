@@ -51,6 +51,9 @@ export default function DestinationInput({ apiBaseUrl, value, onChange }: Props)
         const { data } = (await res.json()) as DestinationsResponse;
         setSuggestions(data);
         if (data.length === 0) setMessage('Nema takve destinacije.');
+        else if (data.every((d) => d.similar)) {
+          setMessage('Nema takve destinacije. Da li ste mislili:');
+        }
       } catch {
         if (!abort.signal.aborted) setMessage('Predlozi trenutno nisu dostupni.');
       }
