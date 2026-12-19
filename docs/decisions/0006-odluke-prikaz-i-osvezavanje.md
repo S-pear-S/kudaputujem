@@ -49,12 +49,21 @@ Dopunjuje 0004 i 0005. Odgovori na pitanja iz `docs/design/search-v2.md`, `funkc
 17. **Na glavnom putu od analitike ostaje samo broj klikova na ponudu**, prikazan uz ponudu.
 18. **Prioritet je brzina**: pretraga bez kasnjenja, koja podnosi rast, uz male troskove novca i softvera.
 
+## Dopuna o brzini i pretrazi, 19.12.2026
+
+Odgovori na pitanja iz `docs/design/brzina-v1.md`, odeljak 10.
+
+19. **Posetilac sme da vidi odgovor star do oko sat i po.** Posle svakog uspesnog kruga skrepovanja kes se brise.
+20. **Pretraga bez mesta ostaje**, uz ubrzanje (uzak upit i kes). Forma ne trazi mesto.
+21. **Hosting se bira kasnije.**
+22. **Pretraga radi i po mestima i po nazivima hotela i smestaja.**
+
 ## Prihvaceno po predlogu
 
 Ostali predlozi iz tabela odluka u ta tri dokumenta, medju njima:
 * uvek vidljivi filteri su prevoz, usluga i cena; ostali su pod "Jos filtera";
 * mesto bez ponuda se vidi u predlozima, sa oznakom "nema ponuda";
-* preterano siroka pretraga trazi da se izabere odrediste ili datum, bez pribliznih cena;
+* preterano siroka pretraga trazi da se izabere odrediste ili datum, bez pribliznih cena (zamenjeno tackom 20);
 * agencija koja to trazi uklanja se istog dana;
 * pravne tekstove pisu pravnik i vlasnik, pre objave.
 
@@ -66,3 +75,4 @@ Ostali predlozi iz tabela odluka u ta tri dokumenta, medju njima:
   analitike uz pristanak", a to je konacno kad pravnik potvrdi. On treba da
   pregleda i baner i politiku privatnosti. Alat jos nije izabran.
 * Uklanjanje agencije na njen zahtev nije "nestala ponuda": sve njeno nestaje odmah, bez 7 ili 30 dana.
+  Kes API-ja to postuje. Ako ispred stoji CDN, pri uklanjanju se i njegov kes rucno brise.

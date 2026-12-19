@@ -6,9 +6,11 @@ Prioritet vlasnika ([0006](../decisions/0006-odluke-prikaz-i-osvezavanje.md), ta
 ## 1. Kratko
 
 * **Pretraga mesta i datuma je brza i sa 300 izvora** (p95 206 ms za jednog korisnika). Stranica ponude i predlozi mesta ne zavise od broja izvora.
-* **Pretraga cele zemlje ili bez mesta je spora**: sa 100 izvora 1 s i 6 s, sa 300 izvora 2,5 s i 25 s. Do nje vodi i prazna forma na početnoj.
+* **Posle uzanog upita i keša** (odeljak 3.1): na 100 izvora Grčka traje 0,3 s umesto 0,8 s, a pretraga bez mesta 2 s umesto 6 s. Ponovljena pretraga
+  stiže iz memorije za nekoliko desetina milisekundi.
+* **Na 300 izvora pretraga bez mesta i dalje ne staje u rok od 5 s** (traje 8 do 10 s), pa daje grešku. Rešava se pre tog broja izvora (odeljak 9, korak 6).
 * **Jedna greška je nađena i ispravljena:** pretraga Grčke na 22 izvora trajala je 39 s, a sada 0,6 s (odeljak 4).
-* **Nijedan indeks ne nedostaje.** Sledeći dobitak je drugačiji upit (oko 3 do 7 puta brže, probano), pa keš. Redis ne treba.
+* **Nijedan indeks ne nedostaje.** Dobitak su doneli drugačiji upit i keš. Redis ne treba.
 * **Rešeno posle merenja:** ograničenje zahteva važi po posetiocu, a spora pretraga ima rok i ne zauzima sve veze (odeljak 5).
 * **Trošak:** oko 20 € mesečno za 22 izvora, 37 € za 100 i 71 € za 300, bez PDV-a.
 
@@ -51,7 +53,7 @@ k6 run -e ONLY=search_typical -e VUS=1 apps/api/scripts/load_test.js
 docker compose --profile load rm -sf postgres-load
 ```
 
-Za stavke sporije od 5 s treba i `PUBLIC_QUERY_TIMEOUT_SECONDS=60`. API se pokreće ponovo pre svake od njih, jer napušteni upiti rade do isteka roka. Punjenje za 300 izvora traje oko 23 minuta.
+Za brzinu samog upita treba i `RESPONSE_CACHE_SECONDS=0`, a za stavke sporije od 5 s i `PUBLIC_QUERY_TIMEOUT_SECONDS=60`. API se pokreće ponovo pre svake od njih, jer napušteni upiti rade do isteka roka. Punjenje za 300 izvora traje oko 23 minuta.
 
 ## 3. Rezultati, posle ispravke
 
@@ -94,6 +96,70 @@ Milisekunde, **p50 / p95 / p99**. Jedan korisnik, bez pauze:
 
 Pretragu koči baza, pa više radnika ne pomaže. Ista stavka je u prethodnoj tabeli dala 34, pa razlike do oko 50% ne treba tumačiti.
 
+## 3.1 Posle uzanog upita i keša
+
+Milisekunde, **p50 / p95**, jedan korisnik, **bez keša** (`RESPONSE_CACHE_SECONDS=0`), rok za upit podignut na 60 s da se vidi celo trajanje.
+"Pre" je iz odeljka 3. Izuzetak su stavke pretrage na 100 izvora, koje su ponovo izmerene istog dana nad istom bazom, neposredno pre izmene.
+
+| Stavka | 22: pre → posle | 100: pre → posle | 300: pre → posle |
+|---|---|---|---|
+| Mesto i mesec dana | 25 / 46 → 24 / 39 | 52 / 104 → 39 / 66 | 124 / 206 → 73 / 150 |
+| Cela Grčka, sa filterima | 140 / 173 → 73 / 91 | 155 / 1.634 → 99 / 507 | 380 / 521 → 228 / 4.103 |
+| Cela Grčka | 147 / 190 → 75 / 96 | 773 / 875 → 292 / 382 | 2.530 / 2.786 → 1.273 / 1.608 |
+| Bez mesta | 879 / 952 → 427 / 464 | 5.964 / 5.998 → 1.994 / 2.074 | 24.781 → 9.609 / 9.899 |
+| Bez mesta, 20. strana po 100 | 899 / 1.008 → 455 / 643 | 5.921 / 5.933 → 2.001 / 2.031 | 45.511 → 7.786 / 8.415 |
+| `/api/offers/{id}` | 8 / 12 → 10 / 16 | 19 / 1.587 → 11 / 18 | 9 / 15 → 12 / 20 |
+| `/api/destinations` | 13 / 18 → 15 / 21 | 14 / 21 → 15 / 22 | 13 / 19 → 15 / 20 |
+| Strana `/pretraga` | 47 / 90 → 48 / 84 | 93 / 177 → 72 / 119 | 166 / 295 → 121 / 282 |
+| Strana `/ponuda` | 26 / 38 → 29 / 38 | 29 / 58 → 31 / 44 | 32 / 56 → 32 / 133 |
+
+Šesnaest korisnika, **zahteva u sekundi (p95)**, i dalje bez keša. Pretraga sada zauzima najviše 6 veza umesto 10, pa ih više čeka red:
+
+| Stavka | 22: pre → posle | 100: pre → posle | 300: pre → posle |
+|---|---|---|---|
+| Mesto i mesec dana | 130 (181) → 109 (226) | 45 (502) → 65 (337) | 30 (889) → 31 (730) |
+| Cela Grčka, sa filterima | 27 (797) → 45 (477) | 8 (7.738) → 12 (2.741) | 7 (3.619) → 7 (9.236) |
+| Cela Grčka | 21 (988) → 33 (657) | 4,5 (5.538) → 9 (2.401) | 1,6 (30.724) → 3,5 (8.925) |
+| Bez mesta | 4,6 (5.231) → 7,6 (2.923) | svi pali → 2,5 (13.203) | svi pali → 63% palo |
+| `/api/offers/{id}` | 203 (105) → 174 (129) | 160 (169) → 174 (125) | 185 (149) → 169 (137) |
+| `/api/destinations` | 297 (74) → 232 (97) | 210 (126) → 233 (99) | 292 (74) → 226 (100) |
+| Strana `/pretraga` | 33 (719) → 36 (649) | 22 (984) → 25 (840) | 13 (2.469) → 19 (1.286) |
+| Strana `/ponuda` | 47 (483) → 46 (499) | 44 (530) → 44 (475) | 40 (572) → 43 (539) |
+
+Razlike do oko 50% ne treba tumačiti (odeljak 3), pa su ponuda, predlozi i strana ponude praktično isti.
+
+**Sa kešom**, 100 izvora, 16 korisnika, zahteva u sekundi (p95):
+
+| Stavka | Bez keša | Sa kešom |
+|---|---|---|
+| Cela Grčka | 9 (2.401) | 416 (44) |
+| Cela Grčka, sa filterima | 12 (2.741) | 598 (45) |
+| Bez mesta, uz rok od 5 s | 2,5 (13.203), rok 60 s | 353 (39) |
+| `/api/offers/{id}` | 174 (125) | 435 (88) |
+| `/api/destinations` | 233 (99) | 841 (32) |
+| Mesto i mesec dana | 65 (337) | 67 (372): skripta bira nasumične datume, pa se upit retko ponovi |
+| Strane `/pretraga` i `/ponuda` | 25 (840) i 44 (475) | 22 (1.100) i 44 (510): tu vreme troši Next |
+
+**Teške pretrage uz običnog posetioca**, 100 izvora, rok 5 s, `HEAVY=16` kao u odeljku 5:
+
+| Stavka, p95 (neuspelih) | Posle roka i 6 veza | Uz uzak upit | Uz uzak upit i keš |
+|---|---|---|---|
+| Pretraga mesta i meseca | 5.015 (60%) | 4.851 (20%) | 125 (0%) |
+| `/api/offers/{id}`, najduže | 8.327 do 21.557 | 166 | 100 |
+| Strana `/ponuda` | 116 do 198 | 105 | 85 |
+
+Redak zastoj zbog privremenih fajlova se više nije pojavio.
+
+**300 izvora, sa kešom i rokom od 5 s:** Grčka daje 476 zahteva u sekundi (35 ms), ali pretraga bez mesta **uvek** daje 503: traje duže od roka, pa nikad ne stigne u
+keš. Ostatak sajta uz to radi (mesto i mesec p95 381 ms, strana ponude 168 ms, bez grešaka). Više memorije to ne rešava:
+
+| 300 izvora, bez mesta, samo upit | Vreme |
+|---|---|
+| Osnova | 8,0 s |
+| `work_mem` 64 MB | 6,9 do 7,1 s |
+| `work_mem` 256 MB | 6,2 do 6,5 s |
+| Isključen JIT | 7,6 do 7,8 s |
+
 ## 4. Najsporiji upiti
 
 **Ispravljeno (commit "perf(api): sklanjanje smestaja uz prevoz jednim spajanjem").** Pravilo koje sklanja smeštaj kad ista agencija nudi i prevoz bilo je
@@ -107,8 +173,8 @@ Pretragu koči baza, pa više radnika ne pomaže. Ista stavka je u prethodnoj ta
 
 Stari i novi upit su dali istovetan odgovor na 41 pretrazi. Test proverava plan upita i pada na starom kodu.
 
-**Šta je ostalo.** Upit bez mesta prolazi kroz sve vidljive termine, po dva puta: jednom za ukupan broj, jednom za stranu. Pri tome nosi sve kolone (naslov, adresu, sobe),
-pa deo posla ide na disk. Za svaki termin se čita i red iz indeksa cena: na 100 izvora 1,3 miliona čitanja iz memorije.
+**Šta je bilo ostalo.** Upit bez mesta je prolazio kroz sve vidljive termine, po dva puta: jednom za ukupan broj, jednom za stranu. Pri tome je nosio sve kolone (naslov, adresu, sobe),
+pa je deo posla išao na disk. Za svaki termin se čita i red iz indeksa cena: na 100 izvora 1,3 miliona čitanja iz memorije.
 
 **Podešavanja i indeksi ne rešavaju to** (100 izvora, bez mesta):
 
@@ -119,7 +185,8 @@ pa deo posla ide na disk. Za svaki termin se čita i red iz indeksa cena: na 100
 | Još i `work_mem` 64 MB | 4,9 do 5,0 s |
 | Još i pokrivajući indeks nad cenama | 5,0 do 5,1 s |
 
-**Uzak upit u jednom prolazu, probano van repoa.** Prvo se nose samo kolone za filter i sortiranje, a zbir i strana izlaze iz istog prolaza. Ostale kolone se čitaju
+**Uzak upit u jednom prolazu, urađeno.** Test poredi stari i novi upit nad istim slučajnim skupom, na 144 pretrage. Merenje je u
+odeljku 3.1; ispod je prvobitna proba van repoa. Prvo se nose samo kolone za filter i sortiranje, a zbir i strana izlaze iz istog prolaza. Ostale kolone se čitaju
 samo za 20 prikazanih redova; to čitanje nije u ovom vremenu, ali je za 20 redova malo. Ponude i ukupan broj su bili isti kao danas.
 
 | | 22: danas → proba | 100: danas → proba | 300: danas → proba |
@@ -157,9 +224,11 @@ jedan posetilac otvara ostalo (`HEAVY=16`, `VUS=1`, po 20 s). Vrednosti su **zah
 
 Šta ostaje:
 
-* **Pretrage i dalje čekaju jedna drugu.** Teške zauzmu svih 6 mesta, pa i pretraga jednog mesta uglavnom dobije 503. To rešavaju koraci 2 i 3 iz odeljka 9.
+* **Pretrage i dalje čekaju jedna drugu.** Teške zauzmu svih 6 mesta, pa i pretraga jednog mesta uglavnom dobije 503. Posle koraka 2 i 3 to važi
+  samo za različite teške pretrage koje nisu u kešu (odeljak 3.1).
 * **Redak zastoj.** U svakom od tri merenja po jedan `/api/offers/{id}` nije uspeo, a najduže se čekalo 21 s. Teška pretraga piše privremene fajlove, pa zaguši
-  disk, a Postgres ne može da prekine upit usred upisa: neki su trajali i 27 s umesto 5. Uzak upit piše mnogo manje.
+  disk, a Postgres ne može da prekine upit usred upisa: neki su trajali i 27 s umesto 5. Uzak upit piše mnogo manje i zastoj se
+  posle njega nije ponovio.
 * Rok važi za jedan upit, a pretraga ih ima dva, pa zajedno sa čekanjem može da traje do oko 15 s.
 
 Strana `/pretraga` ima 176 KB, a sažeta 36 KB. Next je već sažima. Slika nema.
@@ -168,13 +237,13 @@ Strana `/pretraga` ima 176 KB, a sažeta 36 KB. Next je već sažima. Slika nema
 
 Meri se na serveru, bez keša, za jednog korisnika:
 
-| Stavka | p95 | Danas na 100 izvora |
+| Stavka | p95 | Na 100 izvora, posle izmena |
 |---|---|---|
 | Pretraga mesta, ponuda, predlozi | 200 ms | ispunjeno |
-| Pretraga zemlje ili bez mesta | 500 ms | ne: 1 s i 6,6 s |
-| Strana `/pretraga` i `/ponuda`, do prvog bajta | 500 ms | ispunjeno za mesto, ne za zemlju |
+| Pretraga zemlje ili bez mesta | 500 ms | zemlja da (0,4 s); bez mesta prvi put 2 s, iz keša ispunjeno |
+| Strana `/pretraga` i `/ponuda`, do prvog bajta | 500 ms | ispunjeno, osim prve pretrage bez mesta |
 | Cela strana kod posetioca | 1 s | nije mereno; zavisi od mreže |
-| Najduži dozvoljen upit | 5 s, pa prekid | ispunjeno, osim kad je disk zagušen |
+| Najduži dozvoljen upit | 5 s, pa prekid | ispunjeno |
 
 Provera pre objavljivanja i posle svake veće promene pretrage: ista k6 skripta nad 100 izvora. Ne ide u redovne testove, jer zavisi od računara.
 
@@ -182,22 +251,23 @@ Provera pre objavljivanja i posle svake veće promene pretrage: ista k6 skripta 
 
 Cene se menjaju jednom dnevno, pa isti odgovor važi satima. Redosled je po dobiti i jednostavnosti:
 
-| Sloj | Šta čuva | Rok | Kad se prazni |
-|---|---|---|---|
-| 1. Uzak upit (odeljak 4) | ništa, samo ubrzava | | |
-| 2. Memorija API procesa | odgovor pretrage po parametrima, najviše oko 500 odgovora (oko 10 MB) | 10 min | posle upisa kruga |
-| 3. Cloudflare, besplatan plan | strane `/pretraga`, `/ponuda` i `/api/destinations` | 5 min, pa do 1 h star odgovor dok se nov ne pripremi | sam od sebe |
+| Sloj | Šta čuva | Rok | Kad se prazni | Stanje |
+|---|---|---|---|---|
+| 1. Uzak upit (odeljak 4) | ništa, samo ubrzava | | | urađeno |
+| 2. Memorija API procesa | odgovore pretrage, ponude i predloga, najviše 32 MB | 25 min | kraj uspešnog kruga, nov kurs, isključen izvor | urađeno |
+| 3. CDN, `/api/*` | iste odgovore | 5 min, pa do 1 h star odgovor dok se nov ne pripremi | sam od sebe | zaglavlje postoji |
+| 4. CDN, strane | `/pretraga` i `/ponuda` | isto | sam od sebe | čeka hosting |
 
-* **Pražnjenje sloja 2:** upis kruga menja broj verzije u bazi, a proces ga proverava na nekoliko sekundi. Radi i sa više radnika. Dan je deo ključa, jer od njega
-  zavisi šta je isteklo.
-* **Zagrevanje:** posle kruga se unapred traže početna pretraga i 20 najčešćih mesta, pa prvi posetilac ne čeka.
-* **Cloudflare sam po sebi ne čuva HTML ni JSON.** Treba pravilo (besplatan plan ima 10) koje poštuje naše zaglavlje
-  `public, max-age=300, stale-while-revalidate=3600`. Dva ograničenja iz dokumentacije: `s-maxage` isključuje `stale-while-revalidate`, a rok zadat u samom pravilu je na
-  besplatnom planu najmanje 2 sata. Zato rok zadajemo mi, u zaglavlju.
-* **Nije provereno:** da li Next 15 dozvoljava to zaglavlje na stranama koje pravi na zahtev. Ako ne, dodaje ga server ispred njega.
-* **Posledica za cenu:** posetilac može da vidi cenu staru najviše oko sat i po duže nego danas. Uz ponudu već piše kad je ažurirana. Kad se uvede pristanak na kolačiće, odgovor sa
-  `Set-Cookie` se ne čuva, pa kolačić mora da postavlja pregledač.
-* **Broj klikova uz ponudu** (zadatak 063) kasni isto toliko. To je prihvatljivo. Sam klik ide preko `/go/...` i ne sme da se čuva.
+* **Zbir rokova je 90 minuta**, koliko je vlasnik dozvolio. Čuva ga test.
+* **Pražnjenje sloja 2:** kraj kruga i promena kursa menjaju broj u tabeli `data_version`, a svaki proces ga proverava na 5 sekundi. Dan je deo ključa, jer od njega
+  zavisi šta je isteklo. Krug koji nije uspešan ne briše keš.
+* **Isti upit u isto vreme računa samo jedan zahtev**, a ostali čekaju njegov odgovor. Bez toga posle brisanja svi pokrenu istu tešku pretragu i nijedna ne stigne pre roka.
+* **Zaglavlje je `CDN-Cache-Control`**, odvojeno od onog za pregledač (60 s). Na Cloudflare-u `s-maxage` isključuje `stale-while-revalidate`, a ovde oba rade.
+  Cloudflare sam po sebi ne čuva JSON, pa treba i pravilo koje poštuje zaglavlje. Ponašanje je iz dokumentacije; na pravom Cloudflare-u nije probano.
+* **Strane još ne nose zaglavlje.** Kad API vrati 503, strana i dalje ima status 200 sa porukom o grešci, a Next zaglavlje postavlja po adresi, ne po ishodu. CDN bi tako
+  grešku čuvao i do sat vremena. Prvo greška mora da dobije svoj status, ili da je proxy razlikuje.
+* **Broj klikova uz ponudu** kasni najviše isto toliko. Klik preko `/go/...` se ne čuva.
+* **Uklanjanje agencije:** iz API-ja nestaje za 5 sekundi. Kad postoji CDN, njegov keš se tada briše ručno.
 
 **Redis: ne sada.** Jedan server i nekoliko procesa nemaju šta da dele što ne može Postgres ili memorija procesa. Uvodi se kad bude više API servera, ili
 kad ograničenje po adresi mora da važi za sve procese zajedno.
@@ -231,25 +301,29 @@ procesoru. Server CPX32 ima upola manje niti. I četvrtina toga (5 u sekundi) je
 Izvori: [Hetzner CPX](https://www.hetzner.com/cloud/regular-performance/), [Hetzner CX](https://www.hetzner.com/cloud/cost-optimized/),
 [Cloudflare planovi](https://www.cloudflare.com/plans/), [šta Cloudflare čuva](https://developers.cloudflare.com/cache/concepts/default-cache-behavior/),
 [broj pravila](https://developers.cloudflare.com/cache/how-to/cache-rules/), [najkraći rok](https://developers.cloudflare.com/cache/how-to/edge-browser-cache-ttl/),
-[stale-while-revalidate](https://developers.cloudflare.com/cache/concepts/revalidation/), [Sentry](https://sentry.io/pricing/).
+[stale-while-revalidate](https://developers.cloudflare.com/cache/concepts/revalidation/),
+[CDN-Cache-Control](https://developers.cloudflare.com/cache/concepts/cdn-cache-control/), [Sentry](https://sentry.io/pricing/).
 
 ## 9. Redosled izrade
 
 | Korak | Sadržaj | Veličina | Kada |
 |---|---|---|---|
 | 1 | N1 i N2: ograničenje po pravom posetiocu, rok za upit | mala | urađeno |
-| 2 | Uzak upit u jednom prolazu, uz poređenje sa današnjim na istom skupu | srednja | pre objavljivanja |
-| 3 | Keš u API-ju sa brojem verzije i zagrevanje | srednja | pre objavljivanja |
+| 2 | Uzak upit u jednom prolazu, uz poređenje sa starim na istom skupu | srednja | urađeno |
+| 3 | Keš u API-ju sa brojem verzije; bez zagrevanja | srednja | urađeno |
 | 4 | Zaglavlja i pravilo na Cloudflare-u | mala | uz hosting i domen |
 | 5 | Ponovno merenje na pravom serveru | mala | posle postavljanja |
-| 6 | Zbir po ponudi unapred, ili arhiva prošlih termina | srednja | kad merenje pokaže, oko 300 izvora |
+| 6 | Pretraga bez mesta: zagrevanje keša posle kruga, sa dužim rokom, ili zbir po ponudi unapred | srednja | pre oko 150 izvora (procena) |
 
-Na 300 izvora pretraga bez mesta i posle koraka 2 traje oko 4,5 s. Do koraka 6 je drže korak 3 i zagrevanje: sporo je samo prvo otvaranje posle kruga.
+Korak 6 je predlog. Na 100 izvora pretraga bez mesta traje 2 s i staje u rok, a na 300 traje 8 do 10 s i uvek daje 503. Zagrevanje rešava početnu pretragu, ali ne i
+svaku kombinaciju filtera; zbir po ponudi rešava oba. Ako i tada teške pretrage budu kočile obične, od 6 veza se 3 ostave samo za pretragu sa mestom.
 
 ## 10. Odluke
 
-| # | Pitanje | Predlog |
+Odgovori vlasnika, 19.12.2026 ([0006](../decisions/0006-odluke-prikaz-i-osvezavanje.md), tačke 19 do 21):
+
+| # | Pitanje | Odluka |
 |---|---|---|
-| 1 | **[VLASNIK]** Da li posetilac sme da vidi odgovor star do oko sat i po više nego danas, da bi strana bila brza | da, jer se cene osvežavaju jednom dnevno |
-| 2 | **[VLASNIK]** Pretraga bez mesta: ostaje, ili forma traži mesto | ostaje, uz korake 2 i 3 |
-| 3 | **[VLASNIK]** Hosting | Hetzner i Cloudflare Free; veličina po broju izvora, kupuje se na kraju |
+| 1 | Da li posetilac sme da vidi odgovor star do oko sat i po | da; posle svakog uspešnog kruga keš se briše |
+| 2 | Pretraga bez mesta: ostaje, ili forma traži mesto | ostaje, uz ubrzanje |
+| 3 | Hosting | odlučuje se kasnije; predlog je Hetzner i Cloudflare Free |
