@@ -15,6 +15,10 @@ class Settings(BaseSettings):
     api_url: str = "http://localhost:8080"
     ingest_api_key: str = "dev-ingest-key"
 
+    # Kontakt koji sajt vidi u User-Agent-u (SCRAPER_CONTACT_EMAIL). Namerno bez
+    # podrazumevane vrednosti: bez stvarne adrese `travelscrape run` ne kreće.
+    contact_email: str | None = None
+
     # Ponašanje skrepera (poštovanje sajtova)
     min_request_delay_s: float = 2.0
     max_concurrent_per_domain: int = 2

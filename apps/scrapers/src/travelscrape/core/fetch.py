@@ -23,14 +23,20 @@ from tenacity import (
 )
 from travelcore.enums import RobotsVerdict
 
+from .contact import require_contact
 from .settings import Settings
 from .settings import settings as default_settings
 
 log = logging.getLogger(__name__)
 
-USER_AGENT = (
-    "KudaPutujemBot/0.1 (+https://kudaputujem.rs/bot; kontakt@kudaputujem.rs)"
-)
+DEFAULT_CONTACT = "kontakt@kudaputujem.rs"
+
+
+def build_user_agent(contact: str) -> str:
+    return f"KudaPutujemBot/0.1 (+https://kudaputujem.rs/bot; {contact})"
+
+
+USER_AGENT = build_user_agent(DEFAULT_CONTACT)
 
 
 # ---------------------------------------------------------------------------
@@ -273,6 +279,10 @@ class HttpFetcher:
     ) -> None:
         self._allowed = allowed_domains
         self._cfg = settings or default_settings
+        # Bez kontakta ovde stižu samo `snapshot` i `recon`; `run` zaustavlja brana u
+        # `PipelineRunner.run`. Loše podešena adresa se ni tada ne šalje.
+        contact = self._cfg.contact_email
+        self._user_agent = build_user_agent(require_contact(contact)) if contact else USER_AGENT
         self._limiters: dict[str, _DomainLimiter] = {}
         self._robots = _RobotsCache()
         self._client: httpx.AsyncClient | None = None
@@ -281,7 +291,7 @@ class HttpFetcher:
 
     async def __aenter__(self) -> HttpFetcher:
         self._client = httpx.AsyncClient(
-            headers={"User-Agent": USER_AGENT},
+            headers={"User-Agent": self._user_agent},
             follow_redirects=True,
             timeout=self._cfg.request_timeout_s,
             verify=True,

@@ -17,6 +17,7 @@ import time
 from travelcore.models import OfferIn, RunSummary
 
 from .adapter import BaseAdapter
+from .contact import require_contact
 from .fetch import HttpFetcher, RobotsDisallowedError
 from .ingest import IngestClient
 from .settings import Settings
@@ -40,7 +41,12 @@ class PipelineRunner:
         force: bool = False,
         check_robots: bool = True,
     ) -> RunSummary:
-        """Pokrece punu crawl runu za adapter. Blokira dok se ne zavrsi."""
+        """Pokrece punu crawl runu za adapter. Blokira dok se ne zavrsi.
+
+        Bez stvarnog kontakta dize `LiveScrapingBlockedError` pre ijednog zahteva, i kad je
+        `dry_run`: on samo ne upisuje u bazu, a sajt stvarno obilazi.
+        """
+        require_contact(self._cfg.contact_email)
         return asyncio.run(
             self._run_async(adapter, dry_run=dry_run, force=force, check_robots=check_robots)
         )
