@@ -32,7 +32,19 @@ CASES = [
     "Ćuprija",
     "Beograd",
     "Hotel  Blue   Sea 4*",
+    "Халкидики",
+    "Ђердап",
+    "ЂЕРДАП",
+    "Врњачка Бања",
+    "Љиг и Џеп",
+    "ЉУБОВИЈА, ЊЕГУШИ, ЏИГОЉ",
+    "Чачак, Ћуприја, Шабац, Жабљак",
+    "Хотел Porto Матина 3*",
+    "Йошкар Щёлково",  # slova kojih nema u srpskoj azbuci otpadaju na obe strane
 ]
+
+# Svako slovo ćirilice posebno, da nijedno ne ostane samo na jednoj strani.
+CYRILLIC_BLOCK = [chr(code) for code in range(0x0400, 0x0460)]
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
 
@@ -58,3 +70,9 @@ def _sql_norm(conn: psycopg.Connection, value: str) -> str:
 @pytest.mark.parametrize("value", CASES)
 def test_python_matches_sql(db_connection: psycopg.Connection, value: str) -> None:
     assert normalize(value) == _sql_norm(db_connection, value)
+
+
+def test_every_cyrillic_letter_matches_sql(db_connection: psycopg.Connection) -> None:
+    words = [f"a{letter}b" for letter in CYRILLIC_BLOCK]
+    different = [w for w in words if normalize(w) != _sql_norm(db_connection, w)]
+    assert different == []
