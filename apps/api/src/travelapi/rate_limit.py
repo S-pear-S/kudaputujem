@@ -70,7 +70,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if wait is None:
             return await call_next(request)
 
-        log.debug("Ograničenje zahteva za %s na %s", client, path)
+        log.debug("Ograničenje zahteva na %s", path)
         response = error_response(RateLimitError(), path)
         response.headers["Retry-After"] = str(wait)
         return response

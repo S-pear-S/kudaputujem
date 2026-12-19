@@ -21,6 +21,7 @@ from .crawl.router import router as crawl_router
 from .errors import register_exception_handlers
 from .geo.router import router as geo_router
 from .ingest.router import router as ingest_router
+from .log_privacy import hide_client_addresses
 from .offer.router import router as offer_router
 from .rate_limit import RateLimitMiddleware
 from .search.router import router as search_router
@@ -50,9 +51,8 @@ class ApiKeyMiddleware(BaseHTTPMiddleware):
 
         provided = request.headers.get("x-api-key", "")
         if not hmac.compare_digest(provided, expected):
-            # Ne logujemo ključ ni deo ključa. Samo činjenicu i izvor.
-            client = request.client.host if request.client else "?"
-            log.warning("Odbijen pristup zoni %s sa %s za %s", zone, client, path)
+            # Ne logujemo ključ, deo ključa ni adresu klijenta.
+            log.warning("Odbijen pristup zoni %s za %s", zone, path)
             return JSONResponse(
                 status_code=401,
                 content={"error": "Neispravan ili nedostajući X-Api-Key", "zone": zone},
@@ -62,6 +62,7 @@ class ApiKeyMiddleware(BaseHTTPMiddleware):
 
 
 def create_app() -> FastAPI:
+    hide_client_addresses()
     app = FastAPI(title="Kuda putujem API")
     register_exception_handlers(app)
     app.add_middleware(ApiKeyMiddleware)

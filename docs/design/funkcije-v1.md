@@ -181,10 +181,10 @@ Tekstovi ovde **nisu napisani** i ne smeju da se izmisle. Navedeno je samo šta 
 | H5 | Za agencije: kako se traži uklanjanje | domen i mejl (odluka 2 u `docs/PLAN.md`) | 1 | 4 | [0006] |
 | H6 | Postupak uklanjanja: isključivanje izvora i trajan zapis da se ne uključi ponovo | ništa | 1 | 2 | [TEH] |
 
-**H3, činjenice za pravnika:** nema naloga, lead forme ni plaćanja. Sajt danas ne postavlja kolačiće, a analitika će ih postavljati posle pristanka. U logu servera ostaju IP
-adresa i adresa stranice, a u njoj i parametri pretrage, kasnije i uzrast dece. Tabela `search_log` postoji, ali se
+**H3, činjenice za pravnika:** nema naloga, lead forme ni plaćanja. Sajt danas ne postavlja kolačiće, a analitika će ih postavljati posle pristanka. U logu API-ja ostaje adresa
+stranice, bez IP adrese, a u njoj i parametri pretrage, kasnije i uzrast dece. Tabela `search_log` postoji, ali se
 ne puni. U `offer_click` se za odlazak na sajt agencije upisuju samo vreme, ponuda i termin. Da se isti posetilac ne broji dvaput, u
-memoriji API-ja do kraja dana stoji heš njegove adrese sa slučajnom solju; ne upisuje se nigde. Hosting i alat za praćenje grešaka, kad budu izabrani, takođe obrađuju podatke.
+memoriji API-ja do kraja dana stoji heš njegove adrese sa slučajnom solju; ne upisuje se nigde. Proxy ispred sajta, hosting i alat za praćenje grešaka, kad budu izabrani, takođe obrađuju podatke.
 
 **H5 i H6:** agencija piše na objavljeni mejl, a mi ne pišemo prvi. Kad se izvor isključi (`source.is_enabled`), njegove ponude
 odmah nestaju iz pretrage. Da se greškom ne vrati, verdikt uslova postaje `DENY` sa datumom, pa baza odbija uključivanje.
