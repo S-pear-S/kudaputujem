@@ -19,10 +19,15 @@ function adultsOf(value: string | undefined): number {
   return Number.isInteger(n) && n >= 1 && n <= MAX_ADULTS ? n : 2;
 }
 
+function chosenIn({ destinationSlug, accommodationId }: SearchParams): DestinationValue['chosen'] {
+  if (accommodationId) return { accommodationId };
+  return destinationSlug ? { destinationSlug } : null;
+}
+
 interface Props {
   apiBaseUrl: string;
   defaults?: SearchParams;
-  /** Ime za `defaults.destinationSlug`. */
+  /** Ime mesta ili smeštaja iz `defaults`. */
   destinationName?: string;
 }
 
@@ -30,7 +35,7 @@ export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName 
   const router = useRouter();
   const [destination, setDestination] = useState<DestinationValue>({
     text: destinationName,
-    slug: defaults.destinationSlug || null,
+    chosen: chosenIn(defaults),
   });
   const [destinationError, setDestinationError] = useState(false);
   const [dateFrom, setDateFrom] = useState(defaults.dateFrom ?? '');
@@ -42,14 +47,14 @@ export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName 
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (destination.slug === null && destination.text.trim() !== '') {
-      // Inače bi pretraga prošla kroz sve destinacije kao da ništa nije upisano.
+    if (destination.chosen === null && destination.text.trim() !== '') {
+      // Inače bi pretraga prošla kroz sva mesta kao da ništa nije upisano.
       setDestinationError(true);
       return;
     }
     // Nova pretraga ne briše sortiranje i filtere izabrane na stranici rezultata.
     const params = new URLSearchParams(refinementsOf({ ...defaults, transportMode }));
-    if (destination.slug) params.set('destinationSlug', destination.slug);
+    for (const [key, value] of Object.entries(destination.chosen ?? {})) params.set(key, value);
     if (dateFrom) params.set('dateFrom', dateFrom);
     if (dateTo) params.set('dateTo', dateTo);
     params.set('adults', String(adults));
@@ -62,7 +67,7 @@ export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName 
       onSubmit={handleSubmit}
       className="bg-white rounded-2xl shadow-lg border border-slate-100 p-5 space-y-4"
     >
-      {/* Red 1: destinacija */}
+      {/* Red 1: mesto ili smeštaj */}
       <div>
         <DestinationInput
           apiBaseUrl={apiBaseUrl}
@@ -74,7 +79,7 @@ export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName 
         />
         {destinationError && (
           <p role="alert" className="mt-1 text-xs text-red-600">
-            Izaberite destinaciju sa liste ili obrišite polje.
+            Izaberite mesto ili smeštaj sa liste, ili obrišite polje.
           </p>
         )}
       </div>

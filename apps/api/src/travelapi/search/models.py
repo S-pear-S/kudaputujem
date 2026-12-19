@@ -64,6 +64,7 @@ class SearchParams(BaseModel):
 
     destination_id: int | None = Field(default=None, ge=1, le=2**63 - 1)
     destination_slug: str | None = Field(default=None, pattern=r"^[a-z0-9-]+$", max_length=200)
+    accommodation_id: int | None = Field(default=None, ge=1, le=2**63 - 1)
     date_from: date | None = None
     date_to: date | None = None
     adults: int = Field(default=2, ge=1, le=MAX_ADULTS)
@@ -87,6 +88,8 @@ class SearchParams(BaseModel):
     def _consistent(self) -> Self:
         if self.destination_id is not None and self.destination_slug is not None:
             raise ValueError("zadaje se destinationId ili destinationSlug, ne oba")
+        if self.accommodation_id is not None and (self.destination_id or self.destination_slug):
+            raise ValueError("uz accommodationId se ne zadaje mesto")
         if self.date_from and self.date_to and self.date_from > self.date_to:
             raise ValueError("dateFrom je posle dateTo")
         if _is_reversed(self.price_min, self.price_max):
@@ -193,9 +196,16 @@ class OfferCard(ApiOut):
     transport_options: list[TransportOptionOut]
 
 
+class RequestedAccommodationOut(ApiOut):
+    id: int
+    name: str
+
+
 class SearchResponse(ApiOut):
     #: Traženo mesto, da forma dobije ime bez još jednog zahteva. `None` bez mesta.
     destination: DestinationOut | None
+    #: Traženi smeštaj, iz istog razloga.
+    accommodation: RequestedAccommodationOut | None
     #: Prvo aktivne ponude, pa istekle i popunjene.
     data: list[OfferCard]
     #: Samo aktivne ponude.

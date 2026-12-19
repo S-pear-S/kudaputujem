@@ -7,7 +7,8 @@ const push = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 
 const API = 'https://api.example';
-const CHOOSE = 'Izaberite destinaciju sa liste ili obrišite polje.';
+const CHOOSE = 'Izaberite mesto ili smeštaj sa liste, ili obrišite polje.';
+const NOT_FOUND = 'Nema takvog mesta ni smeštaja.';
 const HANIOTI = {
   slug: 'hanioti',
   nameSr: 'Hanioti',
@@ -16,16 +17,30 @@ const HANIOTI = {
   parent: { slug: 'halkidiki', nameSr: 'Halkidiki' },
 };
 
+const LAGUNA = {
+  id: 7,
+  name: 'Hotel Plava Laguna',
+  kind: 'HOTEL',
+  stars: 4,
+  place: 'Hanioti',
+  country: 'Grčka',
+  activeOffers: 3,
+  similar: false,
+};
+
+const suggestions = (data: object[], accommodations: object[] = []) => async () =>
+  Response.json({ data, accommodations });
+
 const fetchMock = vi.fn();
 
 beforeEach(() => {
   push.mockReset();
   fetchMock.mockReset();
-  fetchMock.mockImplementation(async () => Response.json({ data: [HANIOTI] }));
+  fetchMock.mockImplementation(suggestions([HANIOTI]));
   vi.stubGlobal('fetch', fetchMock);
 });
 
-const destination = () => screen.getByRole('combobox', { name: 'Destinacija' });
+const destination = () => screen.getByRole('combobox', { name: 'Destinacija ili smeštaj' });
 const submit = () => userEvent.click(screen.getByRole('button', { name: 'Traži' }));
 
 function pushed(): URLSearchParams {
@@ -67,13 +82,11 @@ describe('destinacija', () => {
   });
 
   it('kad nema tačnog imena pita "da li ste mislili", a ništa ne bira sama', async () => {
-    fetchMock.mockImplementation(async () =>
-      Response.json({ data: [{ ...HANIOTI, similar: true }] }),
-    );
+    fetchMock.mockImplementation(suggestions([{ ...HANIOTI, similar: true }]));
     render(<SearchForm apiBaseUrl={API} />);
     await userEvent.type(destination(), 'hanoti');
     expect((await screen.findByRole('status')).textContent).toBe(
-      'Nema takve destinacije. Da li ste mislili:',
+      `${NOT_FOUND} Da li ste mislili:`,
     );
     await submit();
     expect(push).not.toHaveBeenCalled();
@@ -86,7 +99,7 @@ describe('destinacija', () => {
 
   it('uz tačan predlog ne pita "da li ste mislili"', async () => {
     const similar = { ...HANIOTI, slug: 'x', nameSr: 'Slično', similar: true };
-    fetchMock.mockImplementation(async () => Response.json({ data: [HANIOTI, similar] }));
+    fetchMock.mockImplementation(suggestions([HANIOTI, similar]));
     render(<SearchForm apiBaseUrl={API} />);
     await userEvent.type(destination(), 'hani');
     expect(within(await screen.findByRole('listbox')).getAllByRole('option')).toHaveLength(2);
@@ -116,14 +129,97 @@ describe('destinacija', () => {
   });
 
   it('bez predloga kaže da je nema, a kad API padne da predlozi nisu dostupni', async () => {
-    fetchMock.mockImplementation(async () => Response.json({ data: [] }));
+    fetchMock.mockImplementation(suggestions([]));
     render(<SearchForm apiBaseUrl={API} />);
     await userEvent.type(destination(), 'xyz');
-    expect(await screen.findByText('Nema takve destinacije.')).toBeTruthy();
+    expect(await screen.findByText(NOT_FOUND)).toBeTruthy();
 
     fetchMock.mockImplementation(async () => new Response(null, { status: 500 }));
     await userEvent.type(destination(), 'q');
     expect(await screen.findByText('Predlozi trenutno nisu dostupni.')).toBeTruthy();
+  });
+});
+
+describe('smeštaj', () => {
+  it('stoji odvojeno od mesta, sa mestom, zvezdicama i brojem ponuda', async () => {
+    const bare = { ...LAGUNA, id: 8, kind: 'OTHER', stars: null, country: null, activeOffers: 1 };
+    fetchMock.mockImplementation(suggestions([HANIOTI], [LAGUNA, bare]));
+    render(<SearchForm apiBaseUrl={API} />);
+    await userEvent.type(destination(), 'ha');
+
+    const places = within(await screen.findByRole('group', { name: 'Mesta' }));
+    expect(places.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Hanioti mesto, Halkidiki',
+    ]);
+    const accommodations = within(screen.getByRole('group', { name: 'Smeštaji' }));
+    expect(accommodations.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Hotel Plava Laguna hotel, 4*, Hanioti, Grčka, 3 ponude',
+      'Hotel Plava Laguna Hanioti, 1 ponuda',
+    ]);
+  });
+
+  it('bez mesta nema ni naslova za mesta', async () => {
+    fetchMock.mockImplementation(suggestions([], [LAGUNA]));
+    render(<SearchForm apiBaseUrl={API} />);
+    await userEvent.type(destination(), 'laguna');
+    await screen.findByRole('group', { name: 'Smeštaji' });
+    expect(screen.queryByRole('group', { name: 'Mesta' })).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('izabran ide u adresu kao accommodationId, bez mesta', async () => {
+    fetchMock.mockImplementation(suggestions([HANIOTI], [LAGUNA]));
+    render(<SearchForm apiBaseUrl={API} defaults={{ destinationSlug: 'krf' }} />);
+    await userEvent.type(destination(), 'laguna');
+    await userEvent.click(await screen.findByRole('option', { name: /Laguna/ }));
+    expect((destination() as HTMLInputElement).value).toBe('Hotel Plava Laguna');
+    await submit();
+    expect(pushed().get('accommodationId')).toBe('7');
+    expect(pushed().get('destinationSlug')).toBeNull();
+  });
+
+  it('strelica prelazi sa mesta na smeštaj', async () => {
+    fetchMock.mockImplementation(suggestions([HANIOTI], [LAGUNA]));
+    render(<SearchForm apiBaseUrl={API} />);
+    await userEvent.type(destination(), 'ha');
+    await screen.findByRole('listbox');
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+    const option = within(screen.getByRole('listbox')).getByRole('option', { selected: true });
+    expect(option.textContent).toContain('Laguna');
+    expect(destination().getAttribute('aria-activedescendant')).toBe(option.id);
+    await userEvent.keyboard('{Enter}');
+    await submit();
+    expect(pushed().get('accommodationId')).toBe('7');
+  });
+
+  it('samo slični smeštaji su pitanje, a tačan smeštaj uz slično mesto nije', async () => {
+    const similarPlace = { ...HANIOTI, similar: true };
+    fetchMock.mockImplementation(suggestions([similarPlace], [{ ...LAGUNA, similar: true }]));
+    render(<SearchForm apiBaseUrl={API} />);
+    await userEvent.type(destination(), 'lagna');
+    expect((await screen.findByRole('status')).textContent).toBe(`${NOT_FOUND} Da li ste mislili:`);
+
+    fetchMock.mockImplementation(suggestions([similarPlace], [LAGUNA]));
+    await userEvent.type(destination(), 'x');
+    await screen.findByRole('listbox');
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('iz adrese ostaje izabran, a izmena imena ga poništava', async () => {
+    render(
+      <SearchForm
+        apiBaseUrl={API}
+        defaults={{ accommodationId: '7' }}
+        destinationName="Hotel Plava Laguna"
+      />,
+    );
+    await submit();
+    expect(pushed().get('accommodationId')).toBe('7');
+
+    push.mockReset();
+    await userEvent.type(destination(), 'x');
+    await submit();
+    expect(push).not.toHaveBeenCalled();
   });
 });
 

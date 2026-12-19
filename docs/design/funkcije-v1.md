@@ -99,7 +99,7 @@ prikazuje, a praznina se nikad ne tumači kao "nije uključeno".
 | C8 | Filter zvezdica | adapteri koji čitaju zvezdice | 1 + po adapteru | 3 | [0006] |
 | C9 | Filter broja noći | ništa | 1 | 2 | [0006] |
 | C10 | Deca i broj soba | `search-v2.md` | po tom dokumentu | M2 | [0006] |
-| C11 | Pretraga po imenu smeštaja | B1 | 2 | 3 | [VLASNIK] |
+| C11 | Pretraga po imenu smeštaja; urađeno | B1 | 2 | 3 | [0006] |
 
 **C1, C2 i C3 su urađeni** (`apps/api/src/travelapi/geo/suggest.py`). Gledaju se samo aliasi koji važe za sve izvore.
 
@@ -111,6 +111,10 @@ prikazuje, a praznina se nikad ne tumači kao "nije uključeno".
   mesto, sa 0,50 do 0,63, a drugi najviše 0,36. Za besmislen unos najveća sličnost je 0,07.
 * Predlog praga je 0,45. "Pariz na moru" daje Pariz 0,43 i Petrovac 0,41, i takav unos ne treba ništa da predloži.
 * Ispravka se **nikad ne primenjuje sama**: korisnik bira predlog. Tiho zamenjeno mesto daje tačnu cenu za pogrešan put.
+
+**C11:** predlozi imaju dva odvojena spiska, mesta i smeštaje. Pravilo i prag su isti, a poredi se skraćeno ime, bez "hotel", "vila" i
+zvezdica. Nudi se samo smeštaj sa potvrđenim imenom i bar jednom aktivnom ponudom. Broj pored njega su aktivne ponude svih agencija; u
+rezultatima ih može biti manje, jer pretraga traži i cenu za izabran broj odraslih.
 
 **C5, kojim redom se širi:** datumi (nekoliko dana pre i posle), nadređeno odredište (Hanioti, pa Halkidiki), drugi način
 prevoza, pa skidanje filtera. Svaki predlog nosi broj ponuda koje bi dao; predlog sa nulom se ne prikazuje.

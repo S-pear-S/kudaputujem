@@ -20,6 +20,7 @@ export type RoomPrice = Schemas['RoomPriceOut'];
 export type Surcharge = Schemas['SurchargeOut'];
 export type TransportOption = Schemas['TransportOptionOut'];
 export type TransportMode = Schemas['TransportMode'];
+export type AccommodationSuggestion = Schemas['AccommodationSuggestion'];
 export type DestinationSuggestion = Schemas['DestinationSuggestion'];
 export type DestinationsResponse = Schemas['DestinationsResponse'];
 

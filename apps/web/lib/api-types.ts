@@ -166,6 +166,24 @@ export interface components {
             /** Stars */
             stars: number | null;
         };
+        /** AccommodationSuggestion */
+        AccommodationSuggestion: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            kind: components["schemas"]["AccommodationKind"];
+            /** Stars */
+            stars: number | null;
+            /** Place */
+            place: string;
+            /** Country */
+            country: string | null;
+            /** Activeoffers */
+            activeOffers: number;
+            /** Similar */
+            similar: boolean;
+        };
         /** AgencyOut */
         AgencyOut: {
             /** Name */
@@ -294,6 +312,8 @@ export interface components {
         DestinationsResponse: {
             /** Data */
             data: components["schemas"]["DestinationSuggestion"][];
+            /** Accommodations */
+            accommodations: components["schemas"]["AccommodationSuggestion"][];
         };
         /** FinishRunRequest */
         FinishRunRequest: {
@@ -677,6 +697,13 @@ export interface components {
          * @enum {string}
          */
         ProductKind: "PACKAGE" | "TRANSPORT" | "ACCOMMODATION";
+        /** RequestedAccommodationOut */
+        RequestedAccommodationOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
         /** RoomOut */
         RoomOut: {
             /** Roomcode */
@@ -744,6 +771,7 @@ export interface components {
         /** SearchResponse */
         SearchResponse: {
             destination: components["schemas"]["DestinationOut"] | null;
+            accommodation: components["schemas"]["RequestedAccommodationOut"] | null;
             /** Data */
             data: components["schemas"]["OfferCard"][];
             /** Total */
@@ -1089,6 +1117,7 @@ export interface operations {
             query?: {
                 destinationId?: number | null;
                 destinationSlug?: string | null;
+                accommodationId?: number | null;
                 dateFrom?: string | null;
                 dateTo?: string | null;
                 adults?: number;

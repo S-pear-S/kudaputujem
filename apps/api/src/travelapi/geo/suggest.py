@@ -1,7 +1,8 @@
-"""Predlozi destinacija dok korisnik kuca (`GET /api/destinations`)."""
+"""Predlozi mesta dok korisnik kuca (`GET /api/destinations`)."""
 
 from __future__ import annotations
 
+import psycopg
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 from travelcore.normalize.text import normalize
@@ -40,11 +41,15 @@ class DestinationSuggestion(_Out):
     similar: bool
 
 
-class DestinationsResponse(_Out):
-    data: list[DestinationSuggestion]
+#: Koliko dobro kolona `name` odgovara upisanom tekstu. Isto pravilo važi i za smeštaje.
+MATCH_RANK = """
+    CASE WHEN name = %(q)s THEN 0
+         WHEN starts_with(name, %(q)s) THEN 1
+         WHEN ' ' || name LIKE '%% ' || %(q)s || '%%' THEN 2
+         ELSE 3 END
+"""
 
-
-_SUGGEST = """
+_SUGGEST = f"""
     WITH name AS (
         SELECT id AS destination_id, norm_text(name_sr) AS name, FALSE AS is_alias
         FROM destination
@@ -54,11 +59,7 @@ _SUGGEST = """
         WHERE status = 'CONFIRMED' AND source_id IS NULL AND destination_id IS NOT NULL
     ),
     match AS (
-        SELECT destination_id, is_alias, similarity(name, %(q)s) AS score,
-               CASE WHEN name = %(q)s THEN 0
-                    WHEN starts_with(name, %(q)s) THEN 1
-                    WHEN ' ' || name LIKE '%% ' || %(q)s || '%%' THEN 2
-                    ELSE 3 END AS rank
+        SELECT destination_id, is_alias, similarity(name, %(q)s) AS score, {MATCH_RANK} AS rank
         FROM name
     ),
     best AS (
@@ -78,7 +79,7 @@ _SUGGEST = """
 """
 
 
-def suggest(q: str) -> list[DestinationSuggestion]:
+def suggest(conn: psycopg.Connection[db.Row], q: str) -> list[DestinationSuggestion]:
     """Destinacije po našem ili stranom imenu.
 
     Prvo tačno ime, pa početak imena, pa početak bilo koje reči, i tek onda slična imena.
@@ -87,11 +88,10 @@ def suggest(q: str) -> list[DestinationSuggestion]:
     normalized = normalize(q)
     if not normalized:
         return []
-    with db.public_transaction() as conn:
-        rows = conn.execute(
-            _SUGGEST,
-            {"q": normalized, "min_similarity": MIN_SIMILARITY, "limit": MAX_SUGGESTIONS},
-        ).fetchall()
+    rows = conn.execute(
+        _SUGGEST,
+        {"q": normalized, "min_similarity": MIN_SIMILARITY, "limit": MAX_SUGGESTIONS},
+    ).fetchall()
     return [
         DestinationSuggestion(
             name_sr=row["name_sr"],

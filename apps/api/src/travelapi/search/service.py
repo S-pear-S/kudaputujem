@@ -24,6 +24,7 @@ from .models import (
     DestinationOut,
     OfferCard,
     PriceOut,
+    RequestedAccommodationOut,
     RoomOut,
     SearchParams,
     SearchResponse,
@@ -144,6 +145,7 @@ def search(params: SearchParams, today: date) -> SearchResponse:
         # Zbir i stranica moraju da vide isto stanje i kad ingest upisuje između dva upita.
         conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         root = _requested_destination(conn, params)
+        accommodation = _requested_accommodation(conn, params)
         where, args = _filters(conn, params, today, root)
         shown = _SHOWN.format(where=where)
 
@@ -220,6 +222,7 @@ def search(params: SearchParams, today: date) -> SearchResponse:
     listed: int = total + counts["unavailable"]
     return SearchResponse(
         destination=root,
+        accommodation=accommodation,
         data=[_card(row, params.adults, options.get(row["departure_id"], [])) for row in rows],
         total=total,
         page=params.page,
@@ -249,6 +252,9 @@ def _filters(
         "expired_days": settings.expired_shown_days,
         "sold_out_days": settings.sold_out_shown_days,
     }
+    if params.accommodation_id is not None:
+        conditions.append("o.accommodation_id = %(accommodation_id)s")
+        args["accommodation_id"] = params.accommodation_id
     if params.date_from is not None:
         conditions.append("d.start_date >= %(date_from)s")
         args["date_from"] = params.date_from
@@ -303,6 +309,19 @@ def _requested_destination(
     if row is None:
         raise NotFoundError("Odredište", code="destination_not_found")
     return DestinationOut(**row)
+
+
+def _requested_accommodation(
+    conn: psycopg.Connection[db.Row], params: SearchParams
+) -> RequestedAccommodationOut | None:
+    if params.accommodation_id is None:
+        return None
+    row = conn.execute(
+        "SELECT id, name FROM accommodation WHERE id = %(id)s", {"id": params.accommodation_id}
+    ).fetchone()
+    if row is None:
+        raise NotFoundError("Smeštaj", code="accommodation_not_found")
+    return RequestedAccommodationOut(**row)
 
 
 def _destination_subtree(conn: psycopg.Connection[db.Row], root_id: int) -> list[int]:

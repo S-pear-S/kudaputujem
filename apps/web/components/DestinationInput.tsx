@@ -1,7 +1,12 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
-import type { DestinationSuggestion, DestinationsResponse } from '@/lib/types';
+import type {
+  AccommodationSuggestion,
+  DestinationSuggestion,
+  DestinationsResponse,
+} from '@/lib/types';
+import { plural } from '@/lib/utils';
 
 const KIND_LABEL: Record<string, string> = {
   COUNTRY: 'država',
@@ -11,14 +16,52 @@ const KIND_LABEL: Record<string, string> = {
   ISLAND: 'ostrvo',
 };
 
+const ACCOMMODATION_LABEL: Record<AccommodationSuggestion['kind'], string | null> = {
+  HOTEL: 'hotel',
+  APARTMENT: 'apartman',
+  VILLA: 'vila',
+  HOSTEL: 'hostel',
+  RESORT: 'rizort',
+  ROOM: 'soba',
+  CAMP: 'kamp',
+  OTHER: null,
+};
+
 const MIN_CHARS = 2;
 const DEBOUNCE_MS = 250;
 
 export interface DestinationValue {
   text: string;
-  /** `null` dok korisnik ne izabere predlog: po slobodnom tekstu se ne pretražuje. */
-  slug: string | null;
+  /** Parametar pretrage. `null` dok korisnik ne izabere predlog: po slobodnom tekstu se ne
+   * pretražuje. */
+  chosen: { destinationSlug: string } | { accommodationId: string } | null;
 }
+
+interface Option {
+  value: DestinationValue;
+  detail: string;
+  similar: boolean;
+}
+
+const detail = (parts: (string | null | undefined)[]) => parts.filter(Boolean).join(', ');
+
+const placeOption = (d: DestinationSuggestion): Option => ({
+  value: { text: d.nameSr, chosen: { destinationSlug: d.slug } },
+  detail: detail([KIND_LABEL[d.kind], d.parent?.nameSr]),
+  similar: d.similar,
+});
+
+const accommodationOption = (a: AccommodationSuggestion): Option => ({
+  value: { text: a.name, chosen: { accommodationId: String(a.id) } },
+  detail: detail([
+    ACCOMMODATION_LABEL[a.kind],
+    a.stars === null ? null : `${a.stars}*`,
+    a.place,
+    a.country,
+    `${a.activeOffers} ${plural(a.activeOffers, 'ponuda', 'ponude', 'ponuda')}`,
+  ]),
+  similar: a.similar,
+});
 
 interface Props {
   apiBaseUrl: string;
@@ -30,13 +73,16 @@ export default function DestinationInput({ apiBaseUrl, value, onChange }: Props)
   const id = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  const [suggestions, setSuggestions] = useState<DestinationSuggestion[]>([]);
+  const [places, setPlaces] = useState<Option[]>([]);
+  const [accommodations, setAccommodations] = useState<Option[]>([]);
   const [message, setMessage] = useState('');
 
-  const query = value.slug === null ? value.text.trim() : '';
+  const options = [...places, ...accommodations];
+  const query = value.chosen === null ? value.text.trim() : '';
 
   useEffect(() => {
-    setSuggestions([]);
+    setPlaces([]);
+    setAccommodations([]);
     setActive(-1);
     setMessage('');
     if (query.length < MIN_CHARS) return;
@@ -48,11 +94,13 @@ export default function DestinationInput({ apiBaseUrl, value, onChange }: Props)
           signal: abort.signal,
         });
         if (!res.ok) throw new Error(`API greška ${res.status}`);
-        const { data } = (await res.json()) as DestinationsResponse;
-        setSuggestions(data);
-        if (data.length === 0) setMessage('Nema takve destinacije.');
-        else if (data.every((d) => d.similar)) {
-          setMessage('Nema takve destinacije. Da li ste mislili:');
+        const found = (await res.json()) as DestinationsResponse;
+        setPlaces(found.data.map(placeOption));
+        setAccommodations(found.accommodations.map(accommodationOption));
+        const all = [...found.data, ...found.accommodations];
+        if (all.length === 0) setMessage('Nema takvog mesta ni smeštaja.');
+        else if (all.every((s) => s.similar)) {
+          setMessage('Nema takvog mesta ni smeštaja. Da li ste mislili:');
         }
       } catch {
         if (!abort.signal.aborted) setMessage('Predlozi trenutno nisu dostupni.');
@@ -65,31 +113,64 @@ export default function DestinationInput({ apiBaseUrl, value, onChange }: Props)
     };
   }, [apiBaseUrl, query]);
 
-  function choose(d: DestinationSuggestion) {
-    onChange({ text: d.nameSr, slug: d.slug });
+  function choose(option: Option) {
+    onChange(option.value);
     setOpen(false);
   }
 
   function onKeyDown(e: React.KeyboardEvent) {
     if (e.key === 'Escape') setOpen(false);
-    if (!open || suggestions.length === 0) return;
+    if (!open || options.length === 0) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const step = e.key === 'ArrowDown' ? 1 : -1;
       const from = active === -1 && step === -1 ? 0 : active;
-      setActive((from + step + suggestions.length) % suggestions.length);
+      setActive((from + step + options.length) % options.length);
     } else if (e.key === 'Enter' && active >= 0) {
       e.preventDefault(); // bira predlog, ne šalje formu
-      choose(suggestions[active]);
+      choose(options[active]);
     }
   }
 
-  const listOpen = open && suggestions.length > 0;
+  /** `first` je redni broj prve stavke u celoj listi, jer strelice idu kroz obe grupe. */
+  function group(title: string, items: Option[], first: number) {
+    if (items.length === 0) return null;
+    return (
+      <ul role="group" aria-label={title}>
+        <li role="presentation" className="px-3 pt-2 pb-1 text-xs font-medium text-slate-500">
+          {title}
+        </li>
+        {items.map((option, i) => {
+          const index = first + i;
+          return (
+            <li
+              key={index}
+              id={`${id}-${index}`}
+              role="option"
+              aria-selected={index === active}
+              onMouseDown={(e) => {
+                e.preventDefault(); // pre `blur`, inače se lista zatvori pre izbora
+                choose(option);
+              }}
+              className={`px-3 py-2 text-sm cursor-pointer hover:bg-slate-50 ${
+                index === active ? 'bg-slate-50' : ''
+              }`}
+            >
+              <span className="text-slate-900">{option.value.text}</span>{' '}
+              <span className="ml-1 text-xs text-slate-400">{option.detail}</span>
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
+
+  const listOpen = open && options.length > 0;
 
   return (
     <div className="relative">
       <label htmlFor={id} className="block text-xs font-medium text-slate-500 mb-1">
-        Destinacija
+        Destinacija ili smeštaj
       </label>
       <input
         id={id}
@@ -104,7 +185,7 @@ export default function DestinationInput({ apiBaseUrl, value, onChange }: Props)
         placeholder="Sve destinacije"
         value={value.text}
         onChange={(e) => {
-          onChange({ text: e.target.value, slug: null });
+          onChange({ text: e.target.value, chosen: null });
           setOpen(true);
         }}
         onFocus={() => setOpen(true)}
@@ -120,32 +201,15 @@ export default function DestinationInput({ apiBaseUrl, value, onChange }: Props)
       )}
 
       {listOpen && (
-        <ul
+        <div
           id={`${id}-list`}
           role="listbox"
+          aria-label="Predlozi"
           className="absolute top-full mt-1 left-0 right-0 z-50 bg-white border border-slate-200 rounded-xl shadow-lg py-1 max-h-72 overflow-y-auto"
         >
-          {suggestions.map((d, i) => (
-            <li
-              key={d.slug}
-              id={`${id}-${i}`}
-              role="option"
-              aria-selected={i === active}
-              onMouseDown={(e) => {
-                e.preventDefault(); // pre `blur`, inače se lista zatvori pre izbora
-                choose(d);
-              }}
-              className={`px-3 py-2 text-sm cursor-pointer hover:bg-slate-50 ${
-                i === active ? 'bg-slate-50' : ''
-              }`}
-            >
-              <span className="text-slate-900">{d.nameSr}</span>
-              <span className="ml-2 text-xs text-slate-400">
-                {[KIND_LABEL[d.kind], d.parent?.nameSr].filter(Boolean).join(', ')}
-              </span>
-            </li>
-          ))}
-        </ul>
+          {group('Mesta', places, 0)}
+          {group('Smeštaji', accommodations, places.length)}
+        </div>
       )}
     </div>
   );

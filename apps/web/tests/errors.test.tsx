@@ -6,7 +6,7 @@ import { requestHeaders } from './setup';
 
 describe('poruka o grešci', () => {
   it.each([
-    [404, null, 'Nepoznata destinacija', 'sa liste predloga'],
+    [404, null, 'Nepoznato mesto ili smeštaj', 'sa liste predloga'],
     [422, null, 'Pretraga nije ispravno zadata', 'Proverite datume'],
     [429, 30, 'Previše pretraga za kratko vreme', 'za 30 s.'],
     [429, null, 'Previše pretraga za kratko vreme', 'za minut.'],

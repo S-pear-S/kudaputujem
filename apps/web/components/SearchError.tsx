@@ -17,7 +17,7 @@ export default function SearchError({ failure }: { failure: SearchFailure }) {
 function describe({ status, retryAfter }: SearchFailure): [string, string] {
   switch (status) {
     case 404:
-      return ['Nepoznata destinacija', 'Izaberite destinaciju sa liste predloga.'];
+      return ['Nepoznato mesto ili smeštaj', 'Izaberite mesto ili smeštaj sa liste predloga.'];
     case 422:
       return [
         'Pretraga nije ispravno zadata',

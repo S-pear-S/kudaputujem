@@ -126,6 +126,7 @@ def test_vila_penny_za_dvoje(client: TestClient) -> None:
     assert destination == card["destination"]
     assert (destination["slug"], destination["nameSr"]) == ("hanioti", "Hanioti")
     assert body == {
+        "accommodation": None,
         "total": 1,
         "page": 1,
         "pageSize": 20,

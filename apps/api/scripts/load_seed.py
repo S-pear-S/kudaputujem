@@ -61,11 +61,21 @@ _STEPS: list[tuple[str, str]] = [
         ) w;
 
         INSERT INTO accommodation (destination_id, slug, name, stars)
-        SELECT p.id, 'load-hotel-' || r.n, 'Hotel Proba ' || r.n, 2 + r.n % 4
+        SELECT p.id, 'load-hotel-' || r.n,
+               'Hotel ' || (ARRAY['Plava', 'Bela', 'Nova', 'Zlatna', 'Mala', 'Grand', 'Royal',
+                                  'Sunny', 'Porto', 'Villa', 'Blue', 'Golden'])[1 + r.n % 12]
+               || ' ' || (ARRAY['Laguna', 'Marina', 'Plaza', 'Palace', 'Stena', 'Zora', 'Beach',
+                                'Garden', 'Elena', 'Panorama', 'Sirena'])[1 + r.n % 11]
+               || ' ' || r.n,
+               2 + r.n % 4
         FROM (SELECT n, random() * (SELECT max(high) FROM place) AS pick
               FROM generate_series(1, {offers} * 2 / 5) n) r
         JOIN place p ON r.pick >= p.low AND r.pick < p.high
         ORDER BY r.n;
+
+        INSERT INTO accommodation_alias (accommodation_id, destination_id, raw_name, normalized)
+        SELECT id, destination_id, name, regexp_replace(norm_text(name), 'hotel |villa ', '', 'g')
+        FROM accommodation;
         """,
     ),
     (

@@ -20,9 +20,13 @@ export default async function PretragaPage({ searchParams }: PageProps) {
   const params = await searchParams;
 
   const outcome = await fetchOffers(params);
-  // Uz grešku nema imena, pa forma pokazuje slug iz adrese.
+  const found = outcome.ok ? outcome.result : null;
+  // Uz grešku nema imena, pa forma pokazuje ono što piše u adresi.
   const destinationName =
-    (outcome.ok && outcome.result.destination?.nameSr) || (params.destinationSlug ?? '');
+    found?.accommodation?.name ??
+    found?.destination?.nameSr ??
+    params.destinationSlug ??
+    (params.accommodationId ? `Smeštaj ${params.accommodationId}` : '');
   const transportMode = params.transportMode === 'OWN' ? 'OWN' : 'AGENCY';
 
   return (

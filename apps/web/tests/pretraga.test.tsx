@@ -148,7 +148,7 @@ it('greška API-ja nije prazan rezultat', async () => {
 });
 
 const destinationInput = () =>
-  screen.getByRole('combobox', { name: 'Destinacija' }) as HTMLInputElement;
+  screen.getByRole('combobox', { name: 'Destinacija ili smeštaj' }) as HTMLInputElement;
 
 it('jedna pretraga je jedan zahtev, a ime mesta stiže u odgovoru', async () => {
   await open(results({ destination: offer().destination }), { destinationSlug: 'hanioti' });
@@ -159,6 +159,30 @@ it('jedna pretraga je jedan zahtev, a ime mesta stiže u odgovoru', async () => 
 it('uz grešku forma čuva mesto iz adrese', async () => {
   await open(new Response(null, { status: 503 }), { destinationSlug: 'hanioti' });
   expect(destinationInput().value).toBe('hanioti');
+});
+
+describe('pretraga po smeštaju', () => {
+  const params = { accommodationId: '7', priceMax: '700' };
+
+  it('ide u API, a ime stiže u istom odgovoru', async () => {
+    await open(results({ accommodation: { id: 7, name: 'Hotel Plava Laguna' } }), params);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const sent = new URL(String(fetchMock.mock.calls[0][0])).searchParams;
+    expect(Object.fromEntries(sent)).toEqual(params);
+    expect(destinationInput().value).toBe('Hotel Plava Laguna');
+    expect(screen.getByRole('tab', { name: 'Filteri (1)' })).toBeTruthy();
+  });
+
+  it('strane čuvaju smeštaj', async () => {
+    await open(results({ total: 50, totalPages: 3, hasNext: true }), params);
+    expect(href('Sledeća ›')).toBe('/pretraga?accommodationId=7&priceMax=700&page=2');
+  });
+
+  it('uz grešku se vidi da je smeštaj izabran', async () => {
+    await open(new Response(null, { status: 404 }), params);
+    expect(destinationInput().value).toBe('Smeštaj 7');
+    expect(screen.getByRole('alert').textContent).toContain('Nepoznato mesto ili smeštaj');
+  });
 });
 
 it('nema loading.tsx, jer sa njim promena adrese ne osvežava listu', () => {

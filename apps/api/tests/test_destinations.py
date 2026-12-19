@@ -175,13 +175,16 @@ def test_neaktivna_ne_izlazi(client: TestClient) -> None:
 
 def test_svaka_se_nalazi_po_svom_slugu(client: TestClient) -> None:
     """Stranica rezultata zna samo slug iz adrese i ovako dolazi do imena."""
+    from travelapi import db
     from travelapi.geo.suggest import suggest
 
     assert DATABASE_URL is not None
     with psycopg.connect(DATABASE_URL) as conn:
         slugs = [r[0] for r in conn.execute("SELECT slug FROM destination WHERE is_active")]
     assert slugs
-    assert [s for s in slugs if s not in {d.slug for d in suggest(s)}] == []
+    with db.public_transaction() as conn:
+        missing = [s for s in slugs if s not in {d.slug for d in suggest(conn, s)}]
+    assert missing == []
 
 
 @pytest.mark.parametrize("params", [{}, {"q": ""}, {"q": "a" * 101}, {"q": "a", "limit": "50"}])
