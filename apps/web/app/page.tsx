@@ -35,10 +35,10 @@ export default function HomePage() {
             </p>
           </div>
           <div>
-            <p className="text-3xl mb-3">✉️</p>
-            <h2 className="font-semibold text-slate-900 mb-1">Direktan kontakt</h2>
+            <p className="text-3xl mb-3">🔗</p>
+            <h2 className="font-semibold text-slate-900 mb-1">Kupovina kod agencije</h2>
             <p className="text-sm text-slate-500">
-              Šaljete upit agenciji i oni vas kontaktuju. Bez posrednika.
+              Link vas vodi na sajt agencije. Rezervacija i plaćanje su kod nje, ne kod nas.
             </p>
           </div>
         </div>
