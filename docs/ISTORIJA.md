@@ -2,9 +2,10 @@
 
 Jedan izvor istine i istorije, citan po potrebi (ne ucitava se u svaku sesiju). Pravila koja vaze u
 svakoj sesiji su u `CLAUDE.md`, `apps/scrapers/CLAUDE.md` i `apps/api/CLAUDE.md`. Plan je u
-`docs/PLAN.md`. Sazeto 18.12.2026 iz starog CLAUDE.md, NALOG-kudaputujem.md, noveodluke 1 i 2,
-poruka 1 do 14 i StanjeProjekta.md; stari tekst je u git istoriji `CLAUDE.md`. Merene vrednosti
-se ne pisu ovde, citaju se iz komande.
+`docs/PLAN.md`. Sazeto 18.12.2026 iz starog CLAUDE.md (stari tekst je u git istoriji tog fajla) i iz
+spoljnih izvora koji vise nisu u repou: NALOG-kudaputujem.md, StanjeProjekta.md, noveodluke 1 i 2,
+poruke 1 do 14. Originalni nalog cuva vlasnik van repoa. Merene vrednosti se ne pisu ovde, citaju
+se iz komande.
 
 ## 1. Sta gradimo
 
@@ -16,8 +17,8 @@ ACCOMMODATION. Trziste Srbija; model ima `market`, `currency`, `locale` za kasni
 
 * **Cilj obima** (18.12.2026): sto vise agencija, bez kontakta i saradnje sa njima, iskljucivo
   legalno. `docs/STRATEGIJA-IZVORA.md`.
-* **Poslovni model** (18.12.2026, `docs/decisions/0004-...`): samo prikaz i metapretraga. Nema
-  lead forme do daljeg, nema placanja, nema rezervacije, ne prikupljaju se licni podaci.
+* **Poslovni model** (18.12.2026, `docs/decisions/0004-proizvod-prikaz-i-link-ka-agenciji.md`):
+  samo prikaz i metapretraga. Nema lead forme do daljeg, nema placanja, nema rezervacije, ne prikupljaju se licni podaci.
 * Konkurencija (travelist.rs, putujsigurno.rs) su direktorijumi agencija, ne pretraga ponuda.
 
 ## 2. Kako se radi sa vlasnikom
@@ -50,18 +51,20 @@ Vlasnik: kruska (GitHub `S-pear-S`), student RAF-a, Beograd.
 * **Izvori se grupisu po platformi**, ne po agenciji (Onesystem, cloudhosting multi-tenant,
   WordPress tabele, sopstveni CMS). Nacini pribavljanja: FEED, HTML, BROWSER, SUBMITTED.
 * **Dvostepena cena:** predracunat indeks za filtriranje, solver za tacnu cenu stranice
-  (indeks danas ne nosi decu ni broj soba, vidi 7).
+  (indeks danas ne nosi decu ni broj soba, vidi odeljak 6).
 * **Paketi:** `packages/travelcore` (enumi, modeli, normalizacija), `apps/scrapers`
   (`travelscrape`: fetch, pipeline, adapteri, CLI `run/snapshot/recon/sources`), `apps/api`
   (`travelapi` FastAPI: errors, db pool, crawl, geo i accommodation resolveri, ingest, pricing
-  solver; Kotlin pored njega jos postoji i jos jedini servira `/api/search`), `apps/web`
-  (Next.js 15, SSR).
+  solver i indeks cena, pretraga `GET /api/search` od zadatka 015; Kotlin pored njega jos postoji,
+  ali vise nije jedini koji servira pretragu), `apps/web` (Next.js 15, SSR).
 * **Stack:** Python 3.12, FastAPI, psycopg 3 + psycopg_pool i sirov SQL (SQLAlchemy samo kao pogon
   alembica), alembic nad `.sql` fajlovima, PostgreSQL 16 (pg_trgm, unaccent, btree_gist), Redis 7
   (kasnije), Next.js 15 + TypeScript + Tailwind, ruff, mypy --strict, import-linter, Docker
   Compose. Hosting nije izabran.
-* **Baza:** 19 tabela (V1), geo seed iz `geo.yaml` (V2), agency/source seed (V3),
-  accommodation_alias svestan destinacije (V4, ADR 0003), dozvola izvora (V5).
+* **Baza:** 19 tabela (V1), geo seed iz `apps/api/src/main/resources/db/seed/geo.yaml` (V2),
+  seed za agency i source (V3), accommodation_alias svestan destinacije (V4, ADR 0003), dozvola
+  izvora (V5), mesta na Sitoniji (V6), verdikti za soleazur i oktopod (V7), Kefalonija (V8).
+  Migracije su u `apps/api/migrations/sql/`.
 
 ## 4. Stanje (sta postoji, bez brojeva)
 
@@ -94,13 +97,14 @@ Vlasnik: kruska (GitHub `S-pear-S`), student RAF-a, Beograd.
 
 ## 6. Poznati problemi i otvoreno
 
-* **C2** `departure.min_price` ignorise osnovu obracuna (apartman po noci). **C3** solver nema
-  pozivaoca u produkciji. **C4** indeks cena ne nosi decu ni broj soba; `priceMax` filtrira po
-  jednoj ceni a prikazuje drugu. **C5** CHECK ogranicenja na cenama i terminima ne postoje
+* **C2** `departure.min_price` ignorise osnovu obracuna (apartman po noci). **C3** RESENO u
+  zadatku 014: solver pri upisu puni indeks cena (`apps/api/src/travelapi/pricing/price_index.py`).
+  **C4** indeks cena ne nosi decu ni broj soba; `priceMax` filtrira po jednoj ceni a prikazuje drugu. **C5** CHECK ogranicenja na cenama i terminima ne postoje
   (spisak kolona: git istorija starog CLAUDE.md, odeljak 7 "Faza B").
 * **R1** ugovor adaptera nije zapisan; `register` ne proverava `allowed_domains`. **R4** status
   rune kao slobodan string kroz `from_db` moze da ugasi katalog izvora. **R5** API kljucevi imaju
-  podrazumevane vrednosti u `config.py`. **R6** `docs/ARCHITECTURE.md` i `README.md` zastareli.
+  podrazumevane vrednosti u `apps/api/src/travelapi/config.py`.
+  **R6** `docs/ARCHITECTURE.md` i `README.md` zastareli.
 * Bug u rangiranju dece u solveru (bira po child_price, naplacuje po extra_bed_price), namerno
   prenet iz Kotlina, ceka zaseban commit.
 * Tri kapacitetne kolone bez jednog znacenja; `aux_beds` kod oktopoda se gubi (odluka vlasnika).
@@ -130,7 +134,9 @@ cd apps/web && npm run dev
 ## 8. Gde je sta
 
 * `docs/PLAN.md`: plan po prekretnicama M0 do M5, otvorene odluke vlasnika, rizici.
-* `docs/decisions/0001` do `0004`: ADR-ovi. `docs/STRATEGIJA-IZVORA.md`: kako do cena i agencija.
+* `docs/decisions/`: ADR 0001 do 0005 (`0001pythononly.md`, `0002-format-na-zici.md`,
+  `0003-accommodation-resolver-destinacija.md`, `0004-proizvod-prikaz-i-link-ka-agenciji.md`,
+  `0005-prikaz-rezultata-i-prevoz.md`). `docs/STRATEGIJA-IZVORA.md`: kako do cena i agencija.
 * `docs/SOURCES.md`, `docs/recon/`: katalog izvora i recon izvestaji ("low" pouzdanost znaci
   neprovereno, ne netacno).
 * `instrukcije/` (lokalno, nije u repou): istorija poruka vlasnika i nalog. Ne brise se; sve sto
@@ -153,6 +159,12 @@ Ovo je sve sto iz obrisanih fajlova u `instrukcije/` i dalje vazi, a nije vec go
   dataclass-u nema `list`, koristi se `tuple`; `from_db` (citanje enuma iz baze) daje podrazumevanu
   vrednost uz upozorenje, `None` ostaje `None`, i ne koristi se za telo zahteva (nalaz R4).
 * Pre izvestaja o testovima proveri verziju Pythona; navedi koji su testovi preskoceni i zasto.
+* robots.txt koji vraca 4xx znaci dozvoljeno po RFC 9309 (zato ALLOW_NO_ROBOTS).
+* Ime ClaudeBot u `docs/recon/` je dozvoljeno: to je podatak iz tudjeg robots.txt, ne trag alata.
+* Projekat koristi CLAUDE.md, ne AGENTS.md.
+* Folder montiran sa druge masine prikazuje laznu izmenu moda na oko 190 fajlova;
+  core.fileMode se ne dira.
+* Merena vrednost (broj testova, linija) ne ide u kontekstne fajlove, nego komanda koja je daje.
 
 **Izvori i adapteri**
 * soleazur: cena je PO OSOBI, usluga RO; puna cena ume da bude niza od akcijske, pa se akcija ne
@@ -182,15 +194,17 @@ Ovo je sve sto iz obrisanih fajlova u `instrukcije/` i dalje vazi, a nije vec go
 
 ## 10. Otvoreno iz naloga (jos nije uradjeno)
 
-* Kapije: gitleaks, pre-commit i osv-scanner su odobreni (verzije citati iz zvanicnog izvora u
-  trenutku instalacije, nikad `@latest`), nisu instalirani; `pre-commit install` se sukobljava sa
-  `core.hooksPath`, pa gitleaks ide kao `.githooks/pre-commit`. `pre-push` kapija po obrascima
+* Kapije: gitleaks kapija postoji (`.githooks/gitleaks-gate.ps1`, pokrece se rucno pre commita, nije
+  git hook). pre-commit i osv-scanner su odobreni (verzije citati iz zvanicnog izvora u trenutku
+  instalacije, nikad `@latest`), nisu instalirani; `pre-commit install` se sukobljava sa
+  `core.hooksPath`. `pre-push` kapija po obrascima
   atribucije nije napisana. Mehanizam koji pada ako se u lock fajlu pojavi paket za rotaciju
   proxy-ja ili laziran browser nije napisan.
 * Ugovor adaptera kao test usaglasenosti nad svim adapterima (NALOG Faza 2) nije napisan; matrica
   cena iz 009 je prvi deo.
 * Runa koja prezivi pad: danas jedna stranica sa 500 obara celu rundu posle vec poslatih batcheva
-  (`core/pipeline.py`). Opcije: DBOS, pgmq i pg_cron, Prefect ili Dagster, Temporal ili Restate;
+  (`apps/scrapers/src/travelscrape/core/pipeline.py`).
+  Opcije: DBOS, pgmq i pg_cron, Prefect ili Dagster, Temporal ili Restate;
   uz idempotency kljuc po ponudi i batchu i outbox. Odluka vlasnika; nov servis trazi ADR.
 * `raw_document`: rok cuvanja je odluka vlasnika i pitanje za pravnika (inzenjerski predlog 30 do
   90 dana); `replay` i `diff-raw` vracaju neutralizovan sadrzaj po podrazumevanom.

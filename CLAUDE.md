@@ -19,6 +19,7 @@
   u docs/ISTORIJA.md, odeljak Komande), `lint-imports` (3 kept, 0 broken).
 - Rad ide kroz `.agent-posta/RAD.md` (ignorisan): planer zadaje, izvrsilac izvrsava, commit na
   `agent/rad`. Spajanje radi vlasnik.
+- Odgovor vlasniku pocinje sa "Jevrem brat"; sto manje teksta, bez dijakritika; pitati sve sto nije jasno.
 - Merene vrednosti (broj testova, linija, izvora) se ne pisu u ove fajlove, citaju se iz komande.
 
 ## Pravila

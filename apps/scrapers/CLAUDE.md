@@ -1,6 +1,6 @@
 # apps/scrapers: pravila za skrepere i adaptere
 
-<!-- Ucitava se kad Claude radi u apps/scrapers. BUDZET: ispod 60 linija. -->
+<!-- Ucitava se pri radu u ovom folderu. BUDZET: ispod 60 linija. -->
 
 1. Pristojnost: `robots.txt` za tacnu putanju, najmanje 2000 ms po domenu ili `Crawl-delay` ako je
    veci, najvise 2 paralelna zahteva, User-Agent `KudaPutujemBot/0.1` sa kontaktom. robots 404 =
@@ -9,8 +9,8 @@
    deustravel.rs, feniks-tours.rs, vivatravel.rs, balkanviator.com, lasta.rs.
 3. Adapter: nasledjuje `BaseAdapter`, ima `source_slug` i `allowed_domains`, sav HTTP kroz fetcher,
    parse je cista funkcija nad fixture-om. Bez fixture-a iz pravog DOM-a nema adaptera.
-4. Obrasci domena (usluga, sobe, datumi, novac, prevoz) idu u `travelcore/normalize/`, pravila
-   jednog sajta u adapter.
+4. Obrasci domena (usluga, sobe, datumi, novac, prevoz) idu u
+   `packages/travelcore/src/travelcore/normalize/`, pravila jednog sajta u adapter.
 5. Zaglavlje i telo tabele se poravnavaju po poziciji; `rowspan` se ne cita po fiksnom indeksu;
    `selectolax` `css("a, b")` ne vraca redosled dokumenta (koristi `traverse`).
 6. Link ponude se cita iz `href` stranice, nikad se ne gradi iz imena.
