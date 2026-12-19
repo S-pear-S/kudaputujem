@@ -97,6 +97,13 @@ class Payable(StrEnum):
     ON_SITE = "ON_SITE"
 
 
+class FxSource(StrEnum):
+    """Odakle je kurs u `departure_price_index.fx_source` (CHECK u V17)."""
+
+    NBS = "NBS"            # kursna lista iz tabele `exchange_rate`
+    FALLBACK = "FALLBACK"  # rezervni kurs iz podešavanja
+    NONE = "NONE"          # cena je već u dinarima
+
 class AccommodationKind(StrEnum):
     HOTEL = "HOTEL"
     APARTMENT = "APARTMENT"

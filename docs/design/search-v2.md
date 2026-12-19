@@ -158,10 +158,10 @@ Cena "kao za odraslog" je namerno viša procena: radije precenimo nego da obeća
 
 ## 6. Kurs u indeksu [TEH]
 
-Danas se ne vidi kojim kursom je `total_rsd` izračunat, a neizmenjene ponude zadržavaju stari kurs. Posle
+Ranije se nije videlo kojim kursom je `total_rsd` izračunat, a neizmenjene ponude su zadržavale stari kurs. Posle
 promene kursa, dve ponude u evrima bi se zato poredile po različitom kursu i mogle da zamene mesta.
 
-Nove kolone u `departure_price_index`:
+**Urađeno** (V17, `apply_latest_rates` u `apps/api/src/travelapi/pricing/price_index.py`). Kolone u `departure_price_index`:
 
 | Kolona | Tip | Značenje |
 |---|---|---|
@@ -180,7 +180,8 @@ Korisniku se i dalje prikazuje samo valuta agencije. Preuzimanje kursne liste NB
 ## 7. C5: CHECK ograničenja nad cenama i terminima [TEH]
 
 Nova migracija. Uslovi označeni sa ✓ provereni su nad redovima iz oba fixture-a i primera prevoza (21 termin,
-52 cene, 122 reda indeksa), i nijedan red ih ne krši. Za postojeće baze: `NOT VALID`, pregled, pa `VALIDATE`.
+52 cene, 122 reda indeksa), i nijedan red ih ne krši. **Urađeno** (V17): ograničenja se dodaju i proveravaju u istoj
+transakciji, pa migracija nad bazom sa neispravnim redom staje i ne menja ništa.
 
 **`departure`**
 * `end_date >= start_date` ✓

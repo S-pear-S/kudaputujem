@@ -10,8 +10,10 @@ import logging
 import os
 import uuid
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeoutError
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any
 
@@ -236,34 +238,143 @@ def test_naknadno_punjenje_vraca_iste_redove(write: Write) -> None:
     assert _totals(offer_id) == before
 
 
-def test_raspored_i_iznosi_u_dinarima(write: Write, monkeypatch: pytest.MonkeyPatch) -> None:
-    from travelapi.pricing import price_index
-
-    monkeypatch.setattr(price_index, "rate_to_rsd", lambda conn, currency: Decimal("117.20"))
+def test_raspored_i_iznosi_u_dinarima(write: Write) -> None:
     (two, four, *_) = _index(write(_offer(_adult("200"))))
     assert (two["pax"], two["rooms_used"], str(two["total_rsd"])) == (2, 1, "46880.00")
     assert (four["pax"], four["rooms_used"], str(four["per_person_rsd"])) == (4, 2, "23440.00")
     assert four["plan"] == [{"room_code": "1/2", "room_name": None, "count": 2}]
 
 
-def test_kurs_iz_baze_ima_prednost_nad_rezervnim(caplog: pytest.LogCaptureFixture) -> None:
+@pytest.fixture
+def add_rate() -> Iterator[Callable[[str, str, str], None]]:
+    """Upisuje kurs na dati dan. Posle testa tabela kurseva je kao pre njega."""
     from travelapi import db
-    from travelapi.pricing.exchange import rate_to_rsd
 
     with db.transaction() as conn:
-        assert rate_to_rsd(conn, "RSD") == Decimal("1")
-        conn.execute("DELETE FROM exchange_rate WHERE currency = 'CHF'")
-        assert rate_to_rsd(conn, "CHF") == Decimal("124.00")
-        assert "CHF" in caplog.text
-        caplog.clear()
-        conn.execute(
-            "INSERT INTO exchange_rate (rate_date, currency, rate_rsd) VALUES "
-            "('2026-01-01', 'CHF', 120), ('2026-02-01', 'CHF', 121.5), ('2026-03-01', 'CHF', 0)"
-        )
-        # Kurs 0 bi sve cene sveo na nulu (C5), pa se preskače.
-        assert rate_to_rsd(conn, "CHF") == Decimal("121.5")
-        assert caplog.text == ""
-        conn.rollback()
+        before = conn.execute("SELECT * FROM exchange_rate").fetchall()
+    assert before == [], "test očekuje praznu tabelu kurseva"
+
+    def _add(day: str, currency: str, rate: str) -> None:
+        with db.transaction() as conn:
+            conn.execute(
+                "INSERT INTO exchange_rate (rate_date, currency, rate_rsd) VALUES (%s, %s, %s)",
+                (day, currency, rate),
+            )
+
+    yield _add
+    with db.transaction() as conn:
+        conn.execute("DELETE FROM exchange_rate")
+
+
+AddRate = Callable[[str, str, str], None]
+
+
+def _fx(offer_id: int) -> set[tuple[str, str | None, str]]:
+    return {
+        (str(row["fx_rate"]), row["fx_date"] and str(row["fx_date"]), row["fx_source"])
+        for row in _index(offer_id)
+    }
+
+
+def test_kurs_iz_baze_ima_prednost_nad_rezervnim(
+    add_rate: AddRate, caplog: pytest.LogCaptureFixture
+) -> None:
+    from travelapi import db
+    from travelapi.pricing.exchange import latest_rate
+
+    def latest(currency: str) -> tuple[str, str | None, str] | None:
+        with db.transaction() as conn:
+            rate = latest_rate(conn, currency)
+        if rate is None:
+            return None
+        published = None if rate.published is None else str(rate.published)
+        return str(rate.rsd), published, rate.source.value
+
+    assert latest("RSD") == ("1.000000", None, "NONE")
+    assert latest("CHF") == ("124.000000", None, "FALLBACK")
+    assert "CHF" in caplog.text
+    caplog.clear()
+    add_rate("2026-01-01", "CHF", "120")
+    add_rate("2026-02-01", "CHF", "121.5")
+    assert latest("CHF") == ("121.500000", "2026-02-01", "NBS")
+    assert caplog.text == ""
+
+
+def test_red_pamti_kojim_kursom_je_preracunat(write: Write, add_rate: AddRate) -> None:
+    add_rate("2026-12-18", "USD", "100.123456")
+    assert _fx(write(_offer(_adult("200")))) == {("117.200000", None, "FALLBACK")}
+    dollars = _offer(_adult("200", "USD")).model_copy(update={"external_id": "usd"})
+    assert _fx(write(dollars)) == {("100.123456", "2026-12-18", "NBS")}
+    dinars = _offer(_adult("200", "RSD")).model_copy(update={"external_id": "rsd"})
+    assert _fx(write(dinars)) == {("1.000000", None, "NONE")}
+
+
+def test_nov_kurs_menja_sve_redove_valute_odjednom(write: Write, add_rate: AddRate) -> None:
+    """Neizmenjena ponuda preskače upis, pa bi inače ostala na starom kursu."""
+    from travelapi.pricing.price_index import apply_latest_rates
+
+    euro = [
+        write(_offer(_adult(amount)).model_copy(update={"external_id": f"eur-{amount}"}))
+        for amount in ("199.99", "200", "200.01", "333.33")
+    ]
+    dollar = write(_offer(_adult("200", "USD")).model_copy(update={"external_id": "usd"}))
+    dollar_before = _index(dollar)
+    before = [[(str(r["total_amount"]), r["plan"]) for r in _index(i)] for i in euro]
+
+    add_rate("2026-12-18", "EUR", "117.051234")
+    assert apply_latest_rates() == {"EUR": 16}
+
+    rate = Decimal("117.051234")
+    cents = Decimal("0.01")
+    for offer_id in euro:
+        assert _fx(offer_id) == {("117.051234", "2026-12-18", "NBS")}
+        for row in _index(offer_id):
+            total = (row["total_amount"] * rate).quantize(cents, rounding=ROUND_HALF_UP)
+            per_person = (total / row["pax"]).quantize(cents, rounding=ROUND_HALF_UP)
+            assert str(row["total_rsd"]) == str(total)
+            assert str(row["per_person_rsd"]) == str(per_person)
+    # Cena agencije i raspored ostaju, pa i redosled unutar valute.
+    assert [[(str(r["total_amount"]), r["plan"]) for r in _index(i)] for i in euro] == before
+    for pax in range(4):
+        totals = [_index(offer_id)[pax]["total_rsd"] for offer_id in euro]
+        assert totals == sorted(totals)
+    assert _index(dollar) == dollar_before
+    assert apply_latest_rates() == {}  # isti kurs ne prepisuje redove
+
+
+def test_upis_uzima_kurs_koji_je_vec_u_indeksu(write: Write, add_rate: AddRate) -> None:
+    """Nov kurs u tabeli važi tek kad se primeni na sve: do tada svi imaju stari."""
+    from travelapi.pricing.price_index import apply_latest_rates, rebuild_all
+
+    first = write(_offer(_adult("200")))
+    add_rate("2026-12-18", "EUR", "118")
+    second = write(_offer(_adult("201")).model_copy(update={"external_id": "drugi"}))
+    assert _fx(first) == _fx(second) == {("117.200000", None, "FALLBACK")}
+
+    apply_latest_rates()
+    assert _fx(first) == _fx(second) == {("118.000000", "2026-12-18", "NBS")}
+
+    add_rate("2026-12-19", "EUR", "119")
+    rebuild_all()  # i ponovno punjenje prvo primenjuje nov kurs
+    assert _fx(first) == _fx(second) == {("119.000000", "2026-12-19", "NBS")}
+
+
+def test_nov_kurs_ceka_upis_u_toku(write: Write, add_rate: AddRate) -> None:
+    """Upis koji je već pročitao stari kurs ne sme da ga upiše posle primene novog."""
+    from travelapi import db
+    from travelapi.pricing.price_index import apply_latest_rates, rebuild_offer
+
+    first = write(_offer(_adult("200")))
+    second = write(_offer(_adult("201")).model_copy(update={"external_id": "drugi"}))
+    add_rate("2026-12-18", "EUR", "118")
+    with ThreadPoolExecutor(1) as pool:
+        with db.transaction() as conn:
+            rebuild_offer(conn, second)
+            applied = pool.submit(apply_latest_rates)
+            with pytest.raises(FutureTimeoutError):
+                applied.result(timeout=1)
+        assert applied.result(timeout=10) == {"EUR": 8}
+    assert _fx(first) == _fx(second) == {("118.000000", "2026-12-18", "NBS")}
 
 
 def test_nepoznata_valuta_nema_red_u_indeksu(
