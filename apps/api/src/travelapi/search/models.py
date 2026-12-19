@@ -108,6 +108,12 @@ class DestinationOut(ApiOut):
     country_code: str
 
 
+class DepartureState(StrEnum):
+    ACTIVE = "ACTIVE"
+    SOLD_OUT = "SOLD_OUT"
+    EXPIRED = "EXPIRED"  # prošao, ili ga više nema na sajtu agencije
+
+
 class DepartureOut(ApiOut):
     departure_id: int
     start_date: date
@@ -158,6 +164,8 @@ class OfferCard(ApiOut):
     slug: str
     url: str
     last_seen_at: datetime
+    #: Stanje prikazanog termina. Kad nije `ACTIVE`, cena je poslednja poznata.
+    state: DepartureState
     agency: AgencyOut
     accommodation: AccommodationOut | None
     destination: DestinationOut | None
@@ -171,11 +179,16 @@ class OfferCard(ApiOut):
 
 
 class SearchResponse(ApiOut):
+    #: Prvo aktivne ponude, pa istekle i popunjene.
     data: list[OfferCard]
+    #: Samo aktivne ponude.
     total: int
     page: int
     page_size: int
+    #: Strane broje i istekle i popunjene.
     total_pages: int
     has_next: bool
     #: Ponude koje odgovaraju filterima, ali nemaju cenu za traženi broj odraslih.
     unpriced_offers: int
+    #: Istekle i popunjene ponude iza aktivnih. Ponuda sa aktivnim terminom nije među njima.
+    unavailable_offers: int

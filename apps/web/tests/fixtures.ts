@@ -15,6 +15,7 @@ export function offer(changes: Partial<OfferCard> = {}): OfferCard {
     slug: 'vila-proba-hanioti',
     url: 'https://agencija.example/vila-proba',
     lastSeenAt: new Date().toISOString(),
+    state: 'ACTIVE',
     agency: { name: 'Prva agencija', slug: 'prva' },
     accommodation: { name: 'Vila Proba', stars: null },
     destination: { id: 1, nameSr: 'Hanioti', slug: 'hanioti', countryCode: 'GR' },
@@ -79,6 +80,7 @@ export function results(changes: Partial<SearchResponse> = {}): SearchResponse {
     totalPages: 1,
     hasNext: false,
     unpricedOffers: 0,
+    unavailableOffers: 0,
     ...changes,
   };
 }

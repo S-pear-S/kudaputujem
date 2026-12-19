@@ -8,6 +8,7 @@ type Schemas = components['schemas'];
 
 export type TransportType = Schemas['TransportType'];
 export type BoardType = Schemas['BoardType'];
+export type DepartureState = Schemas['DepartureState'];
 export type SortBy = Schemas['SortBy'];
 export type OfferCard = Schemas['OfferCard'];
 export type SearchResponse = Schemas['SearchResponse'];

@@ -129,7 +129,9 @@ def test_vila_penny_za_dvoje(client: TestClient) -> None:
         "totalPages": 1,
         "hasNext": False,
         "unpricedOffers": 0,
+        "unavailableOffers": 0,
     }
+    assert card["state"] == "ACTIVE"
     assert card["price"] == {
         "totalAmount": "340.00",
         "perPersonAmount": "170.00",

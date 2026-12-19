@@ -8,8 +8,9 @@ from datetime import date
 from .. import db
 from ..config import settings
 from ..errors import NotFoundError
-from ..search.models import AgencyOut
+from ..search.models import AgencyOut, DepartureState
 from ..search.service import (
+    DEPARTURE_STATE,
     WITHOUT_TRANSPORT,
     accommodation_out,
     departure_out,
@@ -17,7 +18,6 @@ from ..search.service import (
     price_out,
 )
 from .models import (
-    DepartureState,
     OfferDepartureOut,
     OfferDetail,
     OfferState,
@@ -40,24 +40,9 @@ _OFFER = """
     WHERE o.id = %(offer_id)s
 """
 
-# Prošao termin je uvek istekao, a popunjen ima prednost nad nestalim. Rok za popunjen i nestao
-# važi i kad termin u međuvremenu prođe, da se već sklonjen termin ne bi vratio na stranicu.
 _DEPARTURES = f"""
-    WITH term AS (
-        SELECT d.*,
-               CASE WHEN d.sold_out_at IS NOT NULL
-                    THEN d.sold_out_at >= now() - make_interval(days => %(sold_out_days)s)
-                    WHEN d.gone_at IS NOT NULL
-                    THEN d.gone_at >= now() - make_interval(days => %(expired_days)s)
-                    ELSE TRUE END AS in_time,
-               CASE WHEN d.start_date < %(today)s THEN 'EXPIRED'
-                    WHEN d.sold_out_at IS NOT NULL THEN 'SOLD_OUT'
-                    WHEN d.gone_at IS NOT NULL THEN 'EXPIRED'
-                    ELSE 'ACTIVE' END AS state
-        FROM departure d WHERE d.offer_id = %(offer_id)s
-    )
     SELECT d.id AS departure_id, d.start_date, d.end_date, d.nights, d.transport_type,
-           COALESCE(d.board_type, o.board_type) AS board_type, d.departure_place_raw, d.state,
+           COALESCE(d.board_type, o.board_type) AS board_type, d.departure_place_raw, st.state,
            NOT {WITHOUT_TRANSPORT} AS transport_included,
            i.total_amount, i.currency, i.plan,
            EXISTS (
@@ -65,12 +50,12 @@ _DEPARTURES = f"""
                WHERE x.offer_id = o.id AND x.kind = 'MANDATORY'
                  AND (x.departure_id IS NULL OR x.departure_id = d.id)
            ) AS has_mandatory_surcharges
-    FROM term d
+    FROM departure d
     JOIN offer o ON o.id = d.offer_id
+    {DEPARTURE_STATE}
     LEFT JOIN departure_price_index i ON i.departure_id = d.id AND i.pax = %(adults)s
-    WHERE d.in_time AND d.start_date >= %(today)s - %(expired_days)s::int
-      AND (d.state <> 'ACTIVE' OR %(is_current)s)
-    ORDER BY d.state <> 'ACTIVE', d.start_date, d.end_date, d.id
+    WHERE o.id = %(offer_id)s AND st.in_time AND (st.state <> 'ACTIVE' OR %(is_current)s)
+    ORDER BY st.state <> 'ACTIVE', d.start_date, d.end_date, d.id
 """
 
 

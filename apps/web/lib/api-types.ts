@@ -406,6 +406,7 @@ export interface components {
              * Format: date-time
              */
             lastSeenAt: string;
+            state: components["schemas"]["DepartureState"];
             agency: components["schemas"]["AgencyOut"];
             accommodation: components["schemas"]["AccommodationOut"] | null;
             destination: components["schemas"]["DestinationOut"] | null;
@@ -718,6 +719,8 @@ export interface components {
             hasNext: boolean;
             /** Unpricedoffers */
             unpricedOffers: number;
+            /** Unavailableoffers */
+            unavailableOffers: number;
         };
         /**
          * SortBy

@@ -22,6 +22,7 @@ from ..search.models import (
     AgencyOut,
     ApiOut,
     DepartureOut,
+    DepartureState,
     DestinationOut,
     PriceOut,
 )
@@ -33,12 +34,6 @@ class OfferParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     adults: int = Field(default=2, ge=1, le=MAX_ADULTS)
-
-
-class DepartureState(StrEnum):
-    ACTIVE = "ACTIVE"
-    SOLD_OUT = "SOLD_OUT"
-    EXPIRED = "EXPIRED"  # prošao, ili ga više nema na sajtu agencije
 
 
 class OfferState(StrEnum):

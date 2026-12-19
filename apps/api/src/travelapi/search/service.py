@@ -46,23 +46,53 @@ _VISIBLE = """
     AND o.last_seen_at >= now() - make_interval(hours => %(max_staleness_hours)s)
 """
 
+# Stanje termina i da li mu još traje rok za prikaz (docs/decisions/0006, tačka 5). Isti izraz
+# koristi i stranica detalja. Prošao termin je uvek istekao, a popunjen ima prednost nad nestalim.
+# Rok za popunjen i nestao važi i kad termin u međuvremenu prođe, da se već sklonjen ne vrati.
+DEPARTURE_STATE = """
+    CROSS JOIN LATERAL (
+        SELECT CASE WHEN d.start_date < %(today)s THEN 'EXPIRED'
+                    WHEN d.sold_out_at IS NOT NULL THEN 'SOLD_OUT'
+                    WHEN d.gone_at IS NOT NULL THEN 'EXPIRED'
+                    ELSE 'ACTIVE' END AS state,
+               d.start_date >= %(today)s - %(expired_days)s::int
+               AND CASE WHEN d.sold_out_at IS NOT NULL
+                        THEN d.sold_out_at >= now() - make_interval(days => %(sold_out_days)s)
+                        WHEN d.gone_at IS NOT NULL
+                        THEN d.gone_at >= now() - make_interval(days => %(expired_days)s)
+                        ELSE TRUE END AS in_time
+    ) st
+"""
+
+# Isključen izvor ili agencija: i istekle i popunjene nestaju odmah.
+_SHOWABLE = f"""
+    CASE WHEN st.state = 'ACTIVE' THEN {_VISIBLE}
+         ELSE st.in_time AND s.is_enabled AND a.is_active END
+"""
+
 # Cena ne sadrži prevoz: samo smeštaj, ili aranžman sa sopstvenim prevozom.
 WITHOUT_TRANSPORT = "(o.product_kind = 'ACCOMMODATION' OR d.transport_type IN ('OWN', 'NONE'))"
 
 # Termin bez prevoza se sklanja kad ista agencija za isti smeštaj i termin nudi i svoj prevoz.
 # Zamena se traži među terminima koji su već prošli sve filtere zahteva, i to sa cenom: filter
 # koji isključi verziju sa prevozom tako ne može da odnese i smeštaj. U načinu OWN termini sa
-# prevozom nisu ni prošli filter, pa pravilo ništa ne sklanja.
+# prevozom nisu ni prošli filter, pa pravilo ništa ne sklanja. Istekla ili popunjena verzija sa
+# prevozom ne sklanja aktivan smeštaj.
+#
+# Neaktivan termin izlazi samo kad ponuda nema nijedan aktivan koji odgovara filterima.
 _SHOWN = f"""
-    candidate AS (
+    matching AS (
         SELECT o.id, o.title, o.slug, o.url, o.last_seen_at, o.accommodation_id, o.destination_id,
                a.id AS agency_id, a.name AS agency_name, a.slug AS agency_slug,
                d.id AS departure_id, d.start_date, d.end_date, d.nights,
                d.transport_type, COALESCE(d.board_type, o.board_type) AS board_type,
                d.departure_place_raw,
                NOT {WITHOUT_TRANSPORT} AS transport_included,
-               i.total_rsd, i.total_amount, i.currency, i.plan
-        {_FROM} WHERE {{where}}
+               i.total_rsd, i.total_amount, i.currency, i.plan, st.state,
+               bool_or(st.state = 'ACTIVE') OVER (PARTITION BY o.id) AS offer_is_active
+        {_FROM} {DEPARTURE_STATE} WHERE {{where}}
+    ), candidate AS (
+        SELECT * FROM matching WHERE state = 'ACTIVE' OR NOT offer_is_active
     ), shown AS (
         SELECT * FROM candidate c
         WHERE c.transport_included OR NOT EXISTS (
@@ -70,6 +100,7 @@ _SHOWN = f"""
             WHERE t.transport_included AND t.total_rsd IS NOT NULL
               AND t.agency_id = c.agency_id AND t.accommodation_id = c.accommodation_id
               AND t.start_date = c.start_date AND t.nights = c.nights
+              AND (t.offer_is_active OR NOT c.offer_is_active)
         )
     )
 """
@@ -84,7 +115,7 @@ _HAS_MANDATORY_SURCHARGES = """
 
 
 def search(params: SearchParams, today: date) -> SearchResponse:
-    """`today` zadaje pozivalac: prošli polasci ne izlaze, a test mora da bude ponovljiv."""
+    """`today` zadaje pozivalac: od njega zavisi šta je prošlo, a test mora da bude ponovljiv."""
     with db.transaction() as conn:
         # Zbir i stranica moraju da vide isto stanje i kad ingest upisuje između dva upita.
         conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
@@ -94,8 +125,13 @@ def search(params: SearchParams, today: date) -> SearchResponse:
         counts = conn.execute(
             f"""
             WITH {shown}
-            SELECT count(DISTINCT id) AS matching,
-                   count(DISTINCT id) FILTER (WHERE total_rsd IS NOT NULL) AS priced
+            SELECT count(DISTINCT id) FILTER (WHERE offer_is_active) AS matching,
+                   count(DISTINCT id) FILTER (
+                       WHERE offer_is_active AND total_rsd IS NOT NULL
+                   ) AS priced,
+                   count(DISTINCT id) FILTER (
+                       WHERE NOT offer_is_active AND total_rsd IS NOT NULL
+                   ) AS unavailable
             FROM shown
             """,
             args,
@@ -115,7 +151,7 @@ def search(params: SearchParams, today: date) -> SearchResponse:
                 ORDER BY id, {shown_first}total_rsd, start_date, departure_id
             ), page AS (
                 SELECT * FROM chosen
-                ORDER BY {params.sort_by.sql} {direction} NULLS LAST, id
+                ORDER BY offer_is_active DESC, {params.sort_by.sql} {direction} NULLS LAST, id
                 LIMIT %(limit)s OFFSET %(offset)s
             )
             SELECT page.*,
@@ -128,7 +164,7 @@ def search(params: SearchParams, today: date) -> SearchResponse:
             FROM page
             LEFT JOIN accommodation acc ON acc.id = page.accommodation_id
             LEFT JOIN destination dest ON dest.id = page.destination_id
-            ORDER BY {params.sort_by.sql} {direction} NULLS LAST, page.id
+            ORDER BY offer_is_active DESC, {params.sort_by.sql} {direction} NULLS LAST, page.id
             """,
             {
                 **args,
@@ -140,18 +176,26 @@ def search(params: SearchParams, today: date) -> SearchResponse:
         options: dict[int, list[TransportOptionOut]] = {}
         if params.transport_mode is TransportMode.AGENCY:
             options = _transport_options(
-                conn, [r["departure_id"] for r in rows if not r["transport_included"]], args
+                conn,
+                [
+                    r["departure_id"]
+                    for r in rows
+                    if r["offer_is_active"] and not r["transport_included"]
+                ],
+                args,
             )
 
     total: int = counts["priced"]
+    listed: int = total + counts["unavailable"]
     return SearchResponse(
         data=[_card(row, params.adults, options.get(row["departure_id"], [])) for row in rows],
         total=total,
         page=params.page,
         page_size=params.page_size,
-        total_pages=-(-total // params.page_size),
-        has_next=params.page * params.page_size < total,
+        total_pages=-(-listed // params.page_size),
+        has_next=params.page * params.page_size < listed,
         unpriced_offers=counts["matching"] - total,
+        unavailable_offers=counts["unavailable"],
     )
 
 
@@ -159,17 +203,20 @@ def _filters(
     conn: psycopg.Connection[db.Row], params: SearchParams, today: date
 ) -> tuple[str, dict[str, Any]]:
     conditions = [
-        _VISIBLE,
+        _SHOWABLE,
         # Sam prevoz nije putovanje: izlazi samo uz ponudu smeštaja, kao njena opcija.
         "o.product_kind <> 'TRANSPORT'",
-        "d.start_date >= %(date_from)s",
     ]
     args: dict[str, Any] = {
         "adults": params.adults,
         "max_staleness_hours": settings.search_max_staleness_hours,
         "today": today,
-        "date_from": max(today, params.date_from or today),
+        "expired_days": settings.expired_shown_days,
+        "sold_out_days": settings.sold_out_shown_days,
     }
+    if params.date_from is not None:
+        conditions.append("d.start_date >= %(date_from)s")
+        args["date_from"] = params.date_from
     if params.date_to is not None:
         conditions.append("d.start_date <= %(date_to)s")
         args["date_to"] = params.date_to
@@ -329,6 +376,7 @@ def _card(row: db.Row, adults: int, transport_options: list[TransportOptionOut])
         slug=row["slug"],
         url=row["url"],
         last_seen_at=row["last_seen_at"],
+        state=row["state"],
         agency=AgencyOut(name=row["agency_name"], slug=row["agency_slug"]),
         accommodation=accommodation_out(row),
         destination=destination_out(row),
