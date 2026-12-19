@@ -81,6 +81,9 @@ WITHOUT_TRANSPORT = "(o.product_kind = 'ACCOMMODATION' OR d.transport_type IN ('
 # prevozom nisu ni prošli filter, pa pravilo ništa ne sklanja. Istekla ili popunjena verzija sa
 # prevozom ne sklanja aktivan smeštaj.
 #
+# Uslov na `c` je unutar NOT EXISTS, a ne `OR` ispred njega: samo tako ga Postgres izvršava kao
+# jedno spajanje, umesto da za svaki red čita ceo skup (docs/design/brzina-v1.md).
+#
 # Neaktivan termin izlazi samo kad ponuda nema nijedan aktivan koji odgovara filterima.
 _SHOWN = f"""
     matching AS (
@@ -97,9 +100,10 @@ _SHOWN = f"""
         SELECT * FROM matching WHERE state = 'ACTIVE' OR NOT offer_is_active
     ), shown AS (
         SELECT * FROM candidate c
-        WHERE c.transport_included OR NOT EXISTS (
+        WHERE NOT EXISTS (
             SELECT 1 FROM candidate t
-            WHERE t.transport_included AND t.total_rsd IS NOT NULL
+            WHERE NOT c.transport_included
+              AND t.transport_included AND t.total_rsd IS NOT NULL
               AND t.agency_id = c.agency_id AND t.accommodation_id = c.accommodation_id
               AND t.start_date = c.start_date AND t.nights = c.nights
               AND (t.offer_is_active OR NOT c.offer_is_active)

@@ -619,6 +619,22 @@ def test_sklanja_se_samo_termin_koji_ima_prevoz(client: TestClient) -> None:
     assert card["matchingDepartures"] == 1
 
 
+def test_sklanjanje_smestaja_se_radi_jednim_spajanjem(client: TestClient) -> None:
+    """Sa `OR` ispred NOT EXISTS plan ima SubPlan: za svaki red čita se ceo skup, pa je pretraga
+    Grčke nad 92.400 termina trajala 39 s umesto 0,6 s (docs/design/brzina-v1.md)."""
+    from travelapi import db
+    from travelapi.search import service
+    from travelapi.search.models import SearchParams
+
+    with db.transaction() as conn:
+        where, args = service._filters(conn, SearchParams(), date(2026, 8, 16))
+        shown = service._SHOWN.format(where=where)
+        rows = conn.execute(f"EXPLAIN WITH {shown} SELECT id FROM shown", args).fetchall()
+    plan = "\n".join(row["QUERY PLAN"] for row in rows)
+    assert "Anti Join" in plan
+    assert "SubPlan" not in plan
+
+
 def test_filter_koji_iskljuci_prevoz_ostavlja_smestaj(client: TestClient, catalog: str) -> None:
     """Verzija sa busom je polupansion, verzija bez prevoza nije."""
     _ingest(client, "oktopod-grcka", [_bus("Bus druge agencije", date(2026, 9, 7))], catalog)
