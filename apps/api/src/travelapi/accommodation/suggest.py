@@ -22,7 +22,8 @@ class AccommodationSuggestion(ApiOut):
     stars: float | None
     place: str
     country: str | None
-    #: Ponude svih agencija sa bar jednim terminom koji danas može da se kupi.
+    #: Ponude svih agencija sa bar jednim aktivnim terminom. Cenu ne obećava: broj odraslih se
+    #: još ne zna, a pretraga posle kaže koliko ponuda nema cenu za njih.
     active_offers: int
     #: Ime je samo slično upisanom tekstu. Korisnik bira sam.
     similar: bool

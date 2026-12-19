@@ -226,6 +226,19 @@ def test_bez_aktivne_ponude_se_ne_nudi(client: TestClient, change: str) -> None:
     assert _suggest(client, "plava laguna") == []
 
 
+def test_broj_ponuda_ne_obecava_cenu(client: TestClient) -> None:
+    """Broj je uvek zbir onih sa cenom i onih bez nje koje pretraga prijavi."""
+    id_ = _ingest(client, "Prva")
+    _ingest(client, "Bez cene", slug=_SECOND)
+    _execute(
+        "DELETE FROM departure_price_index WHERE offer_id ="
+        " (SELECT id FROM offer WHERE title = 'Bez cene')"
+    )
+    assert _suggest(client, "plava laguna")[0]["activeOffers"] == 2
+    body = _search(client, accommodationId=id_)
+    assert (body["total"], body["unpricedOffers"]) == (1, 1)
+
+
 def test_prosli_termini_i_sam_prevoz_nisu_aktivna_ponuda(client: TestClient) -> None:
     _ingest(client, "Prva")
     _ingest(client, "Prevoz", slug=_SECOND, product_kind=ProductKind.TRANSPORT)

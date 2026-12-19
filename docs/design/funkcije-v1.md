@@ -113,8 +113,8 @@ prikazuje, a praznina se nikad ne tumači kao "nije uključeno".
 * Ispravka se **nikad ne primenjuje sama**: korisnik bira predlog. Tiho zamenjeno mesto daje tačnu cenu za pogrešan put.
 
 **C11:** predlozi imaju dva odvojena spiska, mesta i smeštaje. Pravilo i prag su isti, a poredi se skraćeno ime, bez "hotel", "vila" i
-zvezdica. Kod smeštaja je dovoljno da bude slična jedna reč imena: "zaharla" nalazi "Vila Zaharula, Lassi". Nudi se samo smeštaj sa potvrđenim imenom i bar jednom aktivnom ponudom. Broj pored njega su aktivne ponude svih agencija; u
-rezultatima ih može biti manje, jer pretraga traži i cenu za izabran broj odraslih.
+zvezdica. Kod smeštaja je dovoljno da bude slična jedna reč imena: "zaharla" nalazi "Vila Zaharula, Lassi". Nudi se samo smeštaj sa potvrđenim imenom i bar jednom aktivnom ponudom. Broj pored njega su aktivne ponude svih agencija i ne
+obećava cenu; rezultati kažu koliko njih nema cenu za izabran broj odraslih.
 
 **C5, kojim redom se širi:** datumi (nekoliko dana pre i posle), nadređeno odredište (Hanioti, pa Halkidiki), drugi način
 prevoza, pa skidanje filtera. Svaki predlog nosi broj ponuda koje bi dao; predlog sa nulom se ne prikazuje.
