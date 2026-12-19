@@ -60,20 +60,24 @@ class WriteResult:
 
 def write(offer: OfferIn, source_id: int, agency_id: int) -> WriteResult:
     with db.transaction() as conn:
-        destination = resolve_destination(conn, offer.destination_raw, source_id=source_id)
-        accommodation_id: int | None = None
-        if offer.accommodation is not None:
-            accommodation_id = resolve_accommodation(
-                conn, offer.accommodation, destination.destination_id, source_id
-            )
-
-        content_hash = offer.content_hash()
         existing = conn.execute(
-            "SELECT id, content_hash FROM offer WHERE source_id = %(source_id)s "
+            "SELECT id, content_hash, accommodation_id FROM offer WHERE source_id = %(source_id)s "
             "AND external_id = %(external_id)s",
             {"source_id": source_id, "external_id": offer.external_id},
         ).fetchone()
 
+        destination = resolve_destination(conn, offer.destination_raw, source_id=source_id)
+        accommodation_id: int | None = None
+        if offer.accommodation is not None:
+            accommodation_id = resolve_accommodation(
+                conn,
+                offer.accommodation,
+                destination.destination_id,
+                source_id,
+                current_id=existing["accommodation_id"] if existing is not None else None,
+            )
+
+        content_hash = offer.content_hash()
         if existing is not None and existing["content_hash"] == content_hash:
             offer_id: int = existing["id"]
             _touch(conn, offer_id)

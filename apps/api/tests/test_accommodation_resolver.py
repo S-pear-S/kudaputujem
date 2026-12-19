@@ -15,6 +15,7 @@ import os
 import uuid
 
 import pytest
+from travelcore.enums import AccommodationKind
 from travelcore.models import AccommodationIn
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
@@ -57,3 +58,117 @@ def test_same_name_same_destination_reuses_accommodation(source_id: int) -> None
 
     assert first is not None
     assert first == second
+
+
+# --- N1 iz docs/design/normalizacija-v1.md: vrsta objekta i zvezdice
+
+
+@pytest.fixture
+def other_source_id() -> int:
+    from travelapi.crawl.service import find_source
+
+    return find_source("oktopod-grcka").id
+
+
+def _resolve(accommodation: AccommodationIn, destination_id: int | None, source_id: int) -> int:
+    from travelapi import db
+    from travelapi.accommodation.resolver import resolve_or_create
+
+    with db.transaction() as conn:
+        found = resolve_or_create(conn, accommodation, destination_id, source_id)
+    assert found is not None
+    return found
+
+
+def _unique() -> str:
+    return f"Marija {uuid.uuid4().hex[:8]}"
+
+
+def test_villa_and_hotel_with_same_name_stay_apart(source_id: int, other_source_id: int) -> None:
+    name = _unique()
+    villa = AccommodationIn(name=f"Vila {name}", kind=AccommodationKind.VILLA, stars=2)
+    hotel = AccommodationIn(name=f"Hotel {name}", kind=AccommodationKind.HOTEL, stars=5)
+
+    villa_id = _resolve(villa, _SITONIJA_ID, source_id)
+    hotel_id = _resolve(hotel, _SITONIJA_ID, other_source_id)
+
+    assert villa_id != hotel_id
+    # Drugi objekat je zapamćen, pa sledeća ponuda za njega ne pravi treći.
+    assert _resolve(hotel, _SITONIJA_ID, source_id) == hotel_id
+    assert _resolve(villa, _SITONIJA_ID, other_source_id) == villa_id
+
+
+def test_both_objects_from_one_source_are_remembered(source_id: int) -> None:
+    name = _unique()
+    villa = AccommodationIn(name=f"Vila {name}", kind=AccommodationKind.VILLA)
+    hotel = AccommodationIn(name=f"Hotel {name}", kind=AccommodationKind.HOTEL)
+
+    villa_id = _resolve(villa, _SITONIJA_ID, source_id)
+    hotel_id = _resolve(hotel, _SITONIJA_ID, source_id)
+
+    assert villa_id != hotel_id
+    assert _resolve(hotel, _SITONIJA_ID, source_id) == hotel_id
+
+
+def test_different_kind_alone_is_enough(source_id: int, other_source_id: int) -> None:
+    name = _unique()
+    villa = AccommodationIn(name=f"Vila {name}", kind=AccommodationKind.VILLA)
+    apartment = AccommodationIn(name=f"Apartmani {name}", kind=AccommodationKind.APARTMENT)
+
+    assert _resolve(villa, _SITONIJA_ID, source_id) != _resolve(
+        apartment, _SITONIJA_ID, other_source_id
+    )
+
+
+def test_stars_written_in_the_name_count(source_id: int, other_source_id: int) -> None:
+    name = _unique()
+    three = AccommodationIn(name=f"Hotel {name} 3*", kind=AccommodationKind.HOTEL)
+    five = AccommodationIn(name=f"Hotel {name} 5*", kind=AccommodationKind.HOTEL)
+
+    assert _resolve(three, _SITONIJA_ID, source_id) != _resolve(five, _SITONIJA_ID, other_source_id)
+
+
+def test_missing_kind_and_stars_do_not_block(source_id: int, other_source_id: int) -> None:
+    name = _unique()
+    full = AccommodationIn(name=f"Hotel {name} 3*", kind=AccommodationKind.HOTEL)
+    bare = AccommodationIn(name=name, kind=AccommodationKind.OTHER)
+
+    assert _resolve(full, _SITONIJA_ID, source_id) == _resolve(bare, _SITONIJA_ID, other_source_id)
+
+
+def test_bare_name_does_not_bridge_villa_and_hotel(source_id: int, other_source_id: int) -> None:
+    """Zapis bez vrste se spoji sa vilom; hotel posle toga ne sme preko njega do vile."""
+    name = _unique()
+    bare = AccommodationIn(name=name, kind=AccommodationKind.OTHER)
+    villa = AccommodationIn(name=f"Vila {name} 2*", kind=AccommodationKind.VILLA)
+    hotel = AccommodationIn(name=f"Hotel {name} 5*", kind=AccommodationKind.HOTEL)
+
+    bare_id = _resolve(bare, _SITONIJA_ID, source_id)
+
+    assert _resolve(villa, _SITONIJA_ID, other_source_id) == bare_id
+    assert _resolve(hotel, _SITONIJA_ID, other_source_id) != bare_id
+
+
+def test_bare_name_with_two_candidates_is_not_guessed(source_id: int, other_source_id: int) -> None:
+    name = _unique()
+    villa = AccommodationIn(name=f"Vila {name}", kind=AccommodationKind.VILLA)
+    hotel = AccommodationIn(name=f"Hotel {name}", kind=AccommodationKind.HOTEL)
+    known = {_resolve(villa, _SITONIJA_ID, source_id), _resolve(hotel, _SITONIJA_ID, source_id)}
+
+    bare_id = _resolve(
+        AccommodationIn(name=name, kind=AccommodationKind.OTHER), _SITONIJA_ID, other_source_id
+    )
+
+    assert bare_id not in known
+    assert _alias_statuses(bare_id) == ["PENDING"]
+
+
+def _alias_statuses(accommodation_id: int) -> list[str]:
+    from travelapi import db
+
+    with db.transaction() as conn:
+        rows = conn.execute(
+            "SELECT status FROM accommodation_alias WHERE accommodation_id = %(id)s",
+            {"id": accommodation_id},
+        ).fetchall()
+    return [row["status"] for row in rows]

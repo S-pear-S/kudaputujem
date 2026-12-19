@@ -1,9 +1,8 @@
 """Spaja isti hotel koji dolazi sa više sajtova pod različitim imenom.
 
-Prevod `accommodation/AccommodationResolver.kt`, **sa jednim svesnim odstupanjem od
-vernog porta** — vidi `_alias_hit()` niže i CLAUDE.md §13 (poruka 16, 31.08.2026) za puno
-obrazloženje. Sve ostalo (kanonizacija imena, `fuzzy_hit`, prag sličnosti, `create`) je
-prevedeno doslovno.
+Nastao iz `accommodation/AccommodationResolver.kt`, uz svesna odstupanja: spaja se samo u
+istom mestu (`docs/decisions/0003-accommodation-resolver-destinacija.md`) i samo kad se vrsta
+objekta i zvezdice ne protive (`docs/design/normalizacija-v1.md`, 4.4).
 
 "Hotel Porto Matina 3*", "PORTO MATINA HOTEL" i "porto matina" su isti objekat.
 Kanonizacija (`travelcore.normalize.text.canonical_accommodation_name`) skida zvezdice i
@@ -16,12 +15,13 @@ hotel je najgori bug u ovom domenu: korisnik vidi cenu jednog, a rezerviše drug
 from __future__ import annotations
 
 import logging
+from decimal import Decimal
 
 import psycopg
 from psycopg.types.json import Jsonb
-from travelcore.enums import AliasStatus
+from travelcore.enums import AccommodationKind, AliasStatus
 from travelcore.models import AccommodationIn
-from travelcore.normalize.text import canonical_accommodation_name, slugify
+from travelcore.normalize.text import canonical_accommodation_name, slugify, strip_stars
 
 from .. import db
 
@@ -35,86 +35,157 @@ def resolve_or_create(
     accommodation: AccommodationIn,
     destination_id: int | None,
     source_id: int,
+    *,
+    current_id: int | None = None,
 ) -> int | None:
+    """`current_id` je smeštaj koji ista ponuda već ima. Bez njega bi smeštaj koji ne sme da
+    se spoji po imenu dobijao nov red u svakom krugu."""
     canonical = canonical_accommodation_name(accommodation.name)
     if not canonical.strip():
         return None
 
-    alias_hit = _alias_hit(conn, canonical, source_id, destination_id, accommodation.external_id)
-    if alias_hit is not None:
-        return alias_hit
+    known_id = _external_id_hit(conn, source_id, accommodation.external_id)
+    if known_id is not None:
+        return known_id
 
-    fuzzy_hit = _fuzzy_hit(conn, canonical, destination_id, accommodation.stars)
-    if fuzzy_hit is not None:
-        _remember_alias(
-            conn,
-            fuzzy_hit,
-            source_id,
-            destination_id,
-            accommodation,
-            canonical,
-            AliasStatus.CONFIRMED,
-        )
-        return fuzzy_hit
+    if current_id is not None and _still_fits(
+        conn, current_id, accommodation, canonical, destination_id
+    ):
+        return current_id
+
+    candidates = [
+        row
+        for row in _same_name(conn, canonical, destination_id)
+        if _compatible(accommodation, row)
+    ]
+    if len(candidates) == 1:
+        _fill_unknown(conn, candidates[0]["id"], accommodation)
+        found: int = candidates[0]["id"]
+        return found
+
+    # Više kandidata koji se ne protive: ne pogađa se, odluka čeka čoveka.
+    status = AliasStatus.PENDING if candidates else AliasStatus.CONFIRMED
+    if not candidates:
+        fuzzy_hit = _fuzzy_hit(conn, canonical, destination_id, accommodation)
+        if fuzzy_hit is not None:
+            _fill_unknown(conn, fuzzy_hit, accommodation)
+            _remember_alias(
+                conn, fuzzy_hit, source_id, destination_id, accommodation, canonical, status
+            )
+            return fuzzy_hit
 
     created = _create(conn, accommodation, destination_id, canonical)
-    _remember_alias(
-        conn, created, source_id, destination_id, accommodation, canonical, AliasStatus.CONFIRMED
-    )
+    _remember_alias(conn, created, source_id, destination_id, accommodation, canonical, status)
     return created
 
 
-def _alias_hit(
-    conn: psycopg.Connection[db.Row],
-    canonical: str,
-    source_id: int,
-    destination_id: int | None,
-    external_id: str | None,
+def _stars(name: str, stars: float | Decimal | None) -> float | None:
+    """Zvezdice iz podatka, a kad ih nema, iz imena ("Hotel Marija 5*")."""
+    return float(stars) if stars is not None else strip_stars(name)[1]
+
+
+def _compatible(accommodation: AccommodationIn, existing: db.Row) -> bool:
+    """Vrsta i zvezdice se ne protive. Podatak koji jedna strana nema ne smeta."""
+    kinds = {accommodation.kind.value, existing["kind"]} - {AccommodationKind.OTHER.value}
+    if len(kinds) > 1:
+        return False
+    stars = _stars(accommodation.name, accommodation.stars)
+    existing_stars = _stars(existing["name"], existing["stars"])
+    return stars is None or existing_stars is None or abs(stars - existing_stars) <= 0.5
+
+
+def _external_id_hit(
+    conn: psycopg.Connection[db.Row], source_id: int, external_id: str | None
 ) -> int | None:
-    """Kotlinov `aliasHit` traži alias SAMO po `normalized`, bez filtera po destinaciji —
-    "Vila Marija" u Sitoniji i "Vila Marija" u Budvi bi postali isti `accommodation_id`.
-    Ovde je poklapanje po imenu (`normalized = canonical`) namerno OGRANIČENO na istu
-    destinaciju (`IS NOT DISTINCT FROM`, jer i alias i tekuća ponuda smeju imati nepoznatu
-    destinaciju — NULL == NULL se tada tretira kao poklapanje, ne kao promašaj). Poklapanje
-    po `external_id` OSTAJE bez destinacionog filtera — isti izvor + isti `external_id` je
-    već nedvosmisleno ista stavka na sajtu agencije, destinacija tu ne dodaje informaciju.
-    """
+    """Isti izvor i ista oznaka na njegovom sajtu: ista stavka, bez obzira na mesto."""
+    if external_id is None:
+        return None
     row = conn.execute(
         """
         SELECT accommodation_id FROM accommodation_alias
-        WHERE accommodation_id IS NOT NULL
-          AND status = 'CONFIRMED'
-          AND (
-            (normalized = %(canonical)s
-             AND destination_id IS NOT DISTINCT FROM %(destination_id)s)
-            OR (%(external_id)s::text IS NOT NULL
-                AND external_id = %(external_id)s AND source_id = %(source_id)s)
-          )
-        ORDER BY (source_id = %(source_id)s) DESC
+        WHERE accommodation_id IS NOT NULL AND status = 'CONFIRMED'
+          AND source_id = %(source_id)s AND external_id = %(external_id)s
+        ORDER BY id
         LIMIT 1
         """,
-        {
-            "canonical": canonical,
-            "destination_id": destination_id,
-            "external_id": external_id,
-            "source_id": source_id,
-        },
+        {"source_id": source_id, "external_id": external_id},
     ).fetchone()
     return row["accommodation_id"] if row else None
+
+
+def _still_fits(
+    conn: psycopg.Connection[db.Row],
+    current_id: int,
+    accommodation: AccommodationIn,
+    canonical: str,
+    destination_id: int | None,
+) -> bool:
+    row = conn.execute(
+        "SELECT name, kind, stars, destination_id FROM accommodation WHERE id = %(id)s",
+        {"id": current_id},
+    ).fetchone()
+    if row is None:
+        return False
+    same_place = destination_id is None or row["destination_id"] == destination_id
+    same_name = canonical_accommodation_name(row["name"]) == canonical
+    return same_place and same_name and _compatible(accommodation, row)
+
+
+def _same_name(
+    conn: psycopg.Connection[db.Row], canonical: str, destination_id: int | None
+) -> list[db.Row]:
+    """Smeštaji sa istim skraćenim imenom u istom mestu (ADR 0003)."""
+    return conn.execute(
+        """
+        SELECT id, name, kind, stars FROM accommodation
+        WHERE id IN (
+            SELECT accommodation_id FROM accommodation_alias
+            WHERE status = 'CONFIRMED' AND normalized = %(canonical)s
+              AND destination_id IS NOT DISTINCT FROM %(destination_id)s
+        )
+        ORDER BY id
+        """,
+        {"canonical": canonical, "destination_id": destination_id},
+    ).fetchall()
+
+
+def _fill_unknown(
+    conn: psycopg.Connection[db.Row], accommodation_id: int, accommodation: AccommodationIn
+) -> None:
+    """Dopunjava vrstu i zvezdice koje smeštaj nema.
+
+    Bez toga bi zapis "Marija", već spojen sa vilom, sutra primio i hotel istog imena.
+    """
+    conn.execute(
+        """
+        UPDATE accommodation SET
+            kind = CASE WHEN kind = 'OTHER' THEN %(kind)s ELSE kind END,
+            stars = COALESCE(stars, %(stars)s::numeric),
+            updated_at = now()
+        WHERE id = %(id)s
+          AND ((kind = 'OTHER' AND %(kind)s <> 'OTHER')
+               OR (stars IS NULL AND %(stars)s::numeric IS NOT NULL))
+        """,
+        {
+            "id": accommodation_id,
+            "kind": accommodation.kind.value,
+            "stars": _stars(accommodation.name, accommodation.stars),
+        },
+    )
 
 
 def _fuzzy_hit(
     conn: psycopg.Connection[db.Row],
     canonical: str,
     destination_id: int | None,
-    stars: float | None,
+    accommodation: AccommodationIn,
 ) -> int | None:
     if destination_id is None:
         return None  # bez destinacije ne spajamo, previše rizično
 
     row = conn.execute(
         """
-        SELECT id, similarity(norm_text(name), %(canonical)s) AS score, stars
+        SELECT id, name, kind, stars, similarity(norm_text(name), %(canonical)s) AS score
         FROM accommodation
         WHERE destination_id = %(destination_id)s
           AND norm_text(name) %% %(canonical)s
@@ -126,9 +197,7 @@ def _fuzzy_hit(
     if row is None or row["score"] < SIMILARITY_THRESHOLD:
         return None
 
-    existing_stars = float(row["stars"]) if row["stars"] is not None else None
-    stars_compatible = stars is None or existing_stars is None or abs(stars - existing_stars) <= 0.5
-    return row["id"] if stars_compatible else None
+    return row["id"] if _compatible(accommodation, row) else None
 
 
 def _create(
@@ -204,7 +273,8 @@ def _remember_alias(
         VALUES
             (%(accommodation_id)s, %(source_id)s, %(destination_id)s, %(external_id)s,
              %(raw_name)s, %(normalized)s, %(status)s)
-        ON CONFLICT (normalized, COALESCE(source_id, 0), COALESCE(destination_id, 0)) DO NOTHING
+        ON CONFLICT (normalized, COALESCE(source_id, 0), COALESCE(destination_id, 0),
+                     COALESCE(accommodation_id, 0)) DO NOTHING
         """,
         {
             "accommodation_id": accommodation_id,
