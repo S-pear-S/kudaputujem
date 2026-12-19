@@ -11,6 +11,7 @@ export type BoardType = Schemas['BoardType'];
 export type SortBy = Schemas['SortBy'];
 export type OfferCard = Schemas['OfferCard'];
 export type SearchResponse = Schemas['SearchResponse'];
+export type TransportOption = Schemas['TransportOptionOut'];
 export type TransportMode = Schemas['TransportMode'];
 export type DestinationSuggestion = Schemas['DestinationSuggestion'];
 export type DestinationsResponse = Schemas['DestinationsResponse'];

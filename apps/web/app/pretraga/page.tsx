@@ -1,8 +1,9 @@
-import { Suspense } from 'react';
 import OfferCard from '@/components/OfferCard';
+import SearchError from '@/components/SearchError';
 import SearchForm from '@/components/SearchForm';
 import { API_BASE_URL, fetchDestinationName, fetchOffers } from '@/lib/api';
-import type { SearchParams } from '@/lib/types';
+import type { SearchParams, SearchResponse, TransportMode } from '@/lib/types';
+import { plural } from '@/lib/utils';
 
 // Next.js 15: searchParams je Promise
 type PageProps = {
@@ -19,14 +20,8 @@ export default async function PretragaPage({ searchParams }: PageProps) {
   const slug = params.destinationSlug;
   const destinationName = slug ? ((await fetchDestinationName(slug)) ?? slug) : '';
 
-  let result;
-  let error: string | null = null;
-
-  try {
-    result = await fetchOffers(params);
-  } catch (err) {
-    error = err instanceof Error ? err.message : 'Greška pri učitavanju.';
-  }
+  const outcome = await fetchOffers(params);
+  const transportMode = params.transportMode === 'OWN' ? 'OWN' : 'AGENCY';
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
@@ -39,48 +34,81 @@ export default async function PretragaPage({ searchParams }: PageProps) {
         />
       </div>
 
-      {error ? (
-        <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl p-6 text-sm">
-          <p className="font-semibold mb-1">Nije moguće učitati rezultate</p>
-          <p>{error}</p>
-          <p className="mt-2 text-red-500">
-            Proverite da li je API server pokrenut na localhost:8080.
-          </p>
-        </div>
-      ) : result ? (
-        <>
-          {/* Broj rezultata */}
-          <p className="text-sm text-slate-500 mb-4">
-            {result.total === 0
-              ? 'Nema rezultata za zadate kriterijume.'
-              : `${result.total} ponuda${result.total !== 1 ? '' : 'a'}`}
-          </p>
-
-          {/* Lista ponuda */}
-          <div className="space-y-4">
-            {result.data.map((offer) => (
-              <OfferCard key={offer.offerId} offer={offer} />
-            ))}
-          </div>
-
-          {/* Paginacija */}
-          {result.totalPages > 1 && (
-            <div className="mt-8 flex justify-center gap-2">
-              <Suspense>
-                <Pagination current={result.page} total={result.totalPages} params={params} />
-              </Suspense>
-            </div>
-          )}
-
-          {/* Napomena o ceni */}
-          <p className="mt-8 text-xs text-slate-400 text-center">
-            * Cena je aproksimacija za odrasle putnike. Tačnu cenu za decu potvrđuje agencija.
-            Cene su ažurirane u poslednjih 96 sati.
-          </p>
-        </>
-      ) : null}
+      {outcome.ok ? (
+        <Results result={outcome.result} params={params} transportMode={transportMode} />
+      ) : (
+        <SearchError failure={outcome.failure} />
+      )}
     </div>
   );
+}
+
+function Results({
+  result,
+  params,
+  transportMode,
+}: {
+  result: SearchResponse;
+  params: SearchParams;
+  transportMode: TransportMode;
+}) {
+  const { total, unpricedOffers } = result;
+  const unpriced =
+    unpricedOffers > 0 &&
+    `${unpricedOffers} ${plural(unpricedOffers, 'ponuda nema', 'ponude nemaju', 'ponuda nema')} cenu za traženi broj odraslih.`;
+
+  if (result.data.length === 0) {
+    return (
+      <div className="border border-slate-200 rounded-xl p-6 text-sm text-slate-600">
+        <p className="font-semibold text-slate-900 mb-1">
+          {total === 0 ? 'Nema rezultata za zadate kriterijume' : 'Ova strana ne postoji'}
+        </p>
+        {total === 0 ? (
+          <p>{unpriced || 'Probajte druge datume, širu destinaciju ili drugi način prevoza.'}</p>
+        ) : (
+          <a href={pageHref(params, 1)} className="text-blue-600 font-medium">
+            Nazad na prvu stranu
+          </a>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <p className="text-sm text-slate-500 mb-4">
+        {total} {plural(total, 'ponuda', 'ponude', 'ponuda')}. {unpriced}
+      </p>
+
+      <div className="space-y-4">
+        {result.data.map((offer) => (
+          <OfferCard key={offer.offerId} offer={offer} transportMode={transportMode} />
+        ))}
+      </div>
+
+      {result.totalPages > 1 && (
+        <nav aria-label="Strane" className="mt-8 flex flex-wrap justify-center gap-2">
+          <Pagination current={result.page} total={result.totalPages} params={params} />
+        </nav>
+      )}
+
+      <p className="mt-8 text-xs text-slate-400 text-center">
+        Prikazane su ponude viđene na sajtovima agencija u poslednjih 96 sati. Doplate nisu
+        uračunate u cenu.
+      </p>
+    </>
+  );
+}
+
+function pageHref(params: SearchParams, page: number): string {
+  const q = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (k === 'page') return;
+    if (Array.isArray(v)) v.forEach((x) => q.append(k, x));
+    else if (v !== undefined) q.set(k, v);
+  });
+  q.set('page', String(page));
+  return `/pretraga?${q.toString()}`;
 }
 
 function Pagination({
@@ -92,17 +120,6 @@ function Pagination({
   total: number;
   params: SearchParams;
 }) {
-  function pageHref(page: number) {
-    const q = new URLSearchParams();
-    Object.entries(params).forEach(([k, v]) => {
-      if (k === 'page') return;
-      if (Array.isArray(v)) v.forEach((x) => q.append(k, x));
-      else if (v !== undefined) q.set(k, v);
-    });
-    q.set('page', String(page));
-    return `/pretraga?${q.toString()}`;
-  }
-
   const pages = Array.from({ length: Math.min(total, 7) }, (_, i) => {
     if (total <= 7) return i + 1;
     if (current <= 4) return i + 1;
@@ -114,7 +131,7 @@ function Pagination({
     <>
       {current > 1 && (
         <a
-          href={pageHref(current - 1)}
+          href={pageHref(params, current - 1)}
           className="px-3 py-2 rounded border border-slate-200 text-sm hover:bg-slate-50"
         >
           ‹ Prethodna
@@ -123,7 +140,8 @@ function Pagination({
       {pages.map((p) => (
         <a
           key={p}
-          href={pageHref(p)}
+          href={pageHref(params, p)}
+          aria-current={p === current ? 'page' : undefined}
           className={`px-3 py-2 rounded border text-sm ${
             p === current
               ? 'bg-blue-600 border-blue-600 text-white'
@@ -135,7 +153,7 @@ function Pagination({
       ))}
       {current < total && (
         <a
-          href={pageHref(current + 1)}
+          href={pageHref(params, current + 1)}
           className="px-3 py-2 rounded border border-slate-200 text-sm hover:bg-slate-50"
         >
           Sledeća ›

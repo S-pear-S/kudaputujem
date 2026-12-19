@@ -20,7 +20,8 @@ const QUERY_KEYS: Record<keyof SearchParams, true> = {
 };
 
 // Deca, sobe i noćenja dolaze u M2. Forma ih ne šalje, ali stari link može da ih nosi.
-// Prosleđuju se da bi API vratio 422: bez njih bi stigla cena za pogrešan sastav putnika, bez ikakvog upozorenja.
+// Prosleđuju se da bi API vratio 422: bez njih bi stigla cena za pogrešan sastav putnika,
+// bez ikakvog upozorenja.
 const UNSUPPORTED_KEYS = ['childAges', 'rooms', 'nightsMin', 'nightsMax'];
 
 function buildSearchQuery(params: SearchParams): string {
@@ -34,20 +35,36 @@ function buildSearchQuery(params: SearchParams): string {
   return q.toString();
 }
 
-export async function fetchOffers(params: SearchParams): Promise<SearchResponse> {
+export interface SearchFailure {
+  /** `null` kad API nije odgovorio. */
+  status: number | null;
+  /** Sekunde iz `Retry-After`, uz 429. */
+  retryAfter: number | null;
+}
+
+export type SearchOutcome =
+  | { ok: true; result: SearchResponse }
+  | { ok: false; failure: SearchFailure };
+
+export async function fetchOffers(params: SearchParams): Promise<SearchOutcome> {
   const qs = buildSearchQuery(params);
   const url = `${API_BASE_URL}/api/search${qs ? `?${qs}` : ''}`;
 
-  const res = await fetch(url, {
-    // Pretraga se kešira 5 minuta — cene se retko menjaju, upiti se ponavljaju.
-    next: { revalidate: 300 },
-  });
-
-  if (!res.ok) {
-    throw new Error(`API greška ${res.status}: ${await res.text()}`);
+  try {
+    const res = await fetch(url, {
+      // Pretraga se kešira 5 minuta — cene se retko menjaju, upiti se ponavljaju.
+      next: { revalidate: 300 },
+    });
+    if (!res.ok) {
+      console.error(`Pretraga: API je vratio ${res.status} za ${url}`);
+      const retryAfter = Number(res.headers.get('Retry-After')) || null;
+      return { ok: false, failure: { status: res.status, retryAfter } };
+    }
+    return { ok: true, result: (await res.json()) as SearchResponse };
+  } catch (err) {
+    console.error(`Pretraga: API nije dostupan na ${API_BASE_URL}`, err);
+    return { ok: false, failure: { status: null, retryAfter: null } };
   }
-
-  return res.json() as Promise<SearchResponse>;
 }
 
 /** Ime destinacije za formu, jer adresa stranice nosi samo slug. */
