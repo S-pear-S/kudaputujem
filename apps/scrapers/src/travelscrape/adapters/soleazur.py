@@ -345,6 +345,14 @@ def _parse_body(table: Node, periods: list[_Period | None]) -> list[_Object]:
             continue
 
         capacity = parse_room_code(room_raw)
+        if not capacity.confident:
+            log.warning(
+                "%s: soba preskočena, kapacitet nije pročitan iz %r (%s)",
+                SoleAzurAdapter.source_slug,
+                room_raw,
+                current.name,
+            )
+            continue
         room = _Room(
             raw=room_raw,
             code=_room_code(room_raw, capacity.adults, capacity.extra),

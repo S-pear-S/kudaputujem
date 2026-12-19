@@ -226,3 +226,17 @@ def test_oznake_soba_prolaze_kroz_normalizator(offers):
 )
 def test_neocekivan_ulaz_vraca_prazno(html: str) -> None:
     assert parse_price_page(html) == []
+
+
+def test_nejasna_oznaka_sobe_se_preskace_uz_upozorenje(caplog: pytest.LogCaptureFixture) -> None:
+    """Ranije je takva soba tiho upisana kao dvokrevetna."""
+    offers = parse_price_page(
+        "<h2>Kefalonija leto 2026</h2><table><thead><tr><th>Objekat</th><th>Soba</th>"
+        "<th>10 noci 28.08.-07.09. Sopstveni prevoz</th></tr></thead><tbody>"
+        '<tr><td rowspan="2"><h6>Vila Proba</h6></td><td>Potkrovlje</td><td>100€</td></tr>'
+        "<tr><td>Studio 1/3</td><td>90€</td></tr></tbody></table>"
+    )
+    prices = [p for o in offers for d in o.departures for p in d.prices]
+    assert [(p.room_code, p.capacity_adults) for p in prices] == [("1/3", 3)]
+    assert "Potkrovlje" in caplog.text
+    assert "Vila Proba" in caplog.text
