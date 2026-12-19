@@ -45,6 +45,11 @@ class Settings(BaseSettings):
     history_window: int = 5
     max_offers_per_batch: int = 500
 
+    # pretraga (application.yml kudaputujem.search, isti brojevi)
+    search_default_page_size: int = 20
+    search_max_page_size: int = 100
+    search_max_staleness_hours: int = 96
+
     # Koliko RSD za jedinicu valute kad u `exchange_rate` nema kursa. Služi SAMO za
     # poređenje cena u različitim valutama, nikad za prikaz. Isti brojevi kao Kotlin
     # ExchangeRateService.kt. Valuta koje nema ni ovde ne dobija red u indeksu cena.

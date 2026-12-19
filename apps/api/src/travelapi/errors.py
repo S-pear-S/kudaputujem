@@ -96,8 +96,11 @@ def register_exception_handlers(app: FastAPI) -> None:
             timestamp=_now(),
             details=details,
         )
+        # /internal/* ostaje na 400 kao u Kotlinu; javni /api/* vraća 422 (search-v1.md).
+        is_public = request.url.path.startswith("/api/")
         return JSONResponse(
-            status_code=status.HTTP_400_BAD_REQUEST, content=body.model_dump(mode="json")
+            status_code=422 if is_public else status.HTTP_400_BAD_REQUEST,
+            content=body.model_dump(mode="json"),
         )
 
     @app.exception_handler(Exception)

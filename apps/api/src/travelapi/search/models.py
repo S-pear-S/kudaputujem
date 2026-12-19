@@ -1,0 +1,151 @@
+"""Ugovor `GET /api/search`: camelCase na žici (ADR 0002), novac kao string.
+
+Novac je `Decimal`, koji pydantic u JSON upisuje kao string. Broj bi u pregledaču postao
+float.
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from decimal import Decimal
+from enum import StrEnum
+from typing import Self
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic.alias_generators import to_camel
+from travelcore.enums import BoardType, TransportType
+
+from ..config import settings
+from ..pricing.occupancy import MAX_ADULTS
+
+
+class SortBy(StrEnum):
+    """Bela lista za `ORDER BY`: u SQL ide samo izraz odavde, nikad tekst iz zahteva."""
+
+    sql: str
+
+    PRICE = "PRICE", "total_rsd"
+    DATE = "DATE", "start_date"
+    NIGHTS = "NIGHTS", "nights"
+    UPDATED = "UPDATED", "last_seen_at"
+
+    def __new__(cls, value: str, sql: str) -> Self:
+        member = str.__new__(cls, value)
+        member._value_ = value
+        member.sql = sql
+        return member
+
+
+class SortDirection(StrEnum):
+    sql: str
+
+    ASC = "ASC", "ASC"
+    DESC = "DESC", "DESC"
+
+    def __new__(cls, value: str, sql: str) -> Self:
+        member = str.__new__(cls, value)
+        member._value_ = value
+        member.sql = sql
+        return member
+
+
+class SearchParams(BaseModel):
+    """Nepoznat parametar je greška: `childAges` ne sme tiho da se ignoriše, jer bi cena
+    bila za pogrešan sastav putnika."""
+
+    model_config = ConfigDict(alias_generator=to_camel, extra="forbid", frozen=True)
+
+    destination_id: int | None = Field(default=None, ge=1, le=2**63 - 1)
+    destination_slug: str | None = Field(default=None, pattern=r"^[a-z0-9-]+$", max_length=200)
+    date_from: date | None = None
+    date_to: date | None = None
+    adults: int = Field(default=2, ge=1, le=MAX_ADULTS)
+    transport_type: TransportType | None = None
+    board_type: BoardType | None = None
+    sort_by: SortBy = SortBy.PRICE
+    sort_dir: SortDirection = SortDirection.ASC
+    # Gornja granica strane čuva OFFSET od prekoračenja bigint-a.
+    page: int = Field(default=1, ge=1, le=1_000_000)
+    page_size: int = Field(
+        default=settings.search_default_page_size, ge=1, le=settings.search_max_page_size
+    )
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Self:
+        if self.destination_id is not None and self.destination_slug is not None:
+            raise ValueError("zadaje se destinationId ili destinationSlug, ne oba")
+        if self.date_from and self.date_to and self.date_from > self.date_to:
+            raise ValueError("dateFrom je posle dateTo")
+        return self
+
+
+class _Out(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+
+class AgencyOut(_Out):
+    name: str
+    slug: str
+
+
+class AccommodationOut(_Out):
+    name: str
+    stars: float | None
+
+
+class DestinationOut(_Out):
+    id: int
+    name_sr: str
+    slug: str
+    country_code: str
+
+
+class DepartureOut(_Out):
+    departure_id: int
+    start_date: date
+    end_date: date
+    nights: int
+    transport_type: TransportType
+    board_type: BoardType
+    departure_place_raw: str | None
+
+
+class RoomOut(_Out):
+    room_code: str
+    room_name: str | None = None
+    count: int
+
+
+class PriceOut(_Out):
+    """Procena za poređenje, u valuti agencije. Doplate nisu uračunate."""
+
+    total_amount: Decimal
+    per_person_amount: Decimal
+    currency: str
+    adults: int
+    rooms: list[RoomOut]
+    has_mandatory_surcharges: bool
+
+
+class OfferCard(_Out):
+    offer_id: int
+    title: str
+    url: str
+    last_seen_at: datetime
+    agency: AgencyOut
+    accommodation: AccommodationOut | None
+    destination: DestinationOut | None
+    departure: DepartureOut
+    matching_departures: int
+    price: PriceOut
+
+
+class SearchResponse(_Out):
+    data: list[OfferCard]
+    total: int
+    page: int
+    page_size: int
+    total_pages: int
+    has_next: bool
+    #: Ponude koje odgovaraju filterima, ali nemaju cenu za traženi broj odraslih.
+    unpriced_offers: int

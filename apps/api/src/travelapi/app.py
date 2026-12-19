@@ -18,6 +18,7 @@ from .config import settings
 from .crawl.router import router as crawl_router
 from .errors import register_exception_handlers
 from .ingest.router import router as ingest_router
+from .search.router import router as search_router
 
 log = logging.getLogger(__name__)
 
@@ -61,6 +62,7 @@ def create_app() -> FastAPI:
     app.add_middleware(ApiKeyMiddleware)
     app.include_router(crawl_router)
     app.include_router(ingest_router)
+    app.include_router(search_router)
     return app
 
 

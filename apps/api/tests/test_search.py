@@ -1,0 +1,396 @@
+"""`GET /api/search` nad oba prava fixture-a (docs/design/search-v1.md, odeljak 5).
+
+Očekivane cene i datumi su pročitani iz fixture stranica, ne iz koda koji se testira.
+Dan pretrage je 16.08.2026, pa su kod Vile Penny dva termina već prošla.
+"""
+
+from __future__ import annotations
+
+import os
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+from travelcore.models import IngestBatch
+from travelscrape.adapters.oktopod import parse_hotel_page
+from travelscrape.adapters.soleazur import parse_price_page
+
+DATABASE_URL = os.environ.get("DATABASE_URL")
+pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="nema DATABASE_URL")
+
+_FIXTURES = Path(__file__).resolve().parents[3] / "apps" / "scrapers" / "tests" / "fixtures"
+_TODAY = date(2026, 8, 16)
+
+PENNY = "VILA PENNY, HANIOTI — autobus"
+RIDOS_OWN = "Ridos house, Neos Marmaras — sopstveni prevoz"
+RIDOS_BUS = "Ridos house, Neos Marmaras — bus"
+ANDREW_OWN = "Andrew's studios, Kefalonija — sopstveni prevoz"
+ANDREW_PLANE = "Andrew's studios, Kefalonija — avion"
+ELEANNA = "Vila Eleanna, Kefalonija — avion"
+ZAHARULA_PLANE = "Vila Zaharula, Lassi, Kefalonija — avion"
+ZAHARULA_OWN = "Vila Zaharula, Lassi, Kefalonija — sopstveni prevoz"
+
+
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    from travelapi.app import app
+    from travelapi.search.router import today_in_belgrade
+
+    app.dependency_overrides[today_in_belgrade] = lambda: _TODAY
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def catalog(client: TestClient) -> Iterator[None]:
+    """U pretrazi su samo ponude iz oba fixture-a. Ostale se gase i posle testa vraćaju."""
+    from travelapi.config import settings
+
+    suffix = uuid.uuid4().hex[:8]
+    headers = {"X-Api-Key": settings.ingest_api_key}
+    with _db() as conn:
+        others = [r[0] for r in conn.execute("SELECT id FROM offer WHERE is_active").fetchall()]
+        conn.execute("UPDATE offer SET is_active = FALSE WHERE id = ANY(%s)", (others,))
+
+    soleazur = (_FIXTURES / "soleazur" / "display_prices.html").read_text(encoding="utf-8")
+    oktopod = (_FIXTURES / "oktopod" / "putovanje_vila_penny.html").read_text(encoding="utf-8")
+    penny_url = "https://www.oktopod.rs/sr/putovanje/vila-penny-hanioti/8339"
+    try:
+        for slug, offers in (
+            ("soleazur-grcka", parse_price_page(soleazur)),
+            ("oktopod-grcka", parse_hotel_page(oktopod, penny_url, reference=_TODAY)),
+        ):
+            run = client.post("/internal/runs", json={"source_slug": slug}, headers=headers)
+            batch = IngestBatch(
+                run_id=run.json()["run_id"],
+                source_slug=slug,
+                offers=[
+                    o.model_copy(update={"external_id": f"{o.external_id}-{suffix}"})
+                    for o in offers
+                ],
+            )
+            result = client.post(
+                "/internal/ingest/offers", json=batch.model_dump(mode="json"), headers=headers
+            )
+            assert result.json()["created"] == len(offers), result.text
+        yield
+    finally:
+        with _db() as conn:
+            conn.execute("DELETE FROM offer WHERE external_id LIKE %s", (f"%-{suffix}",))
+            conn.execute("UPDATE offer SET is_active = TRUE WHERE id = ANY(%s)", (others,))
+
+
+@contextmanager
+def _db() -> Iterator[psycopg.Connection[Any]]:
+    assert DATABASE_URL is not None
+    with psycopg.connect(DATABASE_URL) as conn:
+        yield conn
+
+
+def _search(client: TestClient, **params: object) -> dict[str, Any]:
+    response = client.get("/api/search", params={k: str(v) for k, v in params.items()})
+    assert response.status_code == 200, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+def _titles(body: dict[str, Any]) -> list[str]:
+    return [card["title"] for card in body["data"]]
+
+
+# --------------------------------------------------------------------------- cena i oblik
+
+
+@pytest.mark.usefixtures("catalog")
+def test_vila_penny_za_dvoje(client: TestClient) -> None:
+    body = _search(
+        client, destinationSlug="hanioti", dateFrom="2027-05-20", dateTo="2027-05-20", adults=2
+    )
+    (card,) = body.pop("data")
+    assert body == {
+        "total": 1,
+        "page": 1,
+        "pageSize": 20,
+        "totalPages": 1,
+        "hasNext": False,
+        "unpricedOffers": 0,
+    }
+    assert card["price"] == {
+        "totalAmount": "340.00",
+        "perPersonAmount": "170.00",
+        "currency": "EUR",
+        "adults": 2,
+        "rooms": [{"roomCode": "1/2-std", "roomName": "1/2 STD", "count": 1}],
+        "hasMandatorySurcharges": False,
+    }
+    assert card["title"] == PENNY
+    assert card["url"] == "https://www.oktopod.rs/sr/putovanje/vila-penny-hanioti/8339"
+    assert set(card["agency"]) == {"name", "slug"}
+    assert card["accommodation"]["name"] == "VILA PENNY"
+    assert card["destination"]["slug"] == "hanioti"
+    assert card["departure"]["startDate"] == "2027-05-20"
+    assert card["departure"]["endDate"] == "2027-05-30"
+    assert card["departure"]["nights"] == 10
+    assert card["departure"]["transportType"] == "BUS"
+    assert card["matchingDepartures"] == 1
+    assert card["lastSeenAt"]
+
+
+@pytest.mark.usefixtures("catalog")
+def test_bez_cene_za_jednog_odraslog_ponude_se_samo_broje(client: TestClient) -> None:
+    body = _search(client, adults=1)
+    assert (body["data"], body["total"], body["unpricedOffers"]) == ([], 0, 8)
+
+
+@pytest.mark.usefixtures("catalog")
+def test_obavezna_doplata_se_oznacava(client: TestClient) -> None:
+    def flag() -> bool:
+        (card,) = _search(client, destinationSlug="hanioti")["data"]
+        return bool(card["price"]["hasMandatorySurcharges"])
+
+    with _db() as conn:
+        conn.execute(
+            "INSERT INTO surcharge (offer_id, name, kind) "
+            "SELECT id, 'Klima', 'OPTIONAL' FROM offer WHERE title = %s AND is_active",
+            (PENNY,),
+        )
+    assert flag() is False
+    with _db() as conn:
+        conn.execute("UPDATE surcharge SET kind = 'MANDATORY' WHERE name = 'Klima'")
+    assert flag() is True
+
+
+# --------------------------------------------------------------------------- šta ne izlazi
+
+
+@pytest.mark.usefixtures("catalog")
+@pytest.mark.parametrize(
+    ("hide", "restore"),
+    [
+        pytest.param(
+            "UPDATE source SET is_enabled = FALSE WHERE slug = 'oktopod-grcka'",
+            None,  # conftest posle testa ionako gasi izvore
+            id="iskljucen izvor",
+        ),
+        pytest.param(
+            "UPDATE agency SET is_active = FALSE WHERE id = "
+            "(SELECT agency_id FROM source WHERE slug = 'oktopod-grcka')",
+            "UPDATE agency SET is_active = TRUE WHERE id = "
+            "(SELECT agency_id FROM source WHERE slug = 'oktopod-grcka')",
+            id="neaktivna agencija",
+        ),
+        pytest.param(
+            f"UPDATE offer SET is_active = FALSE WHERE title = '{PENNY}'",
+            None,
+            id="neaktivna ponuda",
+        ),
+        pytest.param(
+            "UPDATE offer SET last_seen_at = now() - interval '97 hours' "
+            f"WHERE title = '{PENNY}'",
+            None,
+            id="nevidjena duze od 96 sati",
+        ),
+        pytest.param(
+            "UPDATE departure SET is_available = FALSE WHERE offer_id IN "
+            f"(SELECT id FROM offer WHERE title = '{PENNY}')",
+            None,
+            id="nedostupni termini",
+        ),
+    ],
+)
+def test_ne_izlazi(client: TestClient, hide: str, restore: str | None) -> None:
+    before = _search(client)
+    assert PENNY in _titles(before)
+    try:
+        with _db() as conn:
+            conn.execute(hide)
+        after = _search(client)
+    finally:
+        if restore is not None:
+            with _db() as conn:
+                conn.execute(restore)
+    assert _titles(after) == [t for t in _titles(before) if t != PENNY]
+    assert after["total"] == before["total"] - 1
+    assert after["unpricedOffers"] == before["unpricedOffers"]
+
+
+@pytest.mark.usefixtures("catalog")
+def test_ponuda_vidjena_pre_95_sati_jos_izlazi(client: TestClient) -> None:
+    with _db() as conn:
+        conn.execute(
+            "UPDATE offer SET last_seen_at = now() - interval '95 hours' WHERE title = %s",
+            (PENNY,),
+        )
+    assert PENNY in _titles(_search(client))
+
+
+@pytest.mark.usefixtures("catalog")
+def test_prosli_termin_ne_izlazi_ni_kad_se_trazi(client: TestClient) -> None:
+    body = _search(client, destinationSlug="hanioti", dateFrom="2026-06-01", dateTo="2026-08-10")
+    assert (body["data"], body["unpricedOffers"]) == ([], 0)
+    (card,) = _search(client, destinationSlug="hanioti", dateFrom="2026-06-01")["data"]
+    assert card["matchingDepartures"] == 8  # deset termina, dva prošla
+
+
+# --------------------------------------------------------------------------- destinacija
+
+
+@pytest.mark.usefixtures("catalog")
+def test_destinacija_ukljucuje_podredjena_mesta(client: TestClient) -> None:
+    def found(slug: str) -> set[str]:
+        return set(_titles(_search(client, destinationSlug=slug, adults=4)))
+
+    ridos = {RIDOS_OWN, RIDOS_BUS}
+    assert found("grcka") == found("halkidiki") == {PENNY, *ridos}
+    assert found("sitonija") == found("neos-marmaras") == ridos
+    assert found("hanioti") == {PENNY}
+
+
+@pytest.mark.usefixtures("catalog")
+def test_destinacija_po_id_isto_kao_po_slugu(client: TestClient) -> None:
+    with _db() as conn:
+        row = conn.execute("SELECT id FROM destination WHERE slug = 'halkidiki'").fetchone()
+    assert row is not None
+    by_id = _search(client, destinationId=row[0], adults=4)
+    assert by_id == _search(client, destinationSlug="halkidiki", adults=4)
+    assert by_id["total"] == 3
+
+
+@pytest.mark.parametrize("params", [{"destinationSlug": "nema-me"}, {"destinationId": 2**62}])
+def test_nepoznata_destinacija_je_404(client: TestClient, params: dict[str, Any]) -> None:
+    response = client.get("/api/search", params=params)
+    assert response.status_code == 404
+    assert response.json()["code"] == "destination_not_found"
+
+
+# --------------------------------------------------------------------------- filteri
+
+
+@pytest.mark.usefixtures("catalog")
+def test_granice_datuma_su_ukljucene(client: TestClient) -> None:
+    def start_dates(**params: object) -> list[str]:
+        body = _search(client, destinationSlug="hanioti", **params)
+        return [card["departure"]["startDate"] for card in body["data"]]
+
+    assert start_dates(dateFrom="2027-06-08") == ["2027-06-08"]
+    assert start_dates(dateFrom="2027-06-09") == []
+    assert start_dates(dateTo="2026-08-28") == ["2026-08-28"]
+    assert start_dates(dateTo="2026-08-27") == []
+
+
+@pytest.mark.usefixtures("catalog")
+def test_prevoz_i_usluga(client: TestClient) -> None:
+    assert _titles(_search(client, transportType="OWN")) == [ANDREW_OWN]
+    assert _titles(_search(client, transportType="BUS")) == [PENNY]
+    assert _search(client, transportType="PLANE")["unpricedOffers"] == 1  # Eleanna
+    assert _search(client, boardType="RO")["total"] == 4
+    assert _search(client, boardType="AI")["total"] == 0
+
+
+# --------------------------------------------------------------------------- redosled i strane
+
+
+@pytest.mark.usefixtures("catalog")
+def test_podrazumevano_po_ceni_rastuce(client: TestClient) -> None:
+    body = _search(client)
+    prices = [(c["title"], c["price"]["totalAmount"]) for c in body["data"]]
+    assert prices[:2] == [(PENNY, "320.00"), (ANDREW_OWN, "718.00")]
+    assert set(prices[2:]) == {(ANDREW_PLANE, "1350.00"), (ZAHARULA_PLANE, "1350.00")}
+    assert (body["total"], body["unpricedOffers"]) == (4, 4)
+    ids = [c["offerId"] for c in body["data"][2:]]
+    assert ids == sorted(ids)  # ista cena: redosled po id-ju
+
+    descending = _search(client, sortDir="DESC")["data"]
+    assert [c["price"]["totalAmount"] for c in descending] == [
+        "1350.00",
+        "1350.00",
+        "718.00",
+        "320.00",
+    ]
+
+
+@pytest.mark.usefixtures("catalog")
+def test_po_datumu_prikazuje_prvi_odnosno_poslednji_termin(client: TestClient) -> None:
+    def penny(direction: str) -> tuple[int, str, str]:
+        cards = _search(client, sortBy="DATE", sortDir=direction)["data"]
+        dates = [c["departure"]["startDate"] for c in cards]
+        assert dates == sorted(dates, reverse=direction == "DESC")
+        position = [c["title"] for c in cards].index(PENNY)
+        return position, dates[position], cards[position]["price"]["totalAmount"]
+
+    assert penny("ASC") == (3, "2026-08-28", "660.00")
+    assert penny("DESC") == (0, "2027-06-08", "390.00")
+
+
+@pytest.mark.usefixtures("catalog")
+def test_po_nocenjima_i_po_azuriranju(client: TestClient) -> None:
+    nights = [c["departure"]["nights"] for c in _search(client, sortBy="NIGHTS")["data"]]
+    assert nights == [7, 10, 11, 11]
+
+    with _db() as conn:
+        conn.execute(
+            "UPDATE offer SET last_seen_at = now() - interval '1 hour' WHERE title = %s", (PENNY,)
+        )
+    assert _titles(_search(client, sortBy="UPDATED"))[0] == PENNY
+    assert _titles(_search(client, sortBy="UPDATED", sortDir="DESC"))[-1] == PENNY
+
+
+@pytest.mark.usefixtures("catalog")
+def test_strane(client: TestClient) -> None:
+    everything = [c["offerId"] for c in _search(client)["data"]]
+    paged = []
+    for page, has_next in ((1, True), (2, True), (3, True), (4, False)):
+        body = _search(client, page=page, pageSize=1)
+        assert (body["total"], body["totalPages"], body["hasNext"]) == (4, 4, has_next)
+        paged += [c["offerId"] for c in body["data"]]
+    assert paged == everything
+
+    beyond = _search(client, page=9, pageSize=3)
+    assert (beyond["data"], beyond["total"], beyond["totalPages"]) == ([], 4, 2)
+    assert beyond["hasNext"] is False
+
+
+# --------------------------------------------------------------------------- neispravan ulaz
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"childAges": "5"},
+        {"rooms": "2"},
+        {"page_size": "10"},
+        {"sortBy": "PRICE; DROP TABLE offer"},
+        {"sortBy": "total_rsd"},
+        {"sortDir": "UP"},
+        {"pageSize": "101"},
+        {"pageSize": "0"},
+        {"page": "0"},
+        {"page": "99999999999999999999"},
+        {"adults": "0"},
+        {"adults": "9"},
+        {"transportType": "ROCKET"},
+        {"dateFrom": "juli"},
+        {"dateFrom": "2027-06-02", "dateTo": "2027-06-01"},
+        {"destinationId": "1", "destinationSlug": "grcka"},
+        {"destinationId": "99999999999999999999"},
+        {"destinationSlug": "gr\x00cka"},
+    ],
+)
+def test_neispravan_ulaz_je_422(client: TestClient, params: dict[str, str]) -> None:
+    response = client.get("/api/search", params=params)
+    assert response.status_code == 422
+    assert response.json()["code"] == "validation_failed"
+
+
+def test_podesavanja_strane() -> None:
+    from travelapi.config import Settings
+
+    fields = Settings.model_fields
+    assert fields["search_default_page_size"].default == 20
+    assert fields["search_max_page_size"].default == 100
