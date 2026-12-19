@@ -114,8 +114,8 @@ Vlasnik: kruska (GitHub `S-pear-S`), student RAF-a, Beograd.
 
 ## 5. Stanje (sta postoji, bez brojeva)
 
-* Adapteri: soleazur i oktopod, verifikovani nad pravim fixture-ima. Oba izvora su posle V5
-  iskljucena dok vlasnik ne da verdikt uslova.
+* Adapteri: soleazur i oktopod, verifikovani nad pravim fixture-ima. Oba izvora su
+  ukljucena verdiktima iz V7 (19.12.2026), a zivo skrepovanje i dalje ceka domen (odeljak 3, pravilo 2).
 * Python API: ingest kraj do kraja (ugovorni test kroz pravi HTTP, transakcija po ponudi), crawl
   runde, resolveri, solver (oko 90 ms najgori, oko 0.14 ms tipican; prihvaceno).
 * Testovi: pun `pytest` radi nad test bazom (`docker compose --profile test up -d postgres-test`).
@@ -137,6 +137,7 @@ Vlasnik: kruska (GitHub `S-pear-S`), student RAF-a, Beograd.
 | 01.09.2026 | ADR 0003: alias hotela svestan destinacije; ingest/OfferWriter gotov |
 | okt-nov 2026 | NALOG: robots 404 = ALLOW_NO_ROBOTS; nula traga alata; istorija prepisana i pushovana |
 | 18.12.2026 | Cilj: sto vise agencija bez kontakta; ADR 0004: prikaz kod nas, kupovina kod agencije, kombinovanje, bez lead forme; petlja Cowork i Claude Code; test baza; V5 |
+| 19.12.2026 | ADR 0005: rezultati su lista ponuda; korisnik bira prevoz od agencije ili samostalan; uz ponudu samo sa smestajem stoji prevoz drugih agencija |
 
 ## 7. Poznati problemi i otvoreno
 
