@@ -10,8 +10,70 @@ from collections.abc import Iterator
 
 import psycopg
 import pytest
+from psycopg import sql
 
 _TEST_DB_NAME = "kudaputujem_test"
+
+# Tabele u koje upisuju ingest i runde. Redosled je redosled brisanja; `departure`,
+# `price_option` i ostalo ispod ponude briše baza (ON DELETE CASCADE).
+_WRITTEN_BY_INGEST = ("offer", "accommodation", "destination_alias", "crawl_run")
+_MUST_NOT_GROW = (*_WRITTEN_BY_INGEST, "departure", "price_option", "source", "agency")
+
+
+def _test_database() -> str | None:
+    """Adresa baze ako je to test baza. Ni u jednoj drugoj se ništa ne briše."""
+    database_url = os.environ.get("DATABASE_URL")
+    if not database_url:
+        return None
+    name = psycopg.conninfo.conninfo_to_dict(database_url).get("dbname")
+    return database_url if name == _TEST_DB_NAME else None
+
+
+def _per_table(database_url: str, expression: str, tables: tuple[str, ...]) -> dict[str, int]:
+    with psycopg.connect(database_url) as conn:
+        result = {}
+        for table in tables:
+            row = conn.execute(
+                sql.SQL("SELECT {} FROM {}").format(sql.SQL(expression), sql.Identifier(table))
+            ).fetchone()
+            assert row is not None
+            result[table] = row[0]
+        return result
+
+
+@pytest.fixture(scope="session", autouse=True)
+def tests_leave_no_rows() -> Iterator[None]:
+    """Kapija: posle svih testova u bazi je isti broj redova kao pre njih."""
+    database_url = _test_database()
+    if database_url is None:
+        yield
+        return
+    before = _per_table(database_url, "count(*)", _MUST_NOT_GROW)
+    yield
+    after = _per_table(database_url, "count(*)", _MUST_NOT_GROW)
+    left = {table: after[table] - before[table] for table in before if after[table] > before[table]}
+    assert not left, f"testovi su ostavili redove u bazi: {left}"
+
+
+@pytest.fixture(autouse=True)
+def remove_written_rows(request: pytest.FixtureRequest) -> Iterator[None]:
+    """Briše sve što je test upisao kroz ingest, i kad test padne.
+
+    Ingest potvrđuje transakciju po ponudi, pa ne može sve da se poništi odjednom. Važi za
+    module koji čitaju `DATABASE_URL`, jer samo oni rade sa bazom. Novi redovi se
+    prepoznaju po `id` većem od najvećeg pre testa; ono što je već bilo u bazi ostaje.
+    """
+    database_url = _test_database()
+    if database_url is None or not hasattr(request.module, "DATABASE_URL"):
+        yield
+        return
+    before = _per_table(database_url, "COALESCE(max(id), 0)", _WRITTEN_BY_INGEST)
+    yield
+    with psycopg.connect(database_url) as conn:
+        for table, last_id in before.items():
+            conn.execute(
+                sql.SQL("DELETE FROM {} WHERE id > %s").format(sql.Identifier(table)), (last_id,)
+            )
 
 
 @pytest.fixture(autouse=True)

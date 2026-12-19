@@ -20,6 +20,9 @@ cd apps/web && npm run types
 `/openapi.json`, pa nema skripte za izvoz ni druge kopije koja može da zastari. Generisani tipovi su
 u repou, zato `npm run build` ne traži pokrenut API.
 
+Da tipovi nisu zastareli proverava `pytest` (`apps/api/tests/test_web_types.py`), bez pokretanja
+servera. Traži `npm install` u ovom folderu; bez njega se taj test preskače.
+
 ## Next.js
 
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
