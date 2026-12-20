@@ -215,5 +215,5 @@ gore.
   na Srbiju, i (ako se ikad uvede) lead forma.
 * Ograda u API-ju iz 018: SSR deli jednu adresu za ogranicenje zahteva; iza proxy-ja treba
   `--forwarded-allow-ips`. Resava se pred objavu.
-* `geo.yaml` ima dva mesta vise nego V2 (dodata kroz V6 i V8), pa bi `gen_geo_seed.py` prepisao
-  vec primenjenu V2. Ne pokretati ga bez promene izlaza na novu migraciju.
+* Novo mesto ide u `geo.yaml`, pa `gen_geo_seed.py V<broj>__ime.sql` pise razliku u novu migraciju.
+  Postojecu ne prepisuje. Bez argumenta samo proverava da su fajl i baza uskladjeni.

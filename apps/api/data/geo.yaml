@@ -6,7 +6,7 @@
 #     children:                 # REGION / CITY / RESORT / ISLAND
 #       - name_sr, name_en, kind, aliases, children
 #
-# Ovo je izvor istine. `scripts/gen_geo_seed.py` iz njega generiše Flyway migraciju.
+# Ovo je izvor istine. `scripts/gen_geo_seed.py` ga poredi sa bazom i piše novu migraciju.
 # Novi alias se dodaje OVDE, ne ručno u bazu.
 
 RS:
