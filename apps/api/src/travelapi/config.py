@@ -12,9 +12,10 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Self
+from urllib.parse import urlsplit
 
 from psycopg.conninfo import conninfo_to_dict
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Apsolutna putanja do .env u korenu repoa — ne zavisi od radnog direktorijuma iz kog
@@ -23,6 +24,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # (isti obrazac kao migrations/env.py i test_sql_parity.py), taj ima prednost —
 # pydantic-settings čita process env pre .env fajla.
 _REPO_ROOT_ENV = Path(__file__).resolve().parents[4] / ".env"
+
+
+#: Ključ kraći od ovoga ne štiti `/internal/*`. Pravi se sa `openssl rand -hex 32`.
+MIN_KEY_LENGTH = 32
+_DEVELOPMENT_KEYS = ("dev-ingest-key", "dev-admin-key")
+_LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 
 
 def is_local_database(database_url: str, *, port: str, dbname: str) -> bool:
@@ -60,8 +67,9 @@ class Settings(BaseSettings):
 
     # Zaštita /internal/ i /admin/ (§8 pravilo 16: namerno
     # odvojeni ključevi, skreper koji procuri ne sme da briše agencije).
-    ingest_api_key: str = "dev-ingest-key"
-    admin_api_key: str = "dev-admin-key"
+    # Prazan ključ bi pustio zahtev bez zaglavlja.
+    ingest_api_key: str = Field(default=_DEVELOPMENT_KEYS[0], min_length=1)
+    admin_api_key: str = Field(default=_DEVELOPMENT_KEYS[1], min_length=1)
 
     # ingest
     suspect_ratio: float = 0.5
@@ -73,6 +81,9 @@ class Settings(BaseSettings):
     check_price_change: float = 0.5
     history_window: int = 5
     max_offers_per_batch: int = 500
+
+    # Najveće telo zahteva. Telo šalje samo skreper, u serijama.
+    max_request_bytes: int = 20 * 1024 * 1024
 
     # pretraga
     search_default_page_size: int = 20
@@ -121,6 +132,29 @@ class Settings(BaseSettings):
     # Samo za lokalni pregled (docs/PREGLED.md): dan od kog pretraga računa da je danas,
     # jer su termini u fixture-ima prošli. Van baze za pregled API sa ovim ne može da se pokrene.
     preview_today: date | None = None
+
+    @property
+    def is_public(self) -> bool:
+        """Da li API radi za javni sajt. Bez posebnog prekidača, jer bi njega neko zaboravio:
+        javni sajt ne radi bez svoje adrese u `CORS_ALLOWED_ORIGINS`."""
+        hosts = [urlsplit(origin).hostname for origin in self.cors_allowed_origins]
+        # Bez `host` u adresi libpq ide na ovaj računar.
+        hosts.append(str(conninfo_to_dict(self.database_url).get("host") or "localhost"))
+        return any(host not in _LOCAL_HOSTS for host in hosts)
+
+    def require_strong_keys(self) -> None:
+        """Zove je samo API pri pokretanju: komandni alati rade nad bazom i ključ im ne treba."""
+        if not self.is_public:
+            return
+        keys = {"INGEST_API_KEY": self.ingest_api_key, "ADMIN_API_KEY": self.admin_api_key}
+        for name, key in keys.items():
+            if key in _DEVELOPMENT_KEYS or len(key) < MIN_KEY_LENGTH:
+                raise ValueError(
+                    f"{name} na javnom sajtu mora da ima bar {MIN_KEY_LENGTH} znaka"
+                    " i da nije razvojni"
+                )
+        if self.ingest_api_key == self.admin_api_key:
+            raise ValueError("INGEST_API_KEY i ADMIN_API_KEY moraju da se razlikuju")
 
     @model_validator(mode="after")
     def _preview_only_on_preview_database(self) -> Self:

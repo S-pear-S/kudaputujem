@@ -26,6 +26,7 @@ from starlette.responses import Response
 
 from .config import settings
 from .errors import RateLimitError, error_response
+from .visitor import visitor_key
 
 log = logging.getLogger(__name__)
 
@@ -65,7 +66,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if not path.startswith(("/api/", "/go/")):
             return await call_next(request)
 
-        client = request.client.host if request.client else "?"
+        client = visitor_key(request.client.host) if request.client else "?"
         wait = limiter.retry_after(client, settings.api_rate_limit_per_minute, time.monotonic())
         if wait is None:
             return await call_next(request)

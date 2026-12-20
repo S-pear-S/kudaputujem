@@ -55,6 +55,14 @@ class ConflictError(ApiError):
         self.code = code
 
 
+class PayloadTooLargeError(ApiError):
+    status_code = status.HTTP_413_CONTENT_TOO_LARGE
+    code = "payload_too_large"
+
+    def __init__(self, message: str = "Zahtev je prevelik") -> None:
+        super().__init__(message)
+
+
 class RateLimitError(ApiError):
     status_code = status.HTTP_429_TOO_MANY_REQUESTS
     code = "rate_limited"

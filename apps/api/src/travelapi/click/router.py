@@ -15,6 +15,7 @@ import psycopg
 from fastapi import APIRouter, Path, Request
 from fastapi.responses import RedirectResponse
 
+from ..visitor import visitor_key
 from . import service
 from .seen import seen
 
@@ -43,7 +44,7 @@ def go(
     departure_id: Annotated[int, Path(ge=1, le=2**63 - 1)], request: Request
 ) -> RedirectResponse:
     target = service.find_target(departure_id)
-    client = request.client.host if request.client else "?"
+    client = visitor_key(request.client.host) if request.client else "?"
     if _is_visit(request) and seen.is_first(client, target.offer_id, utc_today()):
         try:
             service.record(target)

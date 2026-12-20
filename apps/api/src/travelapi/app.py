@@ -22,6 +22,7 @@ from .config import settings
 from .crawl.router import router as crawl_router
 from .errors import register_exception_handlers
 from .geo.router import router as geo_router
+from .http_security import BodyLimitMiddleware, SecurityHeadersMiddleware
 from .ingest.router import router as ingest_router
 from .log_privacy import hide_client_addresses
 from .offer.router import router as offer_router
@@ -53,7 +54,8 @@ class ApiKeyMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         provided = request.headers.get("x-api-key", "")
-        if not hmac.compare_digest(provided, expected):
+        # Kao bajtovi: string sa slovom van ASCII diže izuzetak, pa bi odgovor bio 500.
+        if not hmac.compare_digest(provided.encode(), expected.encode()):
             # Ne logujemo ključ, deo ključa ni adresu klijenta.
             log.warning("Odbijen pristup zoni %s za %s", zone, path)
             return JSONResponse(
@@ -71,19 +73,28 @@ async def _lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 def create_app() -> FastAPI:
+    settings.require_strong_keys()
     safe_logging.install()
     hide_client_addresses()
-    app = FastAPI(title="Kuda putujem API", lifespan=_lifespan)
+    # Šema nabraja i `/internal/*`, pa je na javnom sajtu nema.
+    has_docs = not settings.is_public
+    app = FastAPI(
+        title="Kuda putujem API",
+        lifespan=_lifespan,
+        openapi_url="/openapi.json" if has_docs else None,  # bez nje nema ni /docs ni /redoc
+    )
     register_exception_handlers(app)
+    app.add_middleware(BodyLimitMiddleware)
     app.add_middleware(ApiKeyMiddleware)
     app.add_middleware(RateLimitMiddleware)
-    # Poslednji dodat je spoljašnji: i odgovor 429 mora da nosi CORS zaglavlja, inače
+    # Kasnije dodat je spoljašnji: i odgovor 429 mora da nosi CORS zaglavlja, inače
     # browser umesto njega prijavi mrežnu grešku. Preflight zato ne troši ograničenje.
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_allowed_origins,
         allow_methods=["GET"],
     )
+    app.add_middleware(SecurityHeadersMiddleware)
     app.include_router(crawl_router)
     app.include_router(ingest_router)
     app.include_router(search_router)
