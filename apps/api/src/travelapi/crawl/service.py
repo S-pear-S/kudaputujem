@@ -22,7 +22,7 @@ from travelcore.enums import CrawlStatus, SourceHealth
 from .. import db
 from ..common.from_db import from_db
 from ..config import settings
-from ..errors import BadRequestError, NotFoundError
+from ..errors import BadRequestError, ConflictError, NotFoundError
 from ..response_cache import data_changed
 from .models import FinishRunRequest, FinishRunResponse, StartRunRequest, StartRunResponse
 
@@ -95,6 +95,12 @@ def start(request: StartRunRequest) -> StartRunResponse:
         raise BadRequestError(f"robots.txt izvora '{source.slug}' ne dozvoljava skrepovanje")
 
     with db.transaction() as conn:
+        # Red izvora se zaključava prvi, pa dva istovremena pokretanja idu jedno za drugim.
+        conn.execute(
+            "UPDATE source SET last_run_at = now(), updated_at = now() WHERE id = %(id)s",
+            {"id": source.id},
+        )
+        interrupted = _close_interrupted(conn, source.id)
         inserted = conn.execute(
             """
             INSERT INTO crawl_run (source_id, status, trigger_kind, scraper_version)
@@ -111,11 +117,8 @@ def start(request: StartRunRequest) -> StartRunResponse:
             raise RuntimeError("INSERT ... RETURNING id nije vratio red")
         run_id: int = inserted["id"]
 
-        conn.execute(
-            "UPDATE source SET last_run_at = now(), updated_at = now() WHERE id = %(id)s",
-            {"id": source.id},
-        )
-
+    if interrupted:
+        log.warning("Izvor %s: zatvorene prekinute runde %s", source.slug, interrupted)
     log.info("Runda %d pokrenuta za izvor %s", run_id, source.slug)
 
     return StartRunResponse(
@@ -129,15 +132,39 @@ def start(request: StartRunRequest) -> StartRunResponse:
     )
 
 
+def _close_interrupted(conn: psycopg.Connection[db.Row], source_id: int) -> list[int]:
+    """Zatvara krugove koje je pad ostavio otvorene, kao neuspele. Nijedna ponuda se ne gasi.
+
+    Skreper ne pokreće krug dok prethodni radi (`travelscrape.core.run_lock`). Ako je zatvoren
+    krug ipak živ na drugom računaru, njegov dalji upis se odbija (`require_running`).
+    """
+    rows = conn.execute(
+        """
+        UPDATE crawl_run SET status = 'FAILED', finished_at = now(),
+            error_message = 'Krug je prekinut pre kraja (proces je pao ili je ugašen)'
+        WHERE source_id = %(source_id)s AND status = 'RUNNING'
+        RETURNING id
+        """,
+        {"source_id": source_id},
+    ).fetchall()
+    return sorted(row["id"] for row in rows)
+
+
+def require_running(run_id: int, status: str) -> None:
+    if status != CrawlStatus.RUNNING:
+        raise ConflictError(f"Runda {run_id} je već zatvorena ({status})", "run_closed")
+
+
 def finish(run_id: int, request: FinishRunRequest) -> FinishRunResponse:
     with db.transaction() as conn:
         row = conn.execute(
-            f"SELECT source_id, started_at, {_ITEMS_SEEN} AS items_seen FROM crawl_run "
-            "WHERE id = %(id)s",  # nosec B608  # umeće se samo konstanta iz ovog fajla
+            f"SELECT source_id, status, started_at, {_ITEMS_SEEN} AS items_seen FROM crawl_run "
+            "WHERE id = %(id)s FOR UPDATE",  # nosec B608  # umeće se samo konstanta iz ovog fajla
             {"id": run_id},
         ).fetchone()
         if row is None:
             raise NotFoundError(f"Runda {run_id}", "run_not_found")
+        require_running(run_id, row["status"])
 
         source_id: int = row["source_id"]
         started_at: datetime = row["started_at"]

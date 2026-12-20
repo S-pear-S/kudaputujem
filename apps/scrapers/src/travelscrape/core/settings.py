@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     # API konekcija
     api_url: str = "http://localhost:8080"
     ingest_api_key: str = "dev-ingest-key"
+    # Razmak pre ponovnog slanja serije: ovoliko, pa duplo, pa jos duplo.
+    api_retry_wait_s: float = 2.0
 
     # Kontakt koji sajt vidi u User-Agent-u (SCRAPER_CONTACT_EMAIL). Namerno bez
     # podrazumevane vrednosti: bez stvarne adrese se ne šalje nijedan zahtev ka sajtu.

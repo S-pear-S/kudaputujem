@@ -10,6 +10,9 @@ Otpornost ovde pokriva ono što PYDANTIC ne može da proveri unapred: greške u 
 od oblika JSON-a. Ono što pydantic već validira pri parsiranju HTTP tela (obavezna polja,
 datumi u ispravnom redosledu, ...) nikad ne stigne ovamo kao pojedinačna loša stavka —
 ceo zahtev se odbija sa 400 (`errors.py`) pre nego što handler i vidi batch.
+
+Serija koju skreper pošalje ponovo, jer nije dobio odgovor, prepoznaje se po `batch_key` i broji
+jednom. Ishod po ključu stoji u `crawl_run.stats`, upisan zajedno sa brojačima.
 """
 
 from __future__ import annotations
@@ -17,13 +20,14 @@ from __future__ import annotations
 import logging
 
 import psycopg
+from psycopg.types.json import Jsonb
 from travelcore.models import IngestBatch, IngestResult
 
 from .. import db
 from ..common.offer_link import leads_to_agency
 from ..config import settings
-from ..crawl.service import find_source
-from ..errors import BadRequestError
+from ..crawl.service import find_source, require_running
+from ..errors import BadRequestError, ConflictError, NotFoundError
 from . import writer
 
 log = logging.getLogger(__name__)
@@ -37,6 +41,11 @@ def ingest(batch: IngestBatch) -> IngestResult:
         )
 
     source = find_source(batch.source_slug)
+    with db.transaction() as conn:
+        previous = _previous_result(conn, batch, source.id)
+    if previous is not None:
+        log.info("Serija %s runde %d je već upisana", batch.batch_key, batch.run_id)
+        return previous
     errors: list[str] = []
     created = updated = unchanged = failed = 0
     completeness_sum = 0.0
@@ -69,11 +78,28 @@ def ingest(batch: IngestBatch) -> IngestResult:
             else:
                 unchanged += 1
 
+    outcome = IngestResult(
+        received=len(batch.offers),
+        created=created,
+        updated=updated,
+        unchanged=unchanged,
+        failed=failed,
+        errors=errors[:50],
+    )
     if not batch.dry_run:
         with db.transaction() as conn:
+            # Ista serija je mogla da stigne i dok je ova još trajala.
+            previous = _previous_result(conn, batch, source.id)
+            if previous is not None:
+                return previous
             conn.execute(
                 """
                 UPDATE crawl_run SET
+                    stats = CASE WHEN %(key)s::text IS NULL THEN stats ELSE
+                        stats || jsonb_build_object('batches',
+                            COALESCE(stats -> 'batches', '{}')
+                            || jsonb_build_object(%(key)s::text, %(outcome)s::jsonb))
+                    END,
                     items_created = items_created + %(created)s,
                     items_updated = items_updated + %(updated)s,
                     items_unchanged = items_unchanged + %(unchanged)s,
@@ -86,6 +112,8 @@ def ingest(batch: IngestBatch) -> IngestResult:
                     "unchanged": unchanged,
                     "failed": failed,
                     "run_id": batch.run_id,
+                    "key": batch.batch_key,
+                    "outcome": Jsonb(outcome.model_dump(mode="json")),
                 },
             )
 
@@ -95,11 +123,26 @@ def ingest(batch: IngestBatch) -> IngestResult:
         len(batch.offers), source.slug, created, updated, unchanged, failed, avg_completeness * 100,
     )
 
-    return IngestResult(
-        received=len(batch.offers),
-        created=created,
-        updated=updated,
-        unchanged=unchanged,
-        failed=failed,
-        errors=errors[:50],
-    )
+    return outcome
+
+
+def _previous_result(
+    conn: psycopg.Connection[db.Row], batch: IngestBatch, source_id: int
+) -> IngestResult | None:
+    """Ishod iste serije ako je već upisana. Odbija seriju za zatvoren ili tuđ krug."""
+    row = conn.execute(
+        """
+        SELECT status, stats -> 'batches' -> %(key)s::text AS outcome
+        FROM crawl_run WHERE id = %(run_id)s AND source_id = %(source_id)s FOR UPDATE
+        """,
+        {"run_id": batch.run_id, "source_id": source_id, "key": batch.batch_key},
+    ).fetchone()
+    if row is None:
+        raise NotFoundError(f"Runda {batch.run_id} izvora '{batch.source_slug}'", "run_not_found")
+    require_running(batch.run_id, row["status"])
+    if row["outcome"] is None:
+        return None
+    previous = IngestResult.model_validate(row["outcome"])
+    if previous.received != len(batch.offers):
+        raise ConflictError(f"Serija {batch.batch_key} je već poslata sa drugim ponudama")
+    return previous

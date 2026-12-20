@@ -99,6 +99,9 @@ def test_real_soleazur_fixture_ingests_cleanly(client: TestClient) -> None:
     assert all(row["departure_count"] > 0 for row in rows)
 
     # Ponovan ingest ISTOG fixture-a -> sve UNCHANGED (content_hash detekcija), ne CREATED.
+    batch.run_id = client.post(
+        "/internal/runs", json={"source_slug": "soleazur-grcka"}, headers=_auth_headers()
+    ).json()["run_id"]
     resp_again = client.post(
         "/internal/ingest/offers", json=batch.model_dump(mode="json"), headers=_auth_headers()
     )

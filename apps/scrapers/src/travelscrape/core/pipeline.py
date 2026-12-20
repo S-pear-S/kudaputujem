@@ -3,7 +3,7 @@
 Tok:
     1. Uzme adapter iz registra
     2. Proveri robots.txt za sve dozvoljene domene
-    3. Otvori runu na API-ju
+    3. Otvori runu na API-ju; runu koju je pad ostavio otvorenom API tada zatvara
     4. Skrepuje ponude kroz adapter
     5. API uporedi ceo krug sa prethodnim; pokvaren krug se ne upisuje
     6. Salje ponude u batchevima
@@ -23,6 +23,7 @@ from .adapter import BaseAdapter
 from .contact import require_contact
 from .fetch import HttpFetcher, RobotsDisallowedError
 from .ingest import IngestClient
+from .run_lock import run_lock
 from .settings import Settings
 from .settings import settings as default_settings
 
@@ -50,7 +51,8 @@ class PipelineRunner:
         upisuje u bazu, a sajt stvarno obilazi.
         """
         require_contact(self._cfg.contact_email)
-        return asyncio.run(self._run_async(adapter, dry_run=dry_run, force=force))
+        with run_lock(adapter.source_slug):
+            return asyncio.run(self._run_async(adapter, dry_run=dry_run, force=force))
 
     async def _run_async(
         self,
@@ -99,8 +101,10 @@ class PipelineRunner:
                     error_msg = "; ".join(problems)
                     log.warning("Runa #%d nije upisana: %s", run_id, error_msg)
                 else:
-                    for batch in batched(offers, self._cfg.batch_size):
-                        result = ingest.send_batch(run_id, list(batch), dry_run=dry_run)
+                    for number, batch in enumerate(batched(offers, self._cfg.batch_size)):
+                        result = ingest.send_batch(
+                            run_id, list(batch), dry_run=dry_run, batch_key=str(number)
+                        )
                         created += result.created
                         updated += result.updated
                         unchanged += result.unchanged

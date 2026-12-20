@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -16,6 +18,7 @@ from travelscrape.adapters.oktopod import OktopodAdapter
 from travelscrape.core import contact
 from travelscrape.core.fetch import HttpFetcher
 from travelscrape.core.pipeline import PipelineRunner
+from travelscrape.core.run_lock import RunInProgressError
 from travelscrape.core.settings import Settings
 
 _PAGE = (Path(__file__).parent / "fixtures/oktopod/putovanje_vila_penny.html").read_text("utf-8")
@@ -47,6 +50,8 @@ class _World:
         self.checked: dict[str, Any] = {}
         self.problems: list[str] = []
         self.final_status: str | None = None
+        self.batch_keys: list[str] = []
+        self.lost_answers: list[Answer] = []  # API je seriju primio, a odgovor nije stigao
 
     def site(self, request: httpx.Request) -> httpx.Response:
         url = str(request.url)
@@ -64,7 +69,11 @@ class _World:
         if request.url.path == "/internal/runs":
             return httpx.Response(200, json={"run_id": 7})
         if request.url.path == "/internal/ingest/offers":
-            self.sent += body["offers"]
+            self.batch_keys.append(body["batch_key"])
+            if self.batch_keys.count(body["batch_key"]) == 1:
+                self.sent += body["offers"]
+            if self.lost_answers:
+                return self.lost_answers.pop(0)()
             count = len(body["offers"])
             return httpx.Response(200, json={"received": count, "created": count})
         if request.url.path == "/internal/runs/7/check":
@@ -98,7 +107,12 @@ def world(monkeypatch: pytest.MonkeyPatch) -> _World:
 
 
 def _run(*, dry_run: bool = False, force: bool = False) -> RunSummary:
-    cfg = Settings(_env_file=None, contact_email="kontakt@kudaputujem.rs", min_request_delay_s=0)
+    cfg = Settings(
+        _env_file=None,
+        contact_email="kontakt@kudaputujem.rs",
+        min_request_delay_s=0,
+        api_retry_wait_s=0,
+    )
     return PipelineRunner(cfg).run(OktopodAdapter(), dry_run=dry_run, force=force)
 
 
@@ -179,3 +193,51 @@ def test_interrupted_run_writes_nothing_and_reports_failed_pages(world: _World) 
     assert _run().status == "FAILED"
     assert world.sent == []
     assert len(world.finished["failed_pages"]) == 10
+
+
+def test_batch_without_an_answer_is_sent_again(world: _World) -> None:
+    world.pages = [_url(n) for n in range(1, 61)]
+    world.lost_answers = [_timeout, _status(502)]
+    assert _run().status == "OK"
+    assert world.batch_keys == ["0", "0", "0", "1"]
+    assert world.sent_pages == set(world.pages)
+
+
+def test_api_that_stays_down_fails_the_run(world: _World) -> None:
+    world.lost_answers = [_timeout] * 10
+    assert _run().status == "FAILED"
+    assert world.batch_keys == ["0"] * 4
+
+
+def test_rejected_batch_is_not_repeated(world: _World) -> None:
+    """409: krug je zatvoren, pa ponavljanje ne pomaže."""
+    world.lost_answers = [_status(409)]
+    assert _run().status == "FAILED"
+    assert world.batch_keys == ["0"]
+
+
+_HOLD_LOCK = """
+import sys, time
+from travelscrape.core.run_lock import run_lock
+with run_lock(sys.argv[1]):
+    print("drzim", flush=True)
+    time.sleep(60)
+"""
+
+
+def test_second_process_waits_for_the_first_to_end_or_crash(world: _World) -> None:
+    other = subprocess.Popen(
+        [sys.executable, "-c", _HOLD_LOCK, OktopodAdapter.source_slug],
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert other.stdout is not None
+        assert other.stdout.readline().strip() == "drzim"
+        with pytest.raises(RunInProgressError, match="oktopod-grcka"):
+            _run()
+        assert world.requested == []  # ni jedan zahtev ka sajtu
+    finally:
+        other.kill()  # pad procesa: brava se pušta sama
+        other.communicate()
+    assert _run().status == "OK"

@@ -480,6 +480,8 @@ export interface components {
              * @default false
              */
             dry_run: boolean;
+            /** Batch Key */
+            batch_key?: string | null;
         };
         /** IngestResult */
         IngestResult: {

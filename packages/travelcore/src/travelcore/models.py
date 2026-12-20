@@ -338,6 +338,8 @@ class IngestBatch(BaseModel):
     source_slug: str
     offers: list[OfferIn]
     dry_run: bool = False
+    #: Redni broj serije u krugu. Ista serija poslata ponovo se broji jednom.
+    batch_key: str | None = Field(default=None, max_length=64)
 
 
 class IngestResult(BaseModel):

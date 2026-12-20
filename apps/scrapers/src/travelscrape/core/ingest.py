@@ -9,12 +9,23 @@ import logging
 from typing import Any
 
 import httpx
+from tenacity import (
+    Retrying,
+    before_sleep_log,
+    retry_if_exception_type,
+    stop_after_attempt,
+    wait_exponential,
+)
 from travelcore.models import IngestBatch, IngestResult, OfferIn, RunMetrics, RunSummary
 
 from .settings import Settings
 from .settings import settings as default_settings
 
 log = logging.getLogger(__name__)
+
+
+class ApiUnavailableError(RuntimeError):
+    """API nije odgovorio ili je vratio 5xx; isti zahtev kasnije može da uspe."""
 
 
 class IngestClient:
@@ -55,18 +66,24 @@ class IngestClient:
         offers: list[OfferIn],
         *,
         dry_run: bool = False,
+        batch_key: str | None = None,
     ) -> IngestResult:
-        """Salje batch ponuda API-ju. Vraca rezultat ingesta."""
+        """Salje batch ponuda API-ju. Vraca rezultat ingesta.
+
+        Sa `batch_key` se batch bez odgovora salje ponovo: API ga po kljucu prepoznaje i broji jednom.
+        """
         batch = IngestBatch(
             run_id=run_id,
             source_slug=offers[0].source_slug if offers else "",
             offers=offers,
             dry_run=dry_run,
+            batch_key=batch_key,
         )
-        data = self._post(
-            "/internal/ingest/offers",
-            batch.model_dump(mode="json"),
-        )
+        body = batch.model_dump(mode="json")
+        if batch_key is None:
+            data = self._post("/internal/ingest/offers", body)
+        else:
+            data = self._retrying("/internal/ingest/offers", body)
         result = IngestResult(**data)
         log.debug(
             "Batch %d ponuda: +%d ~%d =%d !%d",
@@ -100,12 +117,24 @@ class IngestClient:
 
     # -- interni pomocnici -----------------------------------------------------
 
+    def _retrying(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
+        attempts = Retrying(
+            retry=retry_if_exception_type(ApiUnavailableError),
+            stop=stop_after_attempt(4),
+            wait=wait_exponential(multiplier=self._cfg.api_retry_wait_s, max=60),
+            before_sleep=before_sleep_log(log, logging.WARNING),
+            reraise=True,
+        )
+        return attempts(self._post, path, body)
+
     def _post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
         assert self._client is not None, "IngestClient mora biti koriscen kao context manager"
-        resp = self._client.post(path, json=body)
+        try:
+            resp = self._client.post(path, json=body)
+        except httpx.TransportError as exc:
+            raise ApiUnavailableError(f"API nije odgovorio na {path}: {exc!r}") from exc
         if not resp.is_success:
-            raise RuntimeError(
-                f"API greska {resp.status_code} na {path}: {resp.text[:200]}"
-            )
+            error = ApiUnavailableError if resp.is_server_error else RuntimeError
+            raise error(f"API greska {resp.status_code} na {path}: {resp.text[:200]}")
         data: dict[str, Any] = resp.json()
         return data
