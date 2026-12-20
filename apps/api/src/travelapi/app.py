@@ -17,6 +17,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from travelcore import safe_logging
 
+from . import db
 from .click.router import router as click_router
 from .config import settings
 from .crawl.router import router as crawl_router
@@ -69,6 +70,8 @@ class ApiKeyMiddleware(BaseHTTPMiddleware):
 
 @asynccontextmanager
 async def _lifespan(_: FastAPI) -> AsyncIterator[None]:
+    if settings.is_public:
+        db.require_limited_user()
     with background_warm_up():
         yield
 

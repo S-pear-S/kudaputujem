@@ -19,6 +19,10 @@ import pytest
 TEST_DATABASE_URL = (
     "postgresql://kudaputujem_test:kudaputujem_test@localhost:5433/kudaputujem_test"
 )
+# Pod ovim korisnikom u testovima radi API, kao na javnom sajtu (docker/api-user.sql).
+API_DATABASE_URL = (
+    "postgresql://kudaputujem_api:kudaputujem_api@localhost:5433/kudaputujem_test"
+)
 API_DIR = Path(__file__).resolve().parent / "apps" / "api"
 
 
@@ -51,4 +55,11 @@ def pytest_configure(config: pytest.Config) -> None:
         raise pytest.UsageError(
             f"alembic upgrade head nad test bazom nije uspeo:\n{result.stdout}{result.stderr}"
         )
+    try:
+        psycopg.connect(API_DATABASE_URL, connect_timeout=2).close()
+    except psycopg.OperationalError as exc:
+        raise pytest.UsageError(
+            "Test baza je starija od korisnika kudaputujem_api. Napraviti je ponovo: "
+            "docker compose --profile test up -d --force-recreate --wait postgres-test"
+        ) from exc
     os.environ["DATABASE_URL"] = TEST_DATABASE_URL

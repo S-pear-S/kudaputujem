@@ -55,6 +55,31 @@ def tests_leave_no_rows() -> Iterator[None]:
     assert not left, f"testovi su ostavili redove u bazi: {left}"
 
 
+def _as_api_user(database_url: str) -> str:
+    return psycopg.conninfo.make_conninfo(
+        database_url, user="kudaputujem_api", password="kudaputujem_api"
+    )
+
+
+@pytest.fixture(autouse=True)
+def database_user(request: pytest.FixtureRequest) -> Iterator[None]:
+    """API u testovima radi pod svojim korisnikom, pa pravo koje mu fali obara test. Modul sa
+    `pytestmark = pytest.mark.database_owner` proverava ono što se pokreće pod vlasnikom."""
+    from travelapi import db
+    from travelapi.config import settings
+
+    database_url = _test_database()
+    if database_url is None:
+        yield
+        return
+    is_owner = request.node.get_closest_marker("database_owner") is not None
+    wanted = database_url if is_owner else _as_api_user(database_url)
+    if settings.database_url != wanted:
+        db.close_pool()
+        settings.database_url = wanted
+    yield
+
+
 @pytest.fixture(autouse=True)
 def remove_written_rows(request: pytest.FixtureRequest) -> Iterator[None]:
     """Briše sve što je test upisao kroz ingest, i kad test padne.

@@ -16,7 +16,10 @@ from travelcore.enums import AccommodationKind, ProductKind, TransportType
 from travelcore.models import AccommodationIn, DepartureIn, IngestBatch, OfferIn, PriceIn
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
-pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="nema DATABASE_URL")
+pytestmark = [
+    pytest.mark.skipif(not DATABASE_URL, reason="nema DATABASE_URL"),
+    pytest.mark.database_owner,  # komandu pokreće vlasnik, ne API
+]
 
 _SOLEAZUR = "soleazur-grcka"
 _OKTOPOD = "oktopod-grcka"

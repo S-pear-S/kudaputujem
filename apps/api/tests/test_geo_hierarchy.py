@@ -64,6 +64,7 @@ def test_kefalonija_i_lassi_se_prepoznaju(raw_name: str) -> None:
     assert result.country_code == "GR"
 
 
+@pytest.mark.database_owner
 def test_v8_dopunjuje_ranije_upisane_ponude() -> None:
     """Ponuda upisana pre V8 ima nepromenjen sadržaj, pa je ingest više ne bi dopunio."""
     from travelapi import db

@@ -1,5 +1,8 @@
 # Baze se vide samo sa ovog racunara: lozinke su u ovom fajlu, a Docker zaobilazi Windows
 # firewall. Obe lokalne adrese su potrebne; bez `::1` veza ka `localhost` ceka osam sekundi.
+#
+# POSTGRES_USER je vlasnik: pod njim rade migracije i skripte. API radi pod `kudaputujem_api`, koji ne
+# moze da menja semu (docker/api-user.sql, migracija V21).
 services:
   postgres:
     image: postgres:16-alpine
@@ -15,6 +18,7 @@ services:
       - "[::1]:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./docker/api-user.sql:/docker-entrypoint-initdb.d/api-user.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kudaputujem} -d ${POSTGRES_DB:-kudaputujem}"]
       interval: 5s
@@ -37,6 +41,8 @@ services:
     ports:
       - "127.0.0.1:5433:5432"
       - "[::1]:5433:5432"
+    volumes:
+      - ./docker/api-user.sql:/docker-entrypoint-initdb.d/api-user.sql:ro
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:
@@ -63,6 +69,8 @@ services:
     ports:
       - "127.0.0.1:5435:5432"
       - "[::1]:5435:5432"
+    volumes:
+      - ./docker/api-user.sql:/docker-entrypoint-initdb.d/api-user.sql:ro
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:

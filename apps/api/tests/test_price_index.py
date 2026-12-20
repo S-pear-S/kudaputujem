@@ -19,6 +19,7 @@ from typing import Any
 
 import psycopg
 import pytest
+from psycopg.rows import dict_row
 from travelcore.enums import PriceSlot, PricingBasis, ProductKind, TransportType
 from travelcore.models import AccommodationIn, DepartureIn, OfferIn, PriceIn
 from travelscrape.adapters.oktopod import parse_hotel_page
@@ -31,6 +32,11 @@ _FIXTURES = Path(__file__).resolve().parents[3] / "apps" / "scrapers" / "tests" 
 _START = date(2027, 5, 20)
 
 Write = Callable[[OfferIn], int]
+
+
+def _owner() -> psycopg.Connection[dict[str, Any]]:
+    """Priprema i čišćenje traže prava koja API nema."""
+    return psycopg.connect(os.environ["DATABASE_URL"], row_factory=dict_row)
 
 
 @pytest.fixture
@@ -60,7 +66,7 @@ def write() -> Iterator[Write]:
 
     yield _write
 
-    with db.transaction() as conn:
+    with _owner() as conn:
         conn.execute("DELETE FROM offer WHERE id = ANY(%(ids)s)", {"ids": list(written)})
 
 
@@ -248,21 +254,19 @@ def test_raspored_i_iznosi_u_dinarima(write: Write) -> None:
 @pytest.fixture
 def add_rate() -> Iterator[Callable[[str, str, str], None]]:
     """Upisuje kurs na dati dan. Posle testa tabela kurseva je kao pre njega."""
-    from travelapi import db
-
-    with db.transaction() as conn:
+    with _owner() as conn:
         before = conn.execute("SELECT * FROM exchange_rate").fetchall()
     assert before == [], "test očekuje praznu tabelu kurseva"
 
     def _add(day: str, currency: str, rate: str) -> None:
-        with db.transaction() as conn:
+        with _owner() as conn:
             conn.execute(
                 "INSERT INTO exchange_rate (rate_date, currency, rate_rsd) VALUES (%s, %s, %s)",
                 (day, currency, rate),
             )
 
     yield _add
-    with db.transaction() as conn:
+    with _owner() as conn:
         conn.execute("DELETE FROM exchange_rate")
 
 

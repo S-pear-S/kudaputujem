@@ -66,6 +66,23 @@ def close_pool() -> None:
         _pool = None
 
 
+def require_limited_user() -> None:
+    """Javni API ne sme da radi pod vlasnikom baze: rupa u njemu bi tada mogla da obriše tabele."""
+    with transaction() as conn:
+        row = conn.execute(
+            """
+            SELECT has_schema_privilege('public', 'CREATE') OR EXISTS (
+                SELECT 1 FROM pg_class
+                WHERE relnamespace = 'public'::regnamespace AND pg_has_role(relowner, 'MEMBER')
+            ) AS can_change_schema
+            """
+        ).fetchone()
+    if row is None or row["can_change_schema"]:
+        raise RuntimeError(
+            "DATABASE_URL javnog API-ja mora da bude korisnik kudaputujem_api, ne vlasnik baze"
+        )
+
+
 @contextmanager
 def transaction() -> Iterator[psycopg.Connection[Row]]:
     """Jedna konekcija iz pool-a = jedna transakcija. Vidi docstring modula."""

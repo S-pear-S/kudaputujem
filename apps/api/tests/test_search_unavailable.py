@@ -8,8 +8,10 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from psycopg.rows import dict_row
 from travelcore.enums import ProductKind, TransportType
 from travelcore.models import AccommodationIn, DepartureIn, IngestBatch, OfferIn, PriceIn
 
@@ -69,9 +71,8 @@ def _ingest(
 
 
 def _execute(query: str, **args: Any) -> None:
-    from travelapi import db
-
-    with db.transaction() as conn:
+    """Priprema testa radi pod vlasnikom baze: API nema sva ova prava."""
+    with psycopg.connect(os.environ["DATABASE_URL"], row_factory=dict_row) as conn:
         conn.execute(query, args)
 
 

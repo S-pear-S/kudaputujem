@@ -123,7 +123,7 @@ pytest                                               # broj iz izlaza; conftest 
 python -m mypy --strict packages/travelcore/src/travelcore apps/scrapers/src/travelscrape apps/api/migrations apps/api/src/travelapi apps/api/tests
 lint-imports                                         # ocekivano: 3 kept, 0 broken
 cd apps/api && alembic upgrade head                  # jedina staza do baze
-cd apps/api && uvicorn travelapi.app:app --reload --port 8080
+cd apps/api && uvicorn travelapi.app:app --reload --port 8080   # na javnom sajtu pod kudaputujem_api (README)
 cd apps/api && python -m travelapi.review              # potvrda nejasnih mesta i smestaja; --list samo ispisuje
 cd apps/api && python -m travelapi.pricing.nbs           # kurs NBS, jednom dnevno; iskljuceno bez NBS_RATES_ENABLED
 cd apps/web && npm run dev

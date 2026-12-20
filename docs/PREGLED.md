@@ -43,9 +43,12 @@ kad je sigurno da je to stara kopija API-ja). Dok je port zauzet, sajt radi, ali
 program, možda nad drugim podacima.
 
 ```powershell
+$env:DATABASE_URL = "postgresql://kudaputujem_api:kudaputujem_api@localhost:5435/kudaputujem_preview"
 $env:PREVIEW_TODAY = "2026-08-16"
 .venv\Scripts\python.exe -m uvicorn travelapi.app:app --port 8080
 ```
+
+API ovde radi pod svojim korisnikom baze, kao na javnom sajtu: može da čita i upisuje ponude, ali ne i da menja šemu.
 
 **Ako se vidi `10048`, stati.** API se nije pokrenuo, jer je port zauzet. Sajt bi ipak radio, ali bi pričao sa
 nekim drugim API-jem. Osloboditi port, pa ponoviti komandu. Uspešan start ispisuje `Uvicorn running on http://127.0.0.1:8080`.
@@ -101,7 +104,7 @@ Prva komanda gasi samo bazu za pregled; njeni podaci su u memoriji i nestaju sa 
 ## Ako nešto ne radi
 
 * **Nema rezultata posle nekoliko dana:** ponude starije od 96 sati se ne prikazuju. Ponovo
-  pokrenuti `preview_seed.py`.
+  pokrenuti `preview_seed.py`, sa adresom baze iz koraka 1.
 * **`pytest` u toku pregleda:** pokrenuti ga u novom prozoru. U prvom prozoru `DATABASE_URL` pokazuje na bazu
   za pregled, pa bi testovi radili nad njom i obrisali ove ponude.
 * **`WinError 10048` pri pokretanju API-ja:** port 8080 je zauzet, vidi korak 2.

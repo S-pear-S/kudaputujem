@@ -183,6 +183,7 @@ _PARAMS: list[dict[str, Any]] = [
 ]
 
 
+@pytest.mark.database_owner  # skup se pravi preko privremene tabele
 def test_uzak_upit_daje_isto_sto_i_stari() -> None:
     from travelapi import db
 

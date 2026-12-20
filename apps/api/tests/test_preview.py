@@ -162,6 +162,7 @@ def seeded(client: TestClient) -> Iterator[None]:
 
 
 @needs_db
+@pytest.mark.database_owner
 @pytest.mark.usefixtures("seeded")
 def test_every_example_from_guide_finds_offers(client: TestClient) -> None:
     searches = _guide_searches()
@@ -179,6 +180,7 @@ def test_every_example_from_guide_finds_offers(client: TestClient) -> None:
 
 
 @needs_db
+@pytest.mark.database_owner
 @pytest.mark.usefixtures("seeded")
 def test_seeding_twice_does_not_duplicate() -> None:
     assert DATABASE_URL is not None
