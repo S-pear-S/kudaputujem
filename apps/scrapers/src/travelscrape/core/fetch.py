@@ -10,8 +10,10 @@ import asyncio
 import ipaddress
 import logging
 import socket
+import time
 from collections.abc import AsyncGenerator, Iterable
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from urllib.robotparser import RobotFileParser
 
 import httpcore
@@ -74,13 +76,20 @@ class RateLimitedError(FetchError):
 # ---------------------------------------------------------------------------
 
 
+@dataclass
+class DomainPace:
+    """Razmak za jedan domen. Vazi i za sledeci krug istog procesa: dva izvora mogu da dele sajt."""
+
+    min_delay: float
+    last_start: float | None = None
+
+
 class _DomainLimiter:
     """Najmanji razmak izmedju pocetaka zahteva i najveci broj paralelnih, po domenu."""
 
-    def __init__(self, min_delay: float, max_concurrent: int) -> None:
-        self._min_delay = min_delay
+    def __init__(self, pace: DomainPace, max_concurrent: int) -> None:
+        self._pace = pace
         self._sem = asyncio.Semaphore(max_concurrent)
-        self._last_start: float | None = None
         self._lock = asyncio.Lock()
 
     def raise_min_delay(self, seconds: float) -> None:
@@ -91,13 +100,13 @@ class _DomainLimiter:
         ne dobija brzi crawl — pravilo 7 u `CLAUDE.md` postavlja 2000 ms kao pod,
         ne kao cilj.
         """
-        if seconds > self._min_delay:
+        if seconds > self._pace.min_delay:
             log.info(
                 "robots.txt trazi Crawl-delay %.1fs, podizem sa %.1fs",
                 seconds,
-                self._min_delay,
+                self._pace.min_delay,
             )
-            self._min_delay = seconds
+            self._pace.min_delay = seconds
 
     @asynccontextmanager
     async def slot(self) -> AsyncGenerator[None, None]:
@@ -107,15 +116,15 @@ class _DomainLimiter:
 
     async def wait_turn(self) -> None:
         """Ceka da od pocetka prethodnog zahteva prodje razmak."""
-        loop = asyncio.get_running_loop()
+        pace = self._pace
         async with self._lock:
             # Petlja, jer `Crawl-delay` moze da se procita i podigne razmak tokom cekanja.
-            while self._last_start is not None:
-                wait = self._last_start + self._min_delay - loop.time()
+            while pace.last_start is not None:
+                wait = pace.last_start + pace.min_delay - time.monotonic()
                 if wait <= 0:
                     break
                 await asyncio.sleep(wait)
-            self._last_start = loop.time()
+            pace.last_start = time.monotonic()
 
 
 # ---------------------------------------------------------------------------
@@ -372,15 +381,18 @@ class HttpFetcher:
         allowed_domains: Skup dozvoljenih domena za ovaj izvor.
                          None znaci "dozvoli sve" — koristi se samo za recon.
         settings: Konfiguracija; koristi se globalna instanca ako nije data.
+        paces: Razmak po domenu koji se prenosi iz kruga u krug.
     """
 
     def __init__(
         self,
         allowed_domains: set[str] | None,
         settings: Settings | None = None,
+        paces: dict[str, DomainPace] | None = None,
     ) -> None:
         self._allowed = allowed_domains
         self._cfg = settings or default_settings
+        self._paces = {} if paces is None else paces
         self._limiters: dict[str, _DomainLimiter] = {}
         self._robots = _RobotsCache()
         self._client: httpx.AsyncClient | None = None
@@ -506,10 +518,8 @@ class HttpFetcher:
     def _get_limiter(self, host: str) -> _DomainLimiter:
         host = host.removeprefix("www.")  # isti sajt, obicno i isti server
         if host not in self._limiters:
-            self._limiters[host] = _DomainLimiter(
-                min_delay=self._cfg.min_request_delay_s,
-                max_concurrent=self._cfg.max_concurrent_per_domain,
-            )
+            pace = self._paces.setdefault(host, DomainPace(self._cfg.min_request_delay_s))
+            self._limiters[host] = _DomainLimiter(pace, self._cfg.max_concurrent_per_domain)
         return self._limiters[host]
 
     @retry(

@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     # Toliko palih stranica zaredom znači da je sajt pao, pa se dalje ne obilazi.
     max_consecutive_failed_pages: int = 10
 
+    # Kraj dnevnog kruga: koliko najduze i koliko cesto se pita da li je kes zagrejan.
+    cache_warm_timeout_s: float = 1800
+    cache_warm_poll_s: float = 10
+
     # Pipeline
     batch_size: int = 50
     dry_run: bool = False

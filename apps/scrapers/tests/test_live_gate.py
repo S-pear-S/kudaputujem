@@ -19,6 +19,7 @@ _CONTACT = "kontakt@kudaputujem.rs"
 
 _COMMANDS = [
     pytest.param(["run", "soleazur-grcka"], id="run"),
+    pytest.param(["daily"], id="daily"),
     pytest.param(["snapshot", "https://primer-agencije.rs/ponuda"], id="snapshot"),
     pytest.param(["recon", "primer", "https://primer-agencije.rs"], id="recon"),
 ]
@@ -35,6 +36,7 @@ def no_network(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         raise _Reached
 
     monkeypatch.setattr(IngestClient, "start_run", reached)
+    monkeypatch.setattr(IngestClient, "enabled_sources", reached)
     monkeypatch.setattr(httpx.AsyncClient, "send", reached)
     monkeypatch.delenv("SCRAPER_CONTACT_EMAIL", raising=False)
     monkeypatch.chdir(tmp_path)  # `recon` upisuje fajl

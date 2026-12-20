@@ -21,7 +21,7 @@ from travelcore.models import OfferIn, RunMetrics, RunSummary
 
 from .adapter import BaseAdapter
 from .contact import require_contact
-from .fetch import HttpFetcher, RobotsDisallowedError
+from .fetch import DomainPace, HttpFetcher, RobotsDisallowedError
 from .ingest import IngestClient
 from .run_lock import run_lock
 from .settings import Settings
@@ -36,6 +36,7 @@ class PipelineRunner:
         settings: Settings | None = None,
     ) -> None:
         self._cfg = settings or default_settings
+        self._paces: dict[str, DomainPace] = {}
 
     def run(
         self,
@@ -43,6 +44,7 @@ class PipelineRunner:
         *,
         dry_run: bool = False,
         force: bool = False,
+        trigger: str = "MANUAL",
     ) -> RunSummary:
         """Pokrece punu crawl runu za adapter. Blokira dok se ne zavrsi.
 
@@ -52,7 +54,9 @@ class PipelineRunner:
         """
         require_contact(self._cfg.contact_email)
         with run_lock(adapter.source_slug):
-            return asyncio.run(self._run_async(adapter, dry_run=dry_run, force=force))
+            return asyncio.run(
+                self._run_async(adapter, dry_run=dry_run, force=force, trigger=trigger)
+            )
 
     async def _run_async(
         self,
@@ -60,6 +64,7 @@ class PipelineRunner:
         *,
         dry_run: bool,
         force: bool,
+        trigger: str,
     ) -> RunSummary:
         source_slug = adapter.source_slug
         allowed = adapter.allowed_domains
@@ -72,10 +77,10 @@ class PipelineRunner:
         failed_pages: list[str] = []
 
         with IngestClient(self._cfg) as ingest:
-            run_id = ingest.start_run(source_slug)
+            run_id = ingest.start_run(source_slug, trigger)
 
             try:
-                async with HttpFetcher(allowed, self._cfg) as fetcher:
+                async with HttpFetcher(allowed, self._cfg, self._paces) as fetcher:
                     # Provjera robots.txt za sve domene izvora
                     for domain in allowed:
                         url = f"https://{domain}/"

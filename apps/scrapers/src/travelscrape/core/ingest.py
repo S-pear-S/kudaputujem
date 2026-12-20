@@ -52,10 +52,25 @@ class IngestClient:
 
     # -- javni API -------------------------------------------------------------
 
-    def start_run(self, source_slug: str) -> int:
+    def enabled_sources(self) -> list[str]:
+        """Ukljuceni izvori, redom kojim treba da se obidju."""
+        slugs: list[str] = self._retrying("GET", "/internal/sources")["source_slugs"]
+        return slugs
+
+    def cache_is_warm(self) -> bool | None:
+        """Da li su najcesce pretrage izracunate nad novim podacima; `None`: API ih ne greje."""
+        data = self._retrying("GET", "/internal/cache")
+        return bool(data["warm"]) if data["enabled"] else None
+
+    def notify_health(self) -> list[dict[str, Any]]:
+        """API salje uzbune za izvore cije je stanje novo, i vraca stanje svih."""
+        states: list[dict[str, Any]] = self._retrying("POST", "/internal/health")["sources"]
+        return states
+
+    def start_run(self, source_slug: str, trigger: str = "MANUAL") -> int:
         """Otvara novu crawl runu. Vraca run_id."""
         # snake_case (ADR 0002: /internal/* je snake_case); oblik cuva ugovorni test.
-        resp = self._post("/internal/runs", {"source_slug": source_slug})
+        resp = self._post("/internal/runs", {"source_slug": source_slug, "trigger_kind": trigger})
         run_id: int = resp["run_id"]
         log.info("Runa #%d otvorena za %s", run_id, source_slug)
         return run_id
@@ -83,7 +98,7 @@ class IngestClient:
         if batch_key is None:
             data = self._post("/internal/ingest/offers", body)
         else:
-            data = self._retrying("/internal/ingest/offers", body)
+            data = self._retrying("POST", "/internal/ingest/offers", body)
         result = IngestResult(**data)
         log.debug(
             "Batch %d ponuda: +%d ~%d =%d !%d",
@@ -117,7 +132,9 @@ class IngestClient:
 
     # -- interni pomocnici -----------------------------------------------------
 
-    def _retrying(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
+    def _retrying(
+        self, method: str, path: str, body: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         attempts = Retrying(
             retry=retry_if_exception_type(ApiUnavailableError),
             stop=stop_after_attempt(4),
@@ -125,12 +142,15 @@ class IngestClient:
             before_sleep=before_sleep_log(log, logging.WARNING),
             reraise=True,
         )
-        return attempts(self._post, path, body)
+        return attempts(self._request, method, path, body)
 
     def _post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
+        return self._request("POST", path, body)
+
+    def _request(self, method: str, path: str, body: dict[str, Any] | None) -> dict[str, Any]:
         assert self._client is not None, "IngestClient mora biti koriscen kao context manager"
         try:
-            resp = self._client.post(path, json=body)
+            resp = self._client.request(method, path, json=body)
         except httpx.TransportError as exc:
             raise ApiUnavailableError(f"API nije odgovorio na {path}: {exc!r}") from exc
         if not resp.is_success:

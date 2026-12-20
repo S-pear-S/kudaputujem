@@ -1,6 +1,7 @@
 """CLI za travelscrape alat.
 
 Komande:
+    daily     -- svi ukljuceni izvori redom, pa kes i uzbune (docs/RASPORED.md)
     run       -- pokrenuti scraping za jedan izvor
     snapshot  -- preuzeti i ispisati jedan URL
     recon     -- profilisati sajt i zapisati docs/recon/<slug>.md
@@ -25,12 +26,14 @@ from typing import Any
 import httpx
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 from travelcore import safe_logging
 
 # Uvoz adaptera okida @register dekoratore.
 import travelscrape.adapters  # noqa: F401
 from travelscrape.core import registry
+from travelscrape.core.daily import crawl_all
 from travelscrape.core.fetch import HttpFetcher, SsrfError
 from travelscrape.core.pipeline import PipelineRunner
 from travelscrape.core.settings import settings
@@ -83,6 +86,23 @@ def run(
 
     _print_summary(summary)
     if summary.status != "OK":
+        raise typer.Exit(1)
+
+
+@app.command()
+def daily() -> None:
+    """Dnevni krug: svi uključeni izvori redom, pa zagrevanje keša i uzbune.
+
+    Pokreće se po rasporedu (docs/RASPORED.md). Izlaz je 0 samo kad je sve u redu.
+    """
+    try:
+        report = crawl_all(settings)
+    except Exception as exc:
+        console.print(f"[red]Dnevni krug nije završen:[/red] {escape(str(exc))}")
+        raise typer.Exit(1) from exc
+    for line in report.lines():
+        console.print(safe_logging.escape(line), markup=False, highlight=False, soft_wrap=True)
+    if not report.ok:
         raise typer.Exit(1)
 
 
