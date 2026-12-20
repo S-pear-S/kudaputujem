@@ -129,35 +129,88 @@ def parse_room_code(code: str | None, *, assume_unit: bool | None = None) -> Roo
     return RoomCapacity(adults=2, confident=False, is_unit=is_unit)
 
 
-_CHILD_AGE_RE = re.compile(
-    r"(?:dete|deca|djeca|dijete|child\w*)\D{0,15}?"
-    r"(?:od\s*(\d{1,2})\s*(?:do|-)\s*(\d{1,2})|do\s*(\d{1,2})|(\d{1,2})\s*-\s*(\d{1,2}))"
+_CHILD_WORD = (
+    r"\b(?:(?:prvo|drugo|trece)\s+)?(?:dete|deteta|detetu|dec[aeiu]|decom|decij\w*|decj\w*|djec\w*|djet\w*|dijet\w*"
+    r"|child\w*|beb\w+|infant\w*)\b"
 )
-_INFANT_RE = re.compile(r"\b(beba|bebe|infant|do\s*2\s*god|0\s*-\s*2)\b")
+_CHILD_WORD_RE = re.compile(_CHILD_WORD)
+_INFANT_WORD_RE = re.compile(r"\b(?:beb\w+|infant\w*)\b")
+_INFANT_AGE_RE = re.compile(r"\b(?:do\s*2\s*god|0\s*-\s*2\b)")  # i bez reči "beba" ili "dete"
+# Posle broja ne sme da stoji nastavak datuma ("10.06"), procenat, cena ni broj noći.
+_AGE_END = r"(?!\d|\.\d|\s*(?:procenat|eur\b|rsd\b|din|noc|dan|osob))"
+_AGE_RANGE_RE = re.compile(
+    r"(?<![\d./+])(?:"
+    rf"(?:od\s*)?(?P<from1>\d{{1,2}})(?:\.00)?\s*-\s*(?P<to1>\d{{1,2}}(?:\.\d\d)?){_AGE_END}"
+    r"|od\s*(?P<from2>\d{1,2})(?:\.00)?\s*(?:god\w*\.?\s*)?"
+    rf"do\s*(?:navrsen\w*\s*)?(?P<to2>\d{{1,2}}(?:\.\d\d)?){_AGE_END}"
+    rf"|\bdo\s*(?:navrsen\w*\s*)?(?P<to3>\d{{1,2}}(?:\.\d\d)?){_AGE_END}"
+    r")(?P<years>\.?\s*god)?"
+)
+_WORD_TO_AGE = 60  # najviše znakova bez cifre između "dete" i uzrasta
 
 
-def parse_child_ages(text: str | None) -> tuple[int | None, int | None]:
-    """'dete do 12 god' -> (0, 11); 'deca 2-11' -> (2, 11); ništa -> (None, None).
+@dataclass(frozen=True)
+class ChildAges:
+    """Jedno pravilo za decu: uzrast, obe granice uključene, i deo teksta koji mu pripada."""
 
-    Napomena: 'do 12' na srpskim sajtovima skoro uvek znači 'do navršenih 12',
-    tj. gornja granica je 11. Ovo je konvencija koju svesno primenjujemo.
+    age_from: int
+    age_to: int
+    text: str
+
+
+def parse_child_ages(text: str | None) -> list[ChildAges]:
+    """'deca do 2 god besplatno, deca 2-12 50%' -> 0 do 1 i 2 do 12. Prazno kad uzrasta nema.
+
+    'do 12', 'od 2 do 12' i 'do navršenih 12' se čitaju isto: najviše 11, jer dete od 12 godina
+    ne sme da dobije nižu cenu od stvarne. Opseg sa crticom ('2-11') uključuje gornju granicu.
+    Kad se dva pravila dodiruju ('0-2, 2-12'), zajednički uzrast pripada kasnijem.
     """
     if not text:
-        return (None, None)
-    norm = normalize_keep_symbols(text)
+        return []
+    marked = re.sub(r"(\d),(\d\d)(?!\d)", r"\1.\2", text)
+    for symbol, word in (("%", " procenat "), ("€", " eur "), ("\u2013", "-"), ("\u2014", "-")):
+        marked = marked.replace(symbol, word)
+    norm = normalize_keep_symbols(marked)
+    words = list(_CHILD_WORD_RE.finditer(norm))
 
-    m = _CHILD_AGE_RE.search(norm)
-    if m:
-        if m.group(1) and m.group(2):
-            return (int(m.group(1)), int(m.group(2)))
-        if m.group(3):
-            return (0, max(0, int(m.group(3)) - 1))
-        if m.group(4) and m.group(5):
-            return (int(m.group(4)), int(m.group(5)))
+    # (početak u tekstu, od, do)
+    rules: list[tuple[int, int, int]] = []
+    for match in _AGE_RANGE_RE.finditer(norm):
+        ages = _age_bounds(match)
+        if ages is None or not words:
+            continue
+        before = [word for word in words if word.end() <= match.start()]
+        gap = norm[before[-1].end() : match.start()] if before else None
+        named = gap is not None and len(gap) <= _WORD_TO_AGE and not re.search(r"\d", gap)
+        continues = bool(rules) and ages[0] in (rules[-1][2], rules[-1][2] + 1)
+        if named or match["years"] or continues:
+            start = before[-1].start() if named else match.start()
+            rules.append((start, *ages))
 
-    if _INFANT_RE.search(norm):
-        return (0, 1)
-    return (None, None)
+    infant = _INFANT_WORD_RE.search(norm) or _INFANT_AGE_RE.search(norm)
+    if infant and not any(age_from == 0 for _, age_from, _ in rules):
+        rules = sorted([*rules, (infant.start(), 0, 1)])
+
+    result = []
+    for index, (start, age_from, age_to) in enumerate(rules):
+        following = rules[index + 1] if index + 1 < len(rules) else None
+        if following and age_from < age_to == following[1]:
+            age_to -= 1
+        part = norm[start : following[0] if following else None].replace(" procenat", "%")
+        result.append(ChildAges(age_from, age_to, part.strip()))
+    return result
+
+
+def _age_bounds(match: re.Match[str]) -> tuple[int, int] | None:
+    inclusive = match["to1"] is not None
+    raw_to = match["to1"] or match["to2"] or match["to3"]
+    years, _, fraction = raw_to.partition(".")
+    if fraction not in ("", "00", "99"):
+        return None  # datum ili cena, ne uzrast
+    age_from = int(match["from1"] or match["from2"] or 0)
+    # "9.99" je do dana pred deseti rođendan, dakle 9; "10.00" je isto što i "do 10".
+    age_to = int(years) - (0 if fraction == "99" or (inclusive and not fraction) else 1)
+    return (age_from, age_to) if age_from <= age_to <= 17 else None
 
 
 def is_single_supplement(text: str | None) -> bool:

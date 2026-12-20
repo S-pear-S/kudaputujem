@@ -260,15 +260,53 @@ def test_parse_room_code_unknown_is_flagged() -> None:
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [
-        ("dete do 12 godina", (0, 11)),
-        ("deca 2-11", (2, 11)),
-        ("dete od 2 do 6 godina", (2, 6)),
-        ("beba do 2 god", (0, 1)),
-        ("odrasla osoba", (None, None)),
+        ("dete do 12 godina", [(0, 11)]),
+        ("deca 2-11", [(2, 11)]),
+        ("dete od 2 do 6 godina", [(2, 5)]),
+        ("beba do 2 god", [(0, 1)]),
+        ("0-2", [(0, 1)]),
+        ("odrasla osoba", []),
+        # Ranije 2 do 12, dok je "do 12" davalo 11.
+        ("deca od 2 do 12 godina", [(2, 11)]),
+        ("deca od 2 god. do 12 god.", [(2, 11)]),
+        ("Dete 2-12 god.", [(2, 12)]),
+        # Ranije ništa.
+        ("Deca do navršenih 12 godina", [(0, 11)]),
+        ("Prvo dete 2.00-9.99: 339", [(2, 9)]),
+        ("dete 2,00-11,99", [(2, 11)]),
+        ("dete 2.00-10.00", [(2, 9)]),
+        ("deca 2\u201311", [(2, 11)]),
+        ("Dete na pomoćnom ležaju do 12 godina", [(0, 11)]),
+        ("Деца до 12 година", [(0, 11)]),
+        # Ranije samo prvo pravilo.
+        ("Deca 0-2 besplatno, deca 2-12 50%", [(0, 1), (2, 12)]),
+        ("Deca do 2 god. besplatno, od 2 do 12 god. 50%", [(0, 1), (2, 11)]),
+        ("Deca 0-2 besplatno, 2-12 popust 50%", [(0, 1), (2, 12)]),
+        ("Beba besplatno, dete 2-11 199€", [(0, 1), (2, 11)]),
+        # Cifre koje nisu uzrast.
+        ("deca popust do 10%", []),
+        ("deca popust 10-15%", []),
+        ("dete do 10.06.", []),
+        ("dete 01.06-10.06", []),
+        ("dete 01.06.-10.06.", []),
+        ("deca plaćaju za 2-7 noći", []),
+        ("dete do 15 EUR", []),
+        ("dete u sobi 1/2+1", []),
+        ("decembar do 12", []),
+        ("Deca do 12 godina 50%, za boravak 7-10", [(0, 11)]),
     ],
 )
-def test_parse_child_ages(raw: str, expected: tuple[int | None, int | None]) -> None:
-    assert parse_child_ages(raw) == expected
+def test_parse_child_ages(raw: str, expected: list[tuple[int, int]]) -> None:
+    assert [(rule.age_from, rule.age_to) for rule in parse_child_ages(raw)] == expected
+
+
+def test_parse_child_ages_keeps_the_text_of_each_rule() -> None:
+    """Cena se čita iz dela teksta koji pripada pravilu, da se popust ne pripiše drugom."""
+    rules = parse_child_ages("Prvo dete 2-8 god. 100€, drugo dete 2-8 god. 50%")
+    assert [rule.text for rule in rules] == [
+        "prvo dete 2-8 god. 100 eur",
+        "drugo dete 2-8 god. 50%",
+    ]
 
 
 # ---------------------------------------------------------------- dates
