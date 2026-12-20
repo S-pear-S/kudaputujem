@@ -18,7 +18,7 @@ from travelcore.enums import SourceHealth
 
 from . import db
 from .config import settings
-from .crawl.health import SourceState, local_time, source_state
+from .crawl.health import SourceState, describe, local_time, source_state
 
 log = logging.getLogger(__name__)
 
@@ -27,11 +27,13 @@ log = logging.getLogger(__name__)
 class Alert:
     subject: str
     body: str
+    is_problem: bool = True
 
 
 def _to_log(alert: Alert) -> None:
-    level = logging.INFO if alert.subject.startswith("Ponovo") else logging.ERROR
-    log.log(level, "UZBUNA: %s | %s", alert.subject, alert.body.replace("\n", " | "))
+    # Uvicorn ne podešava naš log, pa se ispod WARNING ništa ne ispisuje.
+    level, label = (logging.ERROR, "UZBUNA") if alert.is_problem else (logging.WARNING, "JAVLJANJE")
+    log.log(level, "%s: %s | %s", label, alert.subject, alert.body.replace("\n", " | "))
 
 
 _CHANNELS: dict[str, Callable[[Alert], None]] = {"log": _to_log}
@@ -50,6 +52,18 @@ def notify_all() -> None:
         ids = [row["id"] for row in conn.execute("SELECT id FROM source ORDER BY slug")]
     for source_id in ids:
         notify(source_id)
+
+
+def send_daily_summary(states: list[SourceState]) -> None:
+    """Stanje svih izvora, na kraju dnevnog kruga. Ide i kad je sve u redu: ako zbir ne stigne,
+    nešto ne radi. Kvar slanja ne obara dnevni krug."""
+    sick = sum(bool(state.problems) for state in states)
+    subject = f"Dnevni zbir: izvora {len(states)}, sa problemom {sick}"
+    body = "\n".join(line.strip() for state in states for line in describe(state))
+    try:
+        _CHANNELS[settings.alert_channel](Alert(subject, body, is_problem=False))
+    except Exception:
+        log.exception("Dnevni zbir nije poslat")
 
 
 def _notify(source_id: int) -> None:
@@ -78,7 +92,8 @@ def _fingerprint(state: SourceState) -> str | None:
     """Po vrsti problema, bez brojeva: "47 h" i "48 h" su ista uzbuna."""
     if not state.problems:
         return None
-    return ":".join([state.health.value, *sorted(p.code.value for p in state.problems)])
+    codes = sorted(f"{p.code.value}{p.times if p.times > 1 else ''}" for p in state.problems)
+    return ":".join([state.health.value, *codes])
 
 
 def _problem(state: SourceState) -> Alert:
@@ -90,4 +105,4 @@ def _problem(state: SourceState) -> Alert:
 
 def _recovered(state: SourceState) -> Alert:
     body = f"poslednji dobar krug: {local_time(state.last_success_at)}"
-    return Alert(f"Ponovo radi izvor {state.slug}", body)
+    return Alert(f"Ponovo radi izvor {state.slug}", body, is_problem=False)

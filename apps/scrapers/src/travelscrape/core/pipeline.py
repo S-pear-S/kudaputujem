@@ -17,11 +17,11 @@ import logging
 import time
 from itertools import batched
 
-from travelcore.models import OfferIn, RunMetrics, RunSummary
+from travelcore.models import OfferIn, RunMetrics, RunSummary, SiteBlock
 
 from .adapter import BaseAdapter
 from .contact import require_contact
-from .fetch import DomainPace, HttpFetcher, RobotsDisallowedError
+from .fetch import DomainPace, HttpFetcher, RobotsDisallowedError, SiteBlockedError
 from .ingest import IngestClient
 from .run_lock import run_lock
 from .settings import Settings
@@ -75,6 +75,7 @@ class PipelineRunner:
         error_msg: str | None = None
         pages_fetched = 0
         failed_pages: list[str] = []
+        site_block: SiteBlock | None = None
 
         with IngestClient(self._cfg) as ingest:
             run_id = ingest.start_run(source_slug, trigger)
@@ -85,6 +86,8 @@ class PipelineRunner:
                     for domain in allowed:
                         url = f"https://{domain}/"
                         allowed_by_robots = await fetcher.check_robots(url)
+                        if fetcher.blocked:
+                            raise fetcher.blocked
                         if not allowed_by_robots:
                             raise RobotsDisallowedError(
                                 f"robots.txt zabranjuje scrapovanje {domain!r}. "
@@ -97,6 +100,8 @@ class PipelineRunner:
                     finally:
                         pages_fetched = fetcher.pages_fetched
                         failed_pages = fetcher.failed_pages
+                    if fetcher.blocked:  # i kad bi adapter gresku progutao
+                        raise fetcher.blocked
 
                 # Upis pocinje tek kad je ceo krug procitan i proveren: pogresna cena koja je
                 # vec upisana se vidi u pretrazi, ma kakav status krug posle dobio.
@@ -116,6 +121,11 @@ class PipelineRunner:
                         failed += result.failed
                     status = "OK"
 
+            except SiteBlockedError as exc:
+                status = "FAILED"
+                error_msg = str(exc)
+                site_block = exc.block
+                log.error("Runa #%d prekinuta: %s", run_id, exc)
             except RobotsDisallowedError as exc:
                 status = "FAILED"
                 error_msg = str(exc)
@@ -143,6 +153,7 @@ class PipelineRunner:
                 duration_seconds=round(duration, 2),
                 avg_completeness=round(avg_completeness, 3),
                 error_message=error_msg,
+                site_block=site_block,
                 # Probni krug nista ne upisuje, pa bi `force` ugasio ceo katalog.
                 force=force and not dry_run,
             )

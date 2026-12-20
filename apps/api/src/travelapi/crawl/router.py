@@ -4,7 +4,7 @@ Tok dnevnog kruga (`travelscrape daily`):
     GET  /internal/sources                 -> koji izvori i kojim redom
     ...runda za svaki izvor...
     GET  /internal/cache                   -> da li su najčešće pretrage spremne
-    POST /internal/health                  -> uzbune i stanje svih izvora
+    POST /internal/health                  -> uzbune, dnevni zbir i stanje svih izvora
 
 Tok jedne runde:
     POST /internal/runs                    -> dobija run_id i podešavanja izvora
@@ -21,13 +21,14 @@ from fastapi import APIRouter
 from travelcore.models import RunMetrics
 
 from .. import alerts, warmup
-from . import check, health, service
+from . import check, health, pause, service
 from .models import (
     CacheResponse,
     CheckRunResponse,
     FinishRunRequest,
     FinishRunResponse,
     HealthResponse,
+    PausedSource,
     SourceHealthOut,
     SourcesResponse,
     StartRunRequest,
@@ -39,7 +40,11 @@ router = APIRouter(prefix="/internal", tags=["crawl"])
 
 @router.get("/sources")
 def enabled_sources() -> SourcesResponse:
-    return SourcesResponse(source_slugs=service.enabled_sources())
+    paused = pause.paused_sources()
+    return SourcesResponse(
+        source_slugs=[slug for slug in service.enabled_sources() if slug not in paused],
+        paused=[PausedSource(source_slug=slug, reason=text) for slug, text in paused.items()],
+    )
 
 
 @router.get("/cache")
@@ -50,6 +55,8 @@ def cache_state() -> CacheResponse:
 @router.post("/health")
 def notify_health() -> HealthResponse:
     alerts.notify_all()
+    states = health.all_states(datetime.now(UTC))
+    alerts.send_daily_summary(states)
     return HealthResponse(
         sources=[
             SourceHealthOut(
@@ -57,7 +64,7 @@ def notify_health() -> HealthResponse:
                 health=state.health,
                 problems=[problem.text for problem in state.problems],
             )
-            for state in health.all_states(datetime.now(UTC))
+            for state in states
         ]
     )
 

@@ -11,10 +11,18 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 from travelcore.enums import SourceHealth
+from travelcore.models import SiteBlock
+
+
+class PausedSource(BaseModel):
+    source_slug: str
+    reason: str
 
 
 class SourcesResponse(BaseModel):
     source_slugs: list[str]
+    # Uključeni, ali se sada ne obilaze.
+    paused: list[PausedSource]
 
 
 class CacheResponse(BaseModel):
@@ -66,6 +74,8 @@ class FinishRunRequest(BaseModel):
     stats: dict[str, Any] = Field(default_factory=dict)
     # Preskače SUSPECT proveru. Koristi se kad je pad ponuda stvaran (kraj sezone).
     force: bool = False
+    # Sajt nas je odbio; izvor se pauzira.
+    site_block: SiteBlock | None = None
 
 
 class FinishRunResponse(BaseModel):

@@ -383,6 +383,13 @@ class RunMetrics(BaseModel):
         )
 
 
+class SiteBlock(BaseModel):
+    """Sajt nas je odbio: 403, 429 ili greška sa `Retry-After`. API zbog toga pauzira izvor."""
+
+    status: int
+    retry_after_s: int | None = Field(default=None, ge=0)
+
+
 class RunSummary(BaseModel):
     run_id: int
     source_slug: str
@@ -399,3 +406,4 @@ class RunSummary(BaseModel):
     duration_seconds: float = 0.0
     avg_completeness: float = 0.0
     error_message: str | None = None
+    site_block: SiteBlock | None = None

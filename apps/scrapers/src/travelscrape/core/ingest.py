@@ -52,10 +52,11 @@ class IngestClient:
 
     # -- javni API -------------------------------------------------------------
 
-    def enabled_sources(self) -> list[str]:
-        """Ukljuceni izvori, redom kojim treba da se obidju."""
-        slugs: list[str] = self._retrying("GET", "/internal/sources")["source_slugs"]
-        return slugs
+    def enabled_sources(self) -> tuple[list[str], dict[str, str]]:
+        """Izvori redom kojim treba da se obidju, i pauzirani sa razlogom."""
+        data = self._retrying("GET", "/internal/sources")
+        paused = {source["source_slug"]: source["reason"] for source in data["paused"]}
+        return data["source_slugs"], paused
 
     def cache_is_warm(self) -> bool | None:
         """Da li su najcesce pretrage izracunate nad novim podacima; `None`: API ih ne greje."""

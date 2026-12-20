@@ -53,8 +53,11 @@ def crawl_all(cfg: Settings) -> DailyReport:
     with run_lock(_LOCK), IngestClient(cfg) as api:
         # Jedan runner za sve: pamti razmak po domenu i izmedju dva izvora na istom sajtu.
         runner = PipelineRunner(cfg)
-        for slug in api.enabled_sources():
+        slugs, paused = api.enabled_sources()
+        for slug in slugs:
             _crawl(runner, slug, report)
+        for slug, reason in paused.items():
+            report.runs[slug] = f"PRESKOCEN ({reason})"
         try:
             _wait_for_cache(api, cfg, report)
         finally:  # uzbune idu i kad kes nije proveren

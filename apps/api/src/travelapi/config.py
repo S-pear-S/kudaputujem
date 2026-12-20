@@ -84,6 +84,11 @@ class Settings(BaseSettings):
     health_failed_pages_ratio: float = 0.1
     health_offers_drop: float = 0.25
     health_max_hours_without_success: int = 48
+    # Pauza izvora posle 403, 429 ili `Retry-After` (crawl/pause.py): prva, pa duplo do najveće.
+    pause_first_hours: int = 24
+    pause_max_hours: int = 7 * 24
+    # Kad sajt u `Retry-After` traži duže od naše pauze, poštuje se, ali najviše ovoliko.
+    pause_max_retry_after_hours: int = 30 * 24
     # Kanal za uzbune (alerts.py). Mejl se dodaje kad bude domen i adresa za slanje.
     alert_channel: Literal["log"] = "log"
     max_offers_per_batch: int = 500

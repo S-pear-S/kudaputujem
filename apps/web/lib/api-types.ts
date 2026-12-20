@@ -511,6 +511,7 @@ export interface components {
              * @default false
              */
             force: boolean;
+            site_block?: components["schemas"]["SiteBlock"] | null;
         };
         /** FinishRunResponse */
         FinishRunResponse: {
@@ -759,6 +760,13 @@ export interface components {
             /** Slug */
             slug: string;
         };
+        /** PausedSource */
+        PausedSource: {
+            /** Source Slug */
+            source_slug: string;
+            /** Reason */
+            reason: string;
+        };
         /**
          * Payable
          * @enum {string}
@@ -957,6 +965,16 @@ export interface components {
             /** Unavailableoffers */
             unavailableOffers: number;
         };
+        /**
+         * SiteBlock
+         * @description Sajt nas je odbio: 403, 429 ili greška sa `Retry-After`. API zbog toga pauzira izvor.
+         */
+        SiteBlock: {
+            /** Status */
+            status: number;
+            /** Retry After S */
+            retry_after_s?: number | null;
+        };
         /** SitemapOffer */
         SitemapOffer: {
             /** Offerid */
@@ -1004,6 +1022,8 @@ export interface components {
         SourcesResponse: {
             /** Source Slugs */
             source_slugs: string[];
+            /** Paused */
+            paused: components["schemas"]["PausedSource"][];
         };
         /** StartRunRequest */
         StartRunRequest: {

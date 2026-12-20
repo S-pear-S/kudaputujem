@@ -8,7 +8,7 @@ Izlaz je 1 kad bar jedan uključen izvor nije OK. Sa `--notify` se pokreće po r
 
 | Stanje | Kad |
 |---|---|
-| FAILING | poslednji krug je pao, ili 48 sati nema dobrog kruga |
+| FAILING | poslednji krug je pao, sajt nas je odbio, ili 48 sati nema dobrog kruga |
 | DEGRADED | poslednji krug je SUSPECT; ili je dobar, ali sa mnogo palih stranica ili manje ponuda |
 | OK | ništa od toga |
 | UNKNOWN | još nema nijednog završenog kruga |
@@ -35,6 +35,7 @@ _BELGRADE = ZoneInfo("Europe/Belgrade")
 
 
 class ProblemCode(StrEnum):
+    BLOCKED = "BLOCKED"
     FAILED = "FAILED"
     SUSPECT = "SUSPECT"
     FAILED_PAGES = "FAILED_PAGES"
@@ -42,11 +43,16 @@ class ProblemCode(StrEnum):
     NO_GOOD_RUN = "NO_GOOD_RUN"
 
 
+_FAILING = (ProblemCode.BLOCKED, ProblemCode.FAILED, ProblemCode.NO_GOOD_RUN)
+
+
 @dataclass(frozen=True)
 class Problem:
     code: ProblemCode
     text: str
     since: datetime
+    # Koji put zaredom; novo odbijanje je nova uzbuna i kad je vrsta problema ista.
+    times: int = 1
 
 
 @dataclass(frozen=True)
@@ -71,7 +77,9 @@ class _Run:
 
 def source_state(conn: psycopg.Connection[db.Row], source_id: int, now: datetime) -> SourceState:
     source = conn.execute(
-        "SELECT slug, is_enabled FROM source WHERE id = %(id)s", {"id": source_id}
+        "SELECT slug, is_enabled, paused_until, pause_reason, blocked_times FROM source"
+        " WHERE id = %(id)s",
+        {"id": source_id},
     ).fetchone()
     if source is None:
         raise ValueError(f"izvor {source_id} ne postoji")
@@ -106,9 +114,13 @@ def source_state(conn: psycopg.Connection[db.Row], source_id: int, now: datetime
         raise RuntimeError("starost krugova nije vratila red")
 
     problems = _problems(runs, ages["bad_since"], ages["last_success"] or ages["first_run"], now)
+    if source["paused_until"] is not None:
+        blocked = _blocked(source, ages["bad_since"] or now, now)
+        # Poslednji krug je pao baš zbog toga, pa se isto ne javlja dvaput.
+        problems = [blocked, *(p for p in problems if p.code is not ProblemCode.FAILED)]
     if not source["is_enabled"]:
         health, problems = SourceHealth.DISABLED, []
-    elif any(p.code in (ProblemCode.FAILED, ProblemCode.NO_GOOD_RUN) for p in problems):
+    elif any(p.code in _FAILING for p in problems):
         health = SourceHealth.FAILING
     elif problems:
         health = SourceHealth.DEGRADED
@@ -121,6 +133,15 @@ def source_state(conn: psycopg.Connection[db.Row], source_id: int, now: datetime
         last_success_at=ages["last_success"],
         problems=problems,
     )
+
+
+def _blocked(source: db.Row, since: datetime, now: datetime) -> Problem:
+    until: datetime = source["paused_until"]
+    pause = f"pauza do {local_time(until)}"
+    if until <= now:
+        pause = f"pauza je istekla {local_time(until)}, čeka se sledeći krug"
+    text = f"{source['pause_reason']}; {pause}"
+    return Problem(ProblemCode.BLOCKED, text, since, source["blocked_times"])
 
 
 def _problems(
@@ -178,7 +199,7 @@ def local_time(moment: datetime | None) -> str:
     return f"{moment.astimezone(_BELGRADE):%d.%m.%Y %H:%M}" if moment else "nikad"
 
 
-def _lines(state: SourceState) -> list[str]:
+def describe(state: SourceState) -> list[str]:
     success = local_time(state.last_success_at)
     lines = [f"{state.health.value:<9} {state.slug:<30} poslednji dobar krug: {success}"]
     lines += [f"          {p.text} (od {local_time(p.since)})" for p in state.problems]
@@ -191,7 +212,7 @@ def main(arguments: list[str] | None = None) -> int:
     notify = parser.parse_args(arguments).notify
     states = all_states(datetime.now(UTC))
     for state in states:
-        for line in _lines(state):
+        for line in describe(state):
             print(safe_logging.escape(line))
     if notify:
         from ..alerts import notify_all

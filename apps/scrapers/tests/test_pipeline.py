@@ -6,6 +6,8 @@ import json
 import subprocess
 import sys
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
 from pathlib import Path
 from typing import Any
 
@@ -45,6 +47,7 @@ class _World:
         self.pages = [_url(n) for n in range(1, pages + 1)]
         self.answers: dict[str, Answer] = {}
         self.requested: list[str] = []
+        self.all_paths: list[str] = []
         self.sent: list[dict[str, Any]] = []
         self.finished: dict[str, Any] = {}
         self.checked: dict[str, Any] = {}
@@ -55,6 +58,9 @@ class _World:
 
     def site(self, request: httpx.Request) -> httpx.Response:
         url = str(request.url)
+        self.all_paths.append(request.url.path)
+        if request.url.path in self.answers:
+            return self.answers[request.url.path]()
         if request.url.path == "/robots.txt":
             return httpx.Response(200, text="User-agent: *\nAllow: /")
         if request.url.path == "/sitemap.xml":
@@ -134,11 +140,48 @@ def test_removed_page_is_not_a_failed_page(world: _World, code: int) -> None:
     assert world.finished["failed_pages"] == []
 
 
-@pytest.mark.parametrize("code", [403, 429])
-def test_blocked_run_stops_at_once(world: _World, code: int) -> None:
-    world.answers[_url(4)] = _status(code)
+def _with_retry_after(code: int, value: str) -> Answer:
+    return lambda: httpx.Response(code, headers={"Retry-After": value})
+
+
+@pytest.mark.parametrize(
+    ("answer", "block"),
+    [
+        (_status(403), {"status": 403, "retry_after_s": None}),
+        (_status(429), {"status": 429, "retry_after_s": None}),
+        (_with_retry_after(429, "3600"), {"status": 429, "retry_after_s": 3600}),
+        (_with_retry_after(503, "120"), {"status": 503, "retry_after_s": 120}),
+        (_with_retry_after(503, "uskoro"), {"status": 503, "retry_after_s": None}),
+        (
+            _with_retry_after(429, "Wed, 01 Jan 2020 00:00:00 GMT"),
+            {"status": 429, "retry_after_s": 0},
+        ),
+    ],
+    ids=["403", "429", "429-sekunde", "503-sekunde", "503-necitljivo", "429-prosao-datum"],
+)
+@pytest.mark.parametrize("path", ["/robots.txt", "/sitemap.xml", "stranica"])
+def test_blocked_run_stops_at_once(
+    world: _World, path: str, answer: Answer, block: dict[str, Any]
+) -> None:
+    """Odbijanje vazi na svakom zahtevu, i stize do API-ja, koji izvor pauzira."""
+    world.answers[_url(4) if path == "stranica" else path] = answer
     assert _run().status == "FAILED"
-    assert world.requested[-1] == _url(4)
+    assert world.finished["site_block"] == block
+    assert world.sent == []
+    assert world.all_paths[-1] == (httpx.URL(_url(4)).path if path == "stranica" else path)
+
+
+def test_retry_after_as_a_date(world: _World) -> None:
+    until = datetime.now(UTC) + timedelta(hours=2)
+    world.answers[_url(4)] = _with_retry_after(429, format_datetime(until, usegmt=True))
+    _run()
+    assert 7100 < world.finished["site_block"]["retry_after_s"] <= 7200
+
+
+def test_retry_after_on_a_good_page_is_not_a_block(world: _World) -> None:
+    world.answers[_url(4)] = lambda: httpx.Response(200, text=_PAGE, headers={"Retry-After": "9"})
+    assert _run().status == "OK"
+    assert world.finished["site_block"] is None
 
 
 def test_site_that_is_down_is_not_crawled_to_the_end(world: _World) -> None:

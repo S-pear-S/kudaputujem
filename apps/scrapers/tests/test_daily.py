@@ -41,9 +41,18 @@ class _Second(_Adapter):
     allowed_domains: ClassVar[set[str]] = {"lazni-sajt.rs"}
 
 
+class _Other(_Adapter):
+    """Izvor na drugom sajtu."""
+
+    source_slug: ClassVar[str] = "lazni-treci"
+    allowed_domains: ClassVar[set[str]] = {"drugi-sajt.rs"}
+
+
 class _World:
     def __init__(self) -> None:
         self.sources = ["lazni-prvi", "lazni-drugi"]
+        self.paused: list[dict[str, str]] = []
+        self.finished: list[dict[str, Any]] = []
         self.visited: list[str] = []
         self.visited_at: list[float] = []
         self.clock: Callable[[], float] = lambda: 0.0
@@ -70,7 +79,7 @@ class _World:
         self.calls.append(path)
         answer: dict[str, Any] = {}
         if path == "sources":
-            answer = {"source_slugs": self.sources}
+            answer = {"source_slugs": self.sources, "paused": self.paused}
         elif path == "cache":
             answer = self.cache.pop(0) if len(self.cache) > 1 else self.cache[0]
         elif path == "health":
@@ -83,6 +92,7 @@ class _World:
             answer = {"problems": []}
         elif path == "runs/7/finish":
             body = json.loads(request.content)
+            self.finished.append(body)
             answer = {"run_id": 7, "status": body["status"], "items_expired": 0, "message": ""}
         return httpx.Response(200, json=answer)
 
@@ -98,7 +108,7 @@ def world(monkeypatch: pytest.MonkeyPatch) -> _World:
     monkeypatch.setattr(httpx.HTTPTransport, "handle_request", lambda _, r: world.api(r))
     monkeypatch.setattr(contact, "PROJECT_DOMAIN_CONFIRMED", True)
     monkeypatch.setattr(
-        registry, "_registry", {"lazni-prvi": _First, "lazni-drugi": _Second}
+        registry, "_registry", {"lazni-prvi": _First, "lazni-drugi": _Second, "lazni-treci": _Other}
     )
     return world
 
@@ -159,14 +169,35 @@ def test_razmak_vazi_i_izmedju_dva_izvora_na_istom_sajtu(
 def test_pad_jednog_izvora_ne_zaustavlja_ostale(
     world: _World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    world.sources = ["bez-adaptera", "lazni-prvi", "lazni-drugi"]
+    world.sources = ["bez-adaptera", "lazni-prvi", "lazni-treci"]
     world.blocked = {"/lazni-prvi"}
     exit_code, output = _daily(monkeypatch)
     assert exit_code == 1
     assert "bez-adaptera: FAILED" in output
     assert "lazni-prvi: FAILED" in output
-    assert "lazni-drugi: OK" in output
+    assert "lazni-treci: OK" in output
     assert world.calls[-2:] == ["cache", "health"]
+
+
+def test_sajt_koji_nas_odbije_ne_dobija_vise_nijedan_zahtev(
+    world: _World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Drugi izvor na istom sajtu se ne obilazi, i pauzira se i on."""
+    world.sources = ["lazni-prvi", "lazni-drugi", "lazni-treci"]
+    world.blocked = {"/lazni-prvi"}
+    _, output = _daily(monkeypatch)
+    assert world.visited == ["/robots.txt", "/lazni-prvi", "/robots.txt", "/lazni-treci"]
+    block = {"status": 403, "retry_after_s": None}
+    assert [run["site_block"] for run in world.finished] == [block, block, None]
+    assert "lazni-prvi: FAILED, ponuda: 0 (Sajt lazni-sajt.rs nas je odbio: 403)" in output
+
+
+def test_pauziran_izvor_se_preskace(world: _World, monkeypatch: pytest.MonkeyPatch) -> None:
+    world.sources = ["lazni-treci"]
+    world.paused = [{"source_slug": "lazni-prvi", "reason": "403; pauza do 21.12.2026 01:20"}]
+    _, output = _daily(monkeypatch)
+    assert world.visited == ["/robots.txt", "/lazni-treci"]
+    assert "lazni-prvi: PRESKOCEN (403; pauza do 21.12.2026 01:20)" in output
 
 
 def test_pao_krug_je_greska(world: _World, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -276,7 +276,8 @@ def test_kraj_dnevnog_kruga_salje_uzbune_i_vraca_stanje(
     states = {state["source_slug"]: state for state in response.json()["sources"]}
     assert states[_SLUG]["health"] == "FAILING"
     assert states[_SLUG]["problems"] == ["krug je pao: timeout"]
-    assert [alert.subject for alert in sent] == [f"Izvor {_SLUG}: FAILING"]
+    problems = [alert.subject for alert in sent if alert.is_problem]
+    assert problems == [f"Izvor {_SLUG}: FAILING"]
 
 
 def test_redosled_dnevnog_kruga(client: TestClient) -> None:

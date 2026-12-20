@@ -24,6 +24,7 @@ from ..common.from_db import from_db
 from ..config import settings
 from ..errors import BadRequestError, ConflictError, NotFoundError
 from ..response_cache import data_changed
+from . import pause
 from .health import source_state
 from .models import FinishRunRequest, FinishRunResponse, StartRunRequest, StartRunResponse
 
@@ -96,6 +97,9 @@ def start(request: StartRunRequest) -> StartRunResponse:
         raise BadRequestError(f"Izvor '{source.slug}' je isključen")
     if not source.robots_allowed:
         raise BadRequestError(f"robots.txt izvora '{source.slug}' ne dozvoljava skrepovanje")
+
+    if reason := pause.paused_sources().get(source.slug):
+        raise ConflictError(f"Izvor '{source.slug}' je pauziran: {reason}", "source_paused")
 
     with db.transaction() as conn:
         # Red izvora se zaključava prvi, pa dva istovremena pokretanja idu jedno za drugim.
@@ -229,6 +233,7 @@ def finish(run_id: int, request: FinishRunRequest) -> FinishRunResponse:
             },
         )
 
+        pause.after_run(conn, source_id, final_status, request.site_block)
         _update_source_health(conn, source_id, final_status)
         if final_status is CrawlStatus.OK:
             data_changed(conn)

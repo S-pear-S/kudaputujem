@@ -9,10 +9,13 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import logging
+import math
 import socket
 from collections.abc import AsyncGenerator, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from urllib.robotparser import RobotFileParser
 
 import httpcore
@@ -24,6 +27,7 @@ from tenacity import (
     wait_exponential,
 )
 from travelcore.enums import RobotsVerdict
+from travelcore.models import SiteBlock
 
 from .contact import require_contact
 from .settings import Settings
@@ -66,8 +70,36 @@ class ResponseTooLargeError(FetchError):
     """Odgovor je veci od `max_response_bytes`."""
 
 
-class RateLimitedError(FetchError):
-    """Server vratio 429 Too Many Requests."""
+class SiteBlockedError(FetchError):
+    """Sajt nas je odbio. Posle toga mu se ne salje vise nijedan zahtev, ni u sledecem krugu
+    istog procesa; koliko dugo izvor stoji odlucuje API."""
+
+    def __init__(self, host: str, block: SiteBlock) -> None:
+        wait = "" if block.retry_after_s is None else f", Retry-After {block.retry_after_s} s"
+        super().__init__(f"Sajt {host} nas je odbio: {block.status}{wait}")
+        self.block = block
+
+
+def _site_block(response: httpx.Response) -> SiteBlock | None:
+    header = response.headers.get("Retry-After")
+    if response.status_code not in (403, 429) and not (header and response.is_error):
+        return None
+    return SiteBlock(status=response.status_code, retry_after_s=_retry_after(header))
+
+
+def _retry_after(header: str | None) -> int | None:
+    """Broj sekundi ili datum (RFC 9110, 10.2.3). Necitljivo je isto kao da ga nema."""
+    if header is None:
+        return None
+    if header.isascii() and header.isdigit():
+        return int(header[:9])
+    try:
+        until = parsedate_to_datetime(header)
+    except ValueError:
+        return None
+    if until.tzinfo is None:
+        until = until.replace(tzinfo=UTC)
+    return max(0, math.ceil((until - datetime.now(UTC)).total_seconds()))
 
 
 # ---------------------------------------------------------------------------
@@ -81,6 +113,7 @@ class DomainPace:
 
     min_delay: float
     last_start: float | None = None
+    blocked: SiteBlockedError | None = None
 
 
 class _DomainLimiter:
@@ -375,6 +408,10 @@ class _SafeTransport(httpx.AsyncHTTPTransport):
 # ---------------------------------------------------------------------------
 
 
+def _site(host: str) -> str:
+    return host.removeprefix("www.")  # isti sajt, obicno i isti server
+
+
 class HttpFetcher:
     """Bezbedan async HTTP klijent za adaptere.
 
@@ -401,6 +438,7 @@ class HttpFetcher:
         self.pages_fetched = 0
         self.failed_pages: list[str] = []
         self._failed_in_a_row = 0
+        self.blocked: SiteBlockedError | None = None
 
     # -- context manager -------------------------------------------------------
 
@@ -414,7 +452,7 @@ class HttpFetcher:
             timeout=self._cfg.request_timeout_s,
             # Uz svoj transport httpx ne gleda ni HTTP_PROXY iz okruzenja.
             transport=_SafeTransport(self._cfg.max_response_bytes),
-            event_hooks={"request": [self._on_request]},
+            event_hooks={"request": [self._on_request], "response": [self._on_response]},
         )
         return self
 
@@ -441,6 +479,8 @@ class HttpFetcher:
         limiter = self._get_limiter(httpx.URL(url).host)
 
         if not await self.check_robots(url):
+            if self.blocked:  # `robots.txt` je prvi zahtev, pa odbijanje cesto stigne bas na njemu
+                raise self.blocked
             raise RobotsDisallowedError(f"robots.txt zabranjuje: {url}")
         # `Crawl-delay` sajta ima prednost nad nasim minimumom kad je veci.
         # Cita se posle `is_allowed`, jer je tek tada `robots.txt` u kesu.
@@ -450,8 +490,6 @@ class HttpFetcher:
 
         async with limiter.slot():
             resp = await self._do_get(url, params=params, headers=headers)
-            if resp.status_code == 429:
-                raise RateLimitedError(f"429 Too Many Requests: {url}")
             resp.raise_for_status()
             return resp
 
@@ -463,7 +501,7 @@ class HttpFetcher:
         ponude mora da bude adresa stranice sa koje je pročitana. 404 i 410 nisu pad,
         stranica je uklonjena.
 
-        Sve ostalo (403, 429, `robots.txt`) je zabrana i prekida krug, kao i `get`.
+        Sve ostalo (403, 429, `Retry-After`, `robots.txt`) je zabrana i prekida krug, kao i `get`.
         """
         try:
             resp = await self.get(url)
@@ -513,11 +551,23 @@ class HttpFetcher:
         Razmak je ovde jer kroz ovu tacku prolazi sve: `robots.txt`, sitemap, stranice,
         preusmeravanja i ponovljeni pokusaji.
         """
-        _check_domain(request.url.host, self._allowed)
-        await self._get_limiter(request.url.host).wait_turn()
+        host = request.url.host
+        _check_domain(host, self._allowed)
+        await self._get_limiter(host).wait_turn()
+        # Posle cekanja, jer je sajt u medjuvremenu mogao da odbije drugi zahtev.
+        if blocked := self._paces[_site(host)].blocked:
+            self.blocked = blocked
+            raise blocked
+
+    async def _on_response(self, response: httpx.Response) -> None:
+        """Ovde prolazi svaki odgovor, pa i `robots.txt` i preusmeravanje."""
+        if block := _site_block(response):
+            host = response.request.url.host
+            self.blocked = self._paces[_site(host)].blocked = SiteBlockedError(host, block)
+            raise self.blocked
 
     def _get_limiter(self, host: str) -> _DomainLimiter:
-        host = host.removeprefix("www.")  # isti sajt, obicno i isti server
+        host = _site(host)
         if host not in self._limiters:
             pace = self._paces.setdefault(host, DomainPace(self._cfg.min_request_delay_s))
             self._limiters[host] = _DomainLimiter(pace, self._cfg.max_concurrent_per_domain)
