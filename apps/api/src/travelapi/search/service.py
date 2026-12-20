@@ -238,7 +238,7 @@ def search(params: SearchParams, today: date, *, timeout: float | None = None) -
                 LEFT JOIN destination dest ON dest.id = o.destination_id
             )
             SELECT * FROM totals LEFT JOIN card ON TRUE ORDER BY position
-            """,
+            """,  # nosec B608  # uslovi su konstante, a kolona i smer iz enuma
             {
                 **args,
                 "limit": params.page_size,
@@ -346,7 +346,8 @@ def _requested_destination(
         return None
     column = "id = %(id)s" if params.destination_id is not None else "slug = %(slug)s"
     row = conn.execute(
-        f"SELECT id, name_sr, slug, country_code FROM destination WHERE {column}",
+        # nosec ispod: `column` je jedna od dve konstante iznad.
+        f"SELECT id, name_sr, slug, country_code FROM destination WHERE {column}",  # nosec B608
         {"id": params.destination_id, "slug": params.destination_slug},
     ).fetchone()
     if row is None:
@@ -438,7 +439,7 @@ def _transport_options(
             LIMIT {_MAX_TRANSPORT_OPTIONS}
         ) best
         ORDER BY shown.id, best.start_date, best.total_rsd NULLS LAST, best.id
-        """,
+        """,  # nosec B608  # umeću se samo konstante
         {**args, "departure_ids": departure_ids},
     ).fetchall()
 

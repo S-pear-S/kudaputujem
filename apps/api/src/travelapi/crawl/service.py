@@ -128,7 +128,7 @@ def finish(run_id: int, request: FinishRunRequest) -> FinishRunResponse:
     with db.transaction() as conn:
         row = conn.execute(
             f"SELECT source_id, started_at, {_ITEMS_SEEN} AS items_seen FROM crawl_run "
-            "WHERE id = %(id)s",
+            "WHERE id = %(id)s",  # nosec B608  # umeće se samo konstanta iz ovog fajla
             {"id": run_id},
         ).fetchone()
         if row is None:
@@ -230,7 +230,7 @@ def _is_suspiciously_low(
             WHERE source_id = %(source_id)s AND id <> %(run_id)s AND status = 'OK'
             ORDER BY started_at DESC LIMIT %(window)s
         ) recent
-        """,
+        """,  # nosec B608  # umeće se samo konstanta iz ovog fajla
         {"source_id": source_id, "run_id": run_id, "window": settings.history_window},
     ).fetchone()
     average = avg_row["avg"] if avg_row else None
