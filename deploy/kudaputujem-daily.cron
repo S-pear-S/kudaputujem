@@ -1,0 +1,5 @@
+# Za server bez systemd: kopirati kao /etc/cron.d/kudaputujem-daily (bez nastavka u imenu).
+# Korisnik kudaputujem mora da sme da cita scraper.env (root:kudaputujem, prava 640).
+# Objasnjenje: docs/RASPORED.md. Vreme je po satu servera; propusten krug se ne nadoknadjuje.
+SHELL=/bin/sh
+15 1 * * * kudaputujem cd /opt/kudaputujem && set -a && . /etc/kudaputujem/scraper.env && .venv/bin/travelscrape daily 2>&1 | logger -t kudaputujem-daily

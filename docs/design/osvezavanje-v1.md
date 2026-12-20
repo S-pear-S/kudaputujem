@@ -1,6 +1,6 @@
 # Dnevno osvežavanje ponuda
 
-Status: delom napravljeno (zadaci 042 i 079); rasporeda još nema. Nastavak `docs/PLAN.md` (M5) i `docs/STRATEGIJA-IZVORA.md`.
+Status: delom napravljeno (zadaci 042, 079 i 082). Nastavak `docs/PLAN.md` (M5) i `docs/STRATEGIJA-IZVORA.md`.
 
 **Cilj:** sajt se svaki dan sam osveži novim cenama, terminima i ponudama.
 **Odlučeno** ([0006](../decisions/0006-odluke-prikaz-i-osvezavanje.md)): jednom dnevno za sve izvore, uzbune mejlom, model sme da vidi sačuvan HTML pri popravci uz ograde iz 5.2. Kasnije se učestalost
@@ -64,6 +64,9 @@ Nepromenjena ponuda je oko 20 puta jeftinija, pa `content_hash` zaista štedi up
 | Poseban servis (Prefect, Temporal i slično) | gotov pregled i ponavljanje | nov servis za održavanje, traži ADR; za ovaj obim prerano |
 
 Ako hosting nema systemd, isti program može da pokreće cron ili zakazani posao hostinga. Zavisi samo od baze.
+
+**Urađeno u zadatku 082:** jedna komanda dnevno, `travelscrape daily`, i primeri za systemd i cron
+([RASPORED](../RASPORED.md)). Izvori idu jedan za drugim, pa tabela sa terminima još nije potrebna. Sledeći predlog važi za više izvora.
 
 **Predlog:** na svakih 10 minuta program uzme izvore čiji je termin prošao (`next_run_at`), zaključa domen i obiđe ga. Na kraju upiše
 sledeći termin. Ako se prethodni krug istog izvora nije završio, novi se ne pokreće. Krug koji dugo stoji u `RUNNING` zatvara se kao
@@ -244,8 +247,8 @@ python -m travelapi.crawl.health --notify   # i uzbuna, ako je stanje novo
 ```
 
 Uzbuna (`alerts.py`) kaže koji izvor, šta i od kada. Šalje se kad se promeni vrsta problema i kad izvor ponovo proradi, a poslednje
-javljeno stanje se pamti u `source.alert_state`. Komanda sa `--notify` mora da ide po rasporedu: kad se krugovi uopšte ne pokreću, nema
-ko drugi da javi da je prošlo 48 sati.
+javljeno stanje se pamti u `source.alert_state`. Šalje je i dnevni krug na kraju. Kad se dnevni krug uopšte ne pokreće, komanda sa
+`--notify` mora da ide po svom rasporedu: nema ko drugi da javi da je prošlo 48 sati.
 
 **Još nema:** mejla (kanal je samo log, `ALERT_CHANNEL`), dnevnog zbira, spoljne provere na 24 sata i zaustavljanja izvora posle 403 i 429.
 

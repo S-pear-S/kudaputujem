@@ -1,0 +1,12 @@
+# Objasnjenje i postavljanje: docs/RASPORED.md
+[Unit]
+Description=Kuda putujem, dnevni krug u 01:15
+
+[Timer]
+OnCalendar=*-*-* 01:15:00 Europe/Belgrade
+RandomizedDelaySec=15min
+# Ako je server u to vreme bio ugasen, krug krece cim se upali.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

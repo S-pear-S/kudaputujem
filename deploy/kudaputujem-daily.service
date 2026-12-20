@@ -1,0 +1,20 @@
+# Dnevni krug. Objasnjenje i postavljanje: docs/RASPORED.md
+[Unit]
+Description=Kuda putujem, dnevni krug svih izvora
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=kudaputujem
+WorkingDirectory=/opt/kudaputujem
+# SCRAPER_API_URL, SCRAPER_INGEST_API_KEY i SCRAPER_CONTACT_EMAIL; vlasnik root, prava 600.
+EnvironmentFile=/etc/kudaputujem/scraper.env
+ExecStart=/opt/kudaputujem/.venv/bin/travelscrape daily
+# Krug koji se zaglavi gasi se pre sledeceg; sledeci ga zatvara kao neuspeo.
+TimeoutStartSec=20h
+Nice=10
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+# Bez PrivateTmp: brava koja sprecava dva kruga odjednom je u /tmp, pa bi je rucni krug promasio.
