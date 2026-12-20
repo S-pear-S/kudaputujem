@@ -2,6 +2,8 @@
 
 Status: predlog, čeka pregled. Nema koda. 20. decembra 2026.
 
+**Merodavne su odluke vlasnika iz PORUKE 033** za predloge 1 do 7; gde se ovaj dokument razlikuje, važe one. Beleženje istorije cena je urađeno ([istorija-cena-v1.md](istorija-cena-v1.md)).
+
 **Uzori:** Eponuda (proizvodi, Srbija), Trivago (hoteli) i opšti opisi sajtova za poređenje. Podatke o njima je prikupio planer sa javnih stranica (odeljak 6); ovde nisu ponovo proveravani.
 **[VLASNIK]** traži odluku. **[TEH]** je tehničko. **[0006]** je već odlučeno. **Veličina** je broj zadataka od oko 30 minuta, gruba procena. Oznake kao B2 i E2 su iz [funkcije-v1.md](funkcije-v1.md).
 
