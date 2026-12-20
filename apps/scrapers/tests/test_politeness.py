@@ -7,6 +7,7 @@ meri ono što bi sajt stvarno video. Vreme je virtuelno: petlja preskače čekan
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import Awaitable, Callable
 from itertools import pairwise
 
@@ -24,16 +25,19 @@ Handler = Callable[[httpx.Request], Awaitable[httpx.Response]]
 
 
 class _VirtualTimeLoop(asyncio.SelectorEventLoop):
-    """Kad nema posla, sat skače na sledeći zakazan događaj umesto da se čeka."""
+    """Sat stoji, a kad nema posla skače na sledeći zakazan događaj umesto da se čeka.
 
-    _skipped = 0.0
+    Pravo vreme ne ulazi u njega: razmak se računa kad se zahtev pusti, a meri u transportu, pa bi
+    zastoj računara između ta dva mesta (korak Windows sata je oko 16 ms) oborio test."""
+
+    _now = 0.0
 
     def time(self) -> float:
-        return super().time() + self._skipped
+        return self._now
 
     def _run_once(self) -> None:
         if not self._ready and self._scheduled:
-            self._skipped += max(0.0, self._scheduled[0]._when - self.time())
+            self._now = max(self._now, self._scheduled[0]._when)
         super()._run_once()
 
 
@@ -103,6 +107,19 @@ def _with_fetcher(work: Callable[[HttpFetcher], Awaitable[object]]) -> None:
 def test_robots_pa_prva_stranica(site: _Site) -> None:
     _with_fetcher(lambda f: f.get("https://primer.rs/ponude"))
     assert site.urls == ["https://primer.rs/robots.txt", "https://primer.rs/ponude"]
+    assert site.gaps[0] >= _MIN_DELAY
+
+
+def test_zastoj_racunara_ne_menja_razmak(site: _Site, monkeypatch: pytest.MonkeyPatch) -> None:
+    arrive = site.handle
+
+    async def late_first(transport: object, request: httpx.Request) -> httpx.Response:
+        if not site.requests:
+            time.sleep(0.02)
+        return await arrive(transport, request)
+
+    monkeypatch.setattr(site, "handle", late_first)
+    _with_fetcher(lambda f: f.get("https://primer.rs/ponude"))
     assert site.gaps[0] >= _MIN_DELAY
 
 
