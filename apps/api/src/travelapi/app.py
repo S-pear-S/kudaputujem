@@ -15,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
+from travelcore import safe_logging
 
 from .click.router import router as click_router
 from .config import settings
@@ -70,6 +71,7 @@ async def _lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 def create_app() -> FastAPI:
+    safe_logging.install()
     hide_client_addresses()
     app = FastAPI(title="Kuda putujem API", lifespan=_lifespan)
     register_exception_handlers(app)

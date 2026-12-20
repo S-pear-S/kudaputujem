@@ -26,6 +26,7 @@ import httpx
 import typer
 from rich.console import Console
 from rich.table import Table
+from travelcore import safe_logging
 
 # Uvoz adaptera okida @register dekoratore.
 import travelscrape.adapters  # noqa: F401
@@ -37,6 +38,7 @@ from travelscrape.core.settings import settings
 console = Console()
 app = typer.Typer(name="travelscrape", help="Kuda putujem scraper CLI")
 
+safe_logging.install()
 logging.basicConfig(
     level=logging.INFO,
     format="%(levelname)s %(name)s %(message)s",
