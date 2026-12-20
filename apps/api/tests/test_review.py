@@ -55,7 +55,7 @@ def _ingest(
         external_id=f"potvrda-{name}-{number}",
         product_kind=ProductKind.PACKAGE,
         title=f"{name} {number}",
-        url=f"https://soleazur.rs/potvrda/{number}",
+        url=f"https://{slug.split('-')[0]}.rs/potvrda/{number}",
         destination_raw=place,
         accommodation=AccommodationIn(name=name, kind=kind),
         departures=[

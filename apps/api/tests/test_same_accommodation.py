@@ -78,7 +78,7 @@ def _ingest(
         source_slug=slug,
         external_id=f"isti-{title}",
         title=title,
-        url=f"https://primer.rs/{title.lower()}",
+        url=f"https://{slug.split('-')[0]}.rs/{title.lower()}",
         destination_raw="Hanioti",
         transport_type=TransportType.BUS,
         departures=list(departures),
@@ -123,7 +123,7 @@ def test_ponuda_druge_agencije_sa_razlikom_u_ceni(client: TestClient) -> None:
     assert same["departureId"] == departure["departureId"]
     (found,) = same["offers"]
     assert (found["offerId"], found["slug"]) == (other, "druga")
-    assert found["url"] == "https://primer.rs/druga"
+    assert found["url"] == "https://oktopod.rs/druga"
     assert found["agency"]["slug"] == "oktopod-travel"
     assert found["lastSeenAt"]
     assert found["departure"]["startDate"] == "2097-07-01"

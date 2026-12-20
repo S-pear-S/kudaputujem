@@ -392,7 +392,7 @@ def _bus(title: str, *starts: date, destination: str = "Halkidiki", **changes: A
         external_id=title,
         product_kind=ProductKind.TRANSPORT,
         title=title,
-        url="https://primer.rs/bus",
+        url="https://oktopod.rs/bus",
         destination_raw=destination,
         transport_type=TransportType.BUS,
         departures=[
@@ -445,7 +445,9 @@ def test_prevoz_druge_agencije_uz_smestaj(client: TestClient, without_ridos_bus:
         ],
         without_ridos_bus,
     )
-    same_agency = _bus("Bus iste agencije", date(2026, 9, 7))
+    same_agency = _bus("Bus iste agencije", date(2026, 9, 7)).model_copy(
+        update={"url": "https://soleazur.rs/bus"}
+    )
     _ingest(client, "soleazur-grcka", [same_agency], without_ridos_bus)
 
     card = _ridos_own(client)
@@ -454,7 +456,7 @@ def test_prevoz_druge_agencije_uz_smestaj(client: TestClient, without_ridos_bus:
     night, first, last = card["transportOptions"]
     assert (night["title"], night["departure"]["startDate"]) == ("Bus noć ranije", "2026-09-06")
     assert (first["title"], last["title"]) == ("Bus na dan polaska", "Bus poslednjeg dana")
-    assert first["url"] == "https://primer.rs/bus"
+    assert first["url"] == "https://oktopod.rs/bus"
     assert first["agency"]["slug"] == "oktopod-travel"
     assert first["departure"]["startDate"] == "2026-09-07"
     assert first["departure"]["departurePlaceRaw"] == "Beograd"

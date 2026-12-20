@@ -54,7 +54,7 @@ def _ingest(client: TestClient, *places: str) -> int:
             source_slug=_SLUG,
             external_id=f"zagrevanje-{n}",
             title=f"Ponuda {n}",
-            url="https://primer.rs/ponuda",
+            url="https://soleazur.rs/ponuda",
             destination_raw=place,
             product_kind=ProductKind.PACKAGE,
             accommodation=AccommodationIn(name=f"Vila Proba {n}"),

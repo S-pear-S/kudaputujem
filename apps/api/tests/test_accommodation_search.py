@@ -66,7 +66,7 @@ def _ingest(
         source_slug=slug,
         external_id=f"smestaj-{title}",
         title=title,
-        url="https://primer.rs/ponuda",
+        url=f"https://{slug.split('-')[0]}.rs/ponuda",
         board_type=BoardType.BB,
         transport_type=TransportType.BUS,
         departures=[

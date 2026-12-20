@@ -20,6 +20,7 @@ import psycopg
 from travelcore.models import IngestBatch, IngestResult
 
 from .. import db
+from ..common.offer_link import leads_to_agency
 from ..config import settings
 from ..crawl.service import find_source
 from ..errors import BadRequestError
@@ -46,6 +47,8 @@ def ingest(batch: IngestBatch) -> IngestResult:
             continue
 
         try:
+            if not leads_to_agency(offer.url, source.base_url, source.link_domains):
+                raise ValueError(f"link ne vodi na sajt agencije: {offer.url}")
             result = writer.write(offer, source.id, source.agency_id)
         except psycopg.Error:
             failed += 1

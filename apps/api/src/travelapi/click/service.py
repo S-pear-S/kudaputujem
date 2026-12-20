@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-import re
+import logging
 from dataclasses import dataclass
 
 from .. import db
+from ..common.offer_link import leads_to_agency
 from ..errors import NotFoundError
+
+log = logging.getLogger(__name__)
 
 #: Broj klikova na ponudu u poslednjih 30 dana. Broj dana piše i na sajtu.
 CLICKS = """
@@ -15,15 +18,13 @@ CLICKS = """
 """
 
 _TARGET = """
-    SELECT o.id AS offer_id, o.agency_id, o.url
+    SELECT o.id AS offer_id, o.agency_id, o.url, s.base_url, s.link_domains
     FROM departure d
     JOIN offer o ON o.id = d.offer_id
     JOIN source s ON s.id = o.source_id AND s.is_enabled
     JOIN agency a ON a.id = o.agency_id AND a.is_active
     WHERE d.id = %(departure_id)s
 """
-
-_HTTP = re.compile(r"https?://[^\s/]", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -39,9 +40,18 @@ def find_target(departure_id: int) -> Target:
     isključen izvor ili agencija ne (ADR 0006)."""
     with db.public_transaction() as conn:
         row = conn.execute(_TARGET, {"departure_id": departure_id}).fetchone()
-    if row is None or not _HTTP.match(row["url"]):
+    if row is None:
         raise NotFoundError("Ponuda", code="offer_not_found")
-    return Target(departure_id=departure_id, **row)
+    # I ovde, ne samo pri upisu: ponuda može biti starija od provere ili od izmene domena.
+    if not leads_to_agency(row["url"], row["base_url"], row["link_domains"]):
+        log.warning("Link ponude %s ne vodi na sajt agencije: %s", row["offer_id"], row["url"])
+        raise NotFoundError("Ponuda", code="offer_not_found")
+    return Target(
+        departure_id=departure_id,
+        offer_id=row["offer_id"],
+        agency_id=row["agency_id"],
+        url=row["url"],
+    )
 
 
 def record(target: Target) -> None:

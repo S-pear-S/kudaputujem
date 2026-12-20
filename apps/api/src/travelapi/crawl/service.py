@@ -51,6 +51,8 @@ class SourceRow:
     robots_allowed: bool
     is_enabled: bool
     config: dict[str, Any]
+    base_url: str
+    link_domains: list[str]
 
 
 def find_source(slug: str) -> SourceRow:
@@ -58,7 +60,8 @@ def find_source(slug: str) -> SourceRow:
         row = conn.execute(
             """
             SELECT id, agency_id, slug, crawl_delay_ms, max_concurrency, requires_browser,
-                   expected_min_items, robots_allowed, is_enabled, config
+                   expected_min_items, robots_allowed, is_enabled, config, base_url,
+                   link_domains
             FROM source WHERE slug = %(slug)s
             """,
             {"slug": slug},
@@ -78,6 +81,8 @@ def find_source(slug: str) -> SourceRow:
         robots_allowed=row["robots_allowed"],
         is_enabled=row["is_enabled"],
         config=row["config"],
+        base_url=row["base_url"],
+        link_domains=row["link_domains"],
     )
 
 

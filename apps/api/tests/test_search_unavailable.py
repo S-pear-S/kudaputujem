@@ -59,7 +59,7 @@ def _ingest(
         source_slug=slug,
         external_id=f"neaktivne-{name}",
         title=name,
-        url="https://primer.rs/ponuda",
+        url=f"https://{slug.split('-')[0]}.rs/ponuda",
         transport_type=TransportType.BUS,
         departures=list(departures),
         **{**values, **fields},

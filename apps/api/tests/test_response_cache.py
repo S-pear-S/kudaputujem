@@ -77,7 +77,7 @@ def offer_id(client: TestClient) -> int:
         source_slug=_SLUG,
         external_id="kes",
         title="Stari naslov",
-        url="https://primer.rs/kes",
+        url="https://soleazur.rs/kes",
         destination_raw="Hanioti",
         product_kind=ProductKind.PACKAGE,
         accommodation=AccommodationIn(name="Vila Plava Laguna"),

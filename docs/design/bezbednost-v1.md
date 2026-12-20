@@ -6,7 +6,7 @@
 
 * **Otvorena SQL injekcija i XSS nisu nađeni.** Nađeno je i ispravljeno deset drugih rupa (odeljak 4).
 * **Provera je jedna komanda:** `sh scripts/security.sh`, oko 40 sekundi. Pada kad nađe tajnu, ranjivu zavisnost, nesiguran kod ili zabranjenu licencu.
-* **Šta ostaje pre objave** piše u odeljku 5, u redovima „pre objave“. Najvažnije: rezervna kopija baze sa probanim vraćanjem i link ponude samo na domen agencije.
+* **Šta ostaje pre objave** piše u odeljku 5, u redovima „pre objave“. Najvažnije: rezervna kopija baze sa probanim vraćanjem.
 * **Od vlasnika** se traže dve odluke (odeljak 8).
 
 ## 2. Model pretnji
@@ -37,7 +37,7 @@ Stanje: **OK** pokriveno i testirano, **DELOM** radi ali nešto ostaje, **NE** n
 
 | Stavka | Stanje | Kod nas | Ostaje |
 |---|---|---|---|
-| A01 Kontrola pristupa | DELOM | Svaka `/internal/*` i `/admin/*` putanja traži ključ: `apps/api/src/travelapi/app.py`. CORS pušta samo naše adrese i samo GET. SSRF: `apps/scrapers/src/travelscrape/core/fetch.py`. `/go` prima samo broj termina, ne adresu | Odredište iz `/go` nije vezano za domen agencije (2); DNS se proverava pa ponovo traži (5) |
+| A01 Kontrola pristupa | DELOM | Svaka `/internal/*` i `/admin/*` putanja traži ključ: `apps/api/src/travelapi/app.py`. CORS pušta samo naše adrese i samo GET. SSRF: `apps/scrapers/src/travelscrape/core/fetch.py`. `/go` prima samo broj termina, ne adresu. Link ponude vodi samo na domen agencije, pri upisu i u `/go`: `apps/api/src/travelapi/common/offer_link.py` | DNS se proverava pa ponovo traži (5) |
 | A02 Pogrešna podešavanja | DELOM | Zaglavlja: `apps/web/middleware.ts`, `apps/web/next.config.ts`, `apps/api/src/travelapi/http_security.py`. Javni API nema `/docs` ni `/openapi.json`. Baze slušaju samo lokalno: `docker-compose.yml`. API radi pod korisnikom baze koji ne može da menja šemu, a javni se pod vlasnikom ne pokreće: migracija V21 | Podešavanja servera, uz hosting (7) |
 | A03 Lanac nabavke | OK | `requirements.lock` i `package-lock.json`, `scripts/security.sh` | Pokretanje je ručno, nema CI-ja |
 | A04 Kriptografija | DELOM | HSTS, ključevi samo iz okruženja, TLS provera u fetcheru uključena | HTTPS se podešava na hostingu (7) |
@@ -61,7 +61,7 @@ Stanje: **OK** pokriveno i testirano, **DELOM** radi ali nešto ostaje, **NE** n
 | API7 SSRF | DELOM | Kao A01. Javni API ne preuzima nikakvu adresu |
 | API8 Podešavanja | DELOM | Kao A02 |
 | API9 Popis putanja | OK | Jedna verzija; na javnom sajtu nema šeme koja nabraja `/internal/*` |
-| API10 Tuđi podaci | DELOM | Skrepovan tekst i cena se proveravaju pri upisu. Ostaju link (2) i veličina odgovora (5) |
+| API10 Tuđi podaci | DELOM | Skrepovan tekst i cena se proveravaju pri upisu. Link ponude vodi samo na domen agencije. Ostaje veličina odgovora (5) |
 
 ## 4. Šta je ispravljeno
 
@@ -84,6 +84,8 @@ Svaka ispravka u kodu ima test koji pada na starom kodu.
 
 **Korisnik baze za API** (`kudaputujem_api`) nema `CREATE`, `ALTER`, `DROP` ni `TRUNCATE`, ne može da obriše ponudu ni da uključi izvor. Može da čita i upisuje ponude, jer kroz API ide i ingest. Testovi API-ja rade pod istim korisnikom, pa pravo koje zafali obara test.
 
+**Link ponude:** dozvoljen je domen iz `source.base_url`, sa `www.` ili bez, i domeni koje vlasnik upiše u `source.link_domains`. Drugi poddomeni nisu dozvoljeni, jer napušten poddomen može neko da preuzme. Ponuda sa tuđim linkom se ne upisuje, a upozorenje stoji u logu i u odgovoru skreperu.
+
 **Cena CSP-a:** `nonce` se menja po zahtevu, pa se i početna strana pravi pri svakom zahtevu. Ako zatreba da CDN čuva cele strane, CSP mora da pređe na heševe.
 
 ## 5. Šta ostaje
@@ -93,7 +95,7 @@ Veličina: mala je do pola dana, srednja jedan do dva dana.
 | # | Stavka | Zašto | Veličina | Kada |
 |---|---|---|---|---|
 | 1 | Poseban korisnik baze za API, bez prava da menja šemu; migracije rade pod drugim | Rupa u API-ju tada ne može da obriše tabele | mala | **urađeno 20.12.2026** (V21) |
-| 2 | Link ponude mora da bude na domenu agencije, pri upisu i u `/go` | Danas prolazi svaki `http(s)` link iz tuđeg HTML-a, pa naš sajt može da odvede na prevaru | mala do srednja, menja mnogo test podataka | pre objave |
+| 2 | Link ponude mora da bude na domenu agencije, pri upisu i u `/go` | Danas prolazi svaki `http(s)` link iz tuđeg HTML-a, pa naš sajt može da odvede na prevaru | mala do srednja | **urađeno 20.12.2026** (V22) |
 | 3 | Dnevna kopija baze van servera, i **probano vraćanje** | Kopija koja nije vraćana nije kopija. Istorija cena ne može ponovo da se skrepuje | srednja | pre objave |
 | 4 | Praćenje grešaka i uzbuna mejlom (Sentry ili slično), bez IP adresa | Danas se kvar vidi samo u logu | mala | pre objave |
 | 5 | Fetcher: najveća veličina odgovora i veza baš ka proverenoj IP adresi | Ogroman odgovor puni memoriju; DNS može da se promeni između provere i veze | srednja | pre živog skrepovanja |

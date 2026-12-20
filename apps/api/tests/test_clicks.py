@@ -18,7 +18,21 @@ from travelcore.models import AccommodationIn, DepartureIn, IngestBatch, OfferIn
 DATABASE_URL = os.environ.get("DATABASE_URL")
 pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="nema DATABASE_URL")
 
-_URL = "https://primer.rs/ponuda?id=5&jezik=sr"
+_URL = "https://soleazur.rs/ponuda?id=5&jezik=sr"
+# Za izvor čija je adresa https://soleazur.rs.
+FOREIGN_LINKS = [
+    "https://zlo.rs/ponuda",
+    "https://oktopod.rs/ponuda",  # druga agencija
+    "https://soleazur.rs.zlo.rs/ponuda",
+    "https://zlosoleazur.rs/ponuda",
+    "https://zaboravljen.soleazur.rs/ponuda",  # poddomen može da bude napušten pa preuzet
+    "https://soleazur.rs@zlo.rs/ponuda",
+    "https://zlo.rs\\@soleazur.rs/ponuda",  # pregledač ovo otvara na zlo.rs
+    "https://zlo.rs#@soleazur.rs/ponuda",
+    "https://soleazur.rs:8443/ponuda",
+    "https://soleazur.rs/a\r\nLocation: https://zlo.rs",
+    "https://söleazur.rs/ponuda",
+]
 _JULY = date(2097, 7, 1)
 _BROWSER = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0)"}
 
@@ -57,15 +71,14 @@ def _execute(query: str, **args: Any) -> list[dict[str, Any]]:
         return cursor.fetchall() if cursor.description else []
 
 
-@pytest.fixture
-def ids(client: TestClient) -> tuple[int, list[int]]:
-    """Ponuda sa dva termina: njen `id` i `id` termina."""
+def _ingest(client: TestClient, url: str) -> dict[str, Any]:
+    """Ponuda sa dva termina."""
     slug = "soleazur-grcka"
     offer = OfferIn(
         source_slug=slug,
         external_id="klik",
         title="Klik ponuda",
-        url=_URL,
+        url=url,
         destination_raw="Hanioti",
         product_kind=ProductKind.PACKAGE,
         accommodation=AccommodationIn(name="Vila Plava Laguna"),
@@ -84,7 +97,15 @@ def ids(client: TestClient) -> tuple[int, list[int]]:
     run_id = client.post("/internal/runs", json={"source_slug": slug}).json()["run_id"]
     batch = IngestBatch(run_id=run_id, source_slug=slug, offers=[offer])
     result = client.post("/internal/ingest/offers", json=batch.model_dump(mode="json"))
-    assert result.json()["failed"] == 0, result.text
+    body: dict[str, Any] = result.json()
+    return body
+
+
+@pytest.fixture
+def ids(client: TestClient) -> tuple[int, list[int]]:
+    """Ponuda sa dva termina: njen `id` i `id` termina."""
+    result = _ingest(client, _URL)
+    assert result["failed"] == 0, result
     rows = _execute(
         """
         SELECT o.id AS offer_id, d.id FROM offer o JOIN departure d ON d.offer_id = o.id
@@ -144,8 +165,10 @@ def test_adresa_u_putanji_ne_preusmerava(client: TestClient, path: str) -> None:
     assert "location" not in response.headers
 
 
-@pytest.mark.parametrize("url", ["javascript:alert(1)", "//zlo.rs", "ftp://primer.rs/a", "/a"])
-def test_adresa_koja_nije_http_ne_preusmerava(
+@pytest.mark.parametrize(
+    "url", ["javascript:alert(1)", "//zlo.rs", "ftp://soleazur.rs/a", "/a", *FOREIGN_LINKS]
+)
+def test_adresa_van_agencije_ne_preusmerava(
     client: TestClient, ids: tuple[int, list[int]], url: str
 ) -> None:
     offer_id, (first, _) = ids
@@ -154,6 +177,50 @@ def test_adresa_koja_nije_http_ne_preusmerava(
     assert response.status_code == 404
     assert "location" not in response.headers
     assert _clicks(offer_id) == []
+
+
+@pytest.mark.parametrize("url", FOREIGN_LINKS)
+def test_ponuda_sa_tudjim_linkom_se_odbija(
+    client: TestClient, caplog: pytest.LogCaptureFixture, url: str
+) -> None:
+    result = _ingest(client, url)
+    assert (result["created"], result["failed"]) == (0, 1)
+    assert "link ne vodi na sajt agencije" in result["errors"][0]
+    assert any("link ne vodi na sajt agencije" in r.getMessage() for r in caplog.records)
+    assert _execute("SELECT 1 FROM offer WHERE title = 'Klik ponuda'") == []
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["http://soleazur.rs", "https://www.soleazur.rs/a?b=c#d", "https://SoleAzur.rs/vila krf/šta"],
+)
+def test_link_na_domen_agencije_prolazi(client: TestClient, url: str) -> None:
+    assert _ingest(client, url)["failed"] == 0
+
+
+def test_dodatni_domen_izvora(client: TestClient) -> None:
+    url = "https://www.rezervacije-primer.rs/ponuda"
+    change = "UPDATE source SET link_domains = %(domains)s WHERE slug = 'soleazur-grcka'"
+    _execute(change, domains=["rezervacije-primer.rs"])
+    try:
+        assert _ingest(client, url)["failed"] == 0
+        (departure, *_) = _execute(
+            "SELECT d.id FROM departure d JOIN offer o ON o.id = d.offer_id"
+            " WHERE o.title = 'Klik ponuda'"
+        )
+        assert client.get(f"/go/{departure['id']}").headers["location"] == url
+    finally:
+        _execute(change, domains=[])
+    # Kad vlasnik ukloni domen, već upisana ponuda više ne vodi na njega.
+    assert client.get(f"/go/{departure['id']}").status_code == 404
+
+
+@pytest.mark.parametrize(
+    "domain", ["", "https://primer.rs", "primer", "Primer.rs", "primer.rs/", "a.rs b", None]
+)
+def test_neispravan_domen_izvora_ne_moze_da_se_upise(domain: str | None) -> None:
+    with pytest.raises(psycopg.errors.CheckViolation):
+        _execute("UPDATE source SET link_domains = %(d)s::text[]", d=[domain])
 
 
 def test_nepoznat_termin(client: TestClient) -> None:
