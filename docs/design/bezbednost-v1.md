@@ -99,7 +99,7 @@ Veličina: mala je do pola dana, srednja jedan do dva dana.
 | 1 | Poseban korisnik baze za API, bez prava da menja šemu; migracije rade pod drugim | Rupa u API-ju tada ne može da obriše tabele | mala | **urađeno 20.12.2026** (V21) |
 | 2 | Link ponude mora da bude na domenu agencije, pri upisu i u `/go` | Danas prolazi svaki `http(s)` link iz tuđeg HTML-a, pa naš sajt može da odvede na prevaru | mala do srednja | **urađeno 20.12.2026** (V22) |
 | 3 | Dnevna kopija baze van servera, i **probano vraćanje** | Kopija koja nije vraćana nije kopija. Istorija cena (`price_history`, V23) ne može ponovo da se skrepuje: bez kopije je izgubljena zauvek | srednja | skripta i probano vraćanje **urađeni 20.12.2026** ([uputstvo](../KOPIJA-BAZE.md)); **pre objave** ostaju raspored i mesto van servera, uz hosting |
-| 4 | Praćenje grešaka i uzbuna mejlom (Sentry ili slično), bez IP adresa | Danas se kvar vidi samo u logu | mala | pre objave |
+| 4 | Praćenje grešaka i uzbuna mejlom (Sentry ili slično), bez IP adresa | Bez toga se kvar vidi samo u logu | mala | kod je **urađen 20.12.2026** (odeljak 9); **pre objave** ostaju nalog i `SENTRY_DSN` |
 | 5 | Fetcher: najveća veličina odgovora i veza baš ka proverenoj IP adresi | Ogroman odgovor puni memoriju; DNS može da se promeni između provere i veze | srednja | **urađeno 20.12.2026** |
 | 6 | Dva važeća ključa u isto vreme | Zamena ključa bez prekida | mala | posle objave |
 | 7 | HTTPS i tačna adresa posetioca iza proxy-ja (`FORWARDED_ALLOW_IPS` samo za naš web i proxy), `--no-server-header` | Bez toga ograničenje broji proxy kao jednog posetioca, ili veruje lažnom zaglavlju | mala | pre objave, uz hosting |
@@ -114,7 +114,7 @@ Veličina: mala je do pola dana, srednja jedan do dva dana.
 | `robots.txt` i `sitemap.xml` | DA; pre objave zadati `SITE_URL`, bez nje su svi pretraživači odbijeni |
 | Naslov, opis i Open Graph | DA, po strani; slike za deljenje nema |
 | Analitika tek uz pristanak | Analitike još nema; predlog je zadatak 064 |
-| Praćenje grešaka | NE (odeljak 5, stavka 4) |
+| Praćenje grešaka | DELOM: radi kad se zada `SENTRY_DSN`; nalog još ne postoji (odeljak 9) |
 | 404 i 500 bez tehničkih detalja | DA, na srpskom (`apps/web/app/not-found.tsx`, `error.tsx`, `global-error.tsx`) |
 | Kopija baze sa probanim vraćanjem | DELOM: skripta radi i vraćanje je probano; ostaju raspored i mesto van servera (stavka 3) |
 | Način da posetilac prijavi grešku | NE; link u podnožju kad bude kontakt mejl (odeljak 8) |
@@ -142,3 +142,18 @@ Veličina: mala je do pola dana, srednja jedan do dva dana.
 |---|---|---|
 | 1 | Cloudflare ispred sajta, zbog masovnih zahteva? | Da, besplatan plan. Bez captcha provere za posetioce; samo kad napad traje. Plaćeni WAF tek ako se pokaže potreba. Podešava se uz hosting |
 | 2 | Kako posetilac prijavljuje grešku? | Mali link „Javi grešku“ u podnožju, koji otvara mejl. Nije glavna funkcija i ništa se ne čuva u bazi. Čeka kontakt mejl |
+
+## 9. Praćenje grešaka
+
+API i web šalju greške u Sentry ili GlitchTip **samo kad je zadat `SENTRY_DSN`**, svaki svoj. Bez njega se ništa ne šalje. Neispravan DSN obara pokretanje, da se ne bi mislilo da slanje radi.
+
+| | API (`error_reporting.py`) | Web (`lib/errorReporting.ts`) |
+|---|---|---|
+| Šta se šalje | sve što ide u log kao ERROR, pa i uzbune o izvorima | greška pri pravljenju strane, i kad API ne odgovara |
+| Biblioteka | `sentry-sdk` | `@sentry/core`, bez dodataka za pregledač |
+
+* **Događaj se sastavlja iznova od dozvoljenih polja:** vrsta i tekst greške, mesto u kodu, vreme, okruženje. Zahtev, zaglavlja, kolačići, telo i vrednosti promenljivih ne ulaze.
+* **Iz teksta greške** se sklanjaju IP adrese, mejlovi i upit iz adrese, a u API-ju i naši ključevi i lozinka baze. Drugi lični podatak u tekstu greške filter ne bi prepoznao, zato poruke izuzetaka ne smeju da sadrže ono što je posetilac poslao.
+* **Testovi čitaju ono što je zaista poslato** (`test_error_reporting.py`, `errorReporting.test.tsx`).
+* **Greške u pregledaču posetioca se ne šalju.** Pregledač bi slao pravo tom servisu, pa bi servis video IP adresu posetioca.
+* Kad se otvori nalog: u podešavanjima projekta uključiti zabranu čuvanja IP adresa, i servis upisati u politiku privatnosti.
