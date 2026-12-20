@@ -17,7 +17,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from travelcore import safe_logging
 
-from . import db
+from . import db, error_reporting
 from .click.router import router as click_router
 from .config import settings
 from .crawl.router import router as crawl_router
@@ -80,6 +80,7 @@ def create_app() -> FastAPI:
     settings.require_strong_keys()
     safe_logging.install()
     hide_client_addresses()
+    error_reporting.install()
     # Šema nabraja i `/internal/*`, pa je na javnom sajtu nema.
     has_docs = not settings.is_public
     app = FastAPI(

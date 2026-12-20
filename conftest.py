@@ -23,6 +23,8 @@ TEST_DATABASE_URL = (
 API_DATABASE_URL = (
     "postgresql://kudaputujem_api:kudaputujem_api@localhost:5433/kudaputujem_test"
 )
+# Greške iz testova se ne šalju ni kad je DSN u `.env`.
+os.environ["SENTRY_DSN"] = ""
 API_DIR = Path(__file__).resolve().parent / "apps" / "api"
 
 

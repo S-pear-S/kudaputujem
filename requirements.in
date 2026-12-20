@@ -68,6 +68,7 @@ respx==0.23.1
 rich==15.0.0
 ruff==0.16.3
 selectolax==0.4.11
+sentry-sdk==2.78.0
 shellingham==1.5.4
 six==1.17.0
 sqlalchemy==2.0.52

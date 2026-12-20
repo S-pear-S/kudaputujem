@@ -88,6 +88,9 @@ class Settings(BaseSettings):
     alert_channel: Literal["log"] = "log"
     max_offers_per_batch: int = 500
 
+    # Sentry ili GlitchTip (error_reporting.py). Prazno: ništa se ne šalje.
+    sentry_dsn: str = ""
+
     # Najveće telo zahteva. Telo šalje samo skreper, u serijama.
     max_request_bytes: int = 20 * 1024 * 1024
 
