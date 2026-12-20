@@ -128,6 +128,8 @@ class Settings(BaseSettings):
         "GBP": Decimal("138.00"),
         "BAM": Decimal("59.90"),
     }
+    # Uključuje se tek kad vlasnik potvrdi uslove korišćenja sajta NBS (`pricing/nbs.py`).
+    nbs_rates_enabled: bool = False
 
     # Samo za lokalni pregled (docs/PREGLED.md): dan od kog pretraga računa da je danas,
     # jer su termini u fixture-ima prošli. Van baze za pregled API sa ovim ne može da se pokrene.

@@ -175,7 +175,19 @@ Vreme preračuna već nosi `computed_at`.
 valute: `total_rsd`, `per_person_rsd` i tri kolone. Solver se ne pokreće, jer je `total_amount` isti. Upis
 ponude u međuvremenu uzima kurs koji je već u indeksu. Varijanta (c) čita isti kurs.
 
-Korisniku se i dalje prikazuje samo valuta agencije. Preuzimanje kursne liste NBS je poseban zadatak.
+Korisniku se i dalje prikazuje samo valuta agencije.
+
+**Preuzimanje kursa NBS** (`python -m travelapi.pricing.nbs`, zadatak 071) je napravljeno, ali **isključeno** (`NBS_RATES_ENABLED`) dok vlasnik ne potvrdi
+uslove. Provereno 20.12.2026:
+
+* **Odakle:** strana „Званични средњи курс динара“ na `webappcenter.nbs.rs`, bez naloga, jedan zahtev. NBS nudi i CSV i XML, ali se njihova adresa menja sa svakom
+  listom, pa bi bila potrebna dva zahteva. Veb servis NBS-a traži učlanjenje i dostupan je samo pravnim licima i preduzetnicima.
+* **`robots.txt`:** na `webappcenter.nbs.rs` ga nema (404); na `nbs.rs` ova strana nije zabranjena.
+* **Uslovi nisu jednoznačni.** Opšti uslovi sajta: fajlovi se smeju snimati, umnožavati, distribuirati i koristiti komercijalno samo uz prethodnu pisanu
+  saglasnost. Napomena u samom XML fajlu: to je dozvoljeno ako se sadržaj ne menja i izvor se vidljivo navede. Koja važi za nas je pitanje za vlasnika i pravnika.
+* **Raspored:** jednom dnevno, uveče. Ako je današnja lista već u bazi, zahtev se ne šalje. Ponavljanja nema.
+* **Kad nešto ne valja** (nema odgovora, blokada, izmenjena tabela, datum iz budućnosti, ili se EUR, USD, CHF, GBP ili BAM razlikuje više od 10% od poslednjeg
+  poznatog kursa), ne upisuje se ništa. Ostaje prethodni kurs, a bez njega rezervni.
 
 ## 7. C5: CHECK ograničenja nad cenama i terminima [TEH]
 

@@ -106,7 +106,8 @@ Vlasnik: kruska (GitHub `S-pear-S`), student RAF-a, Beograd.
 * Bug u rangiranju dece u solveru (bira po child_price, naplacuje po extra_bed_price), namerno
   prenet iz Kotlina, ceka zaseban commit.
 * `_expire_unseen` u deljenoj bazi deaktivira test ponude iz ranijih krugova (ispravno ponasanje).
-* Kursna lista ima hardkodovanu rezervu; NBS sinhronizacija ne postoji.
+* Kursna lista ima hardkodovanu rezervu. Preuzimanje sa NBS postoji (zadatak 071), ali je iskljuceno dok
+  vlasnik ne potvrdi uslove koriscenja (`docs/design/search-v2.md`, odeljak 6).
 * psycopg 3: bukvalni `%` u SQL-u kroz SQLAlchemy puca (koristi sirov kursor); `%(x)s IS NULL`
   sa None trazi eksplicitan cast.
 
@@ -124,6 +125,7 @@ lint-imports                                         # ocekivano: 3 kept, 0 brok
 cd apps/api && alembic upgrade head                  # jedina staza do baze
 cd apps/api && uvicorn travelapi.app:app --reload --port 8080
 cd apps/api && python -m travelapi.review              # potvrda nejasnih mesta i smestaja; --list samo ispisuje
+cd apps/api && python -m travelapi.pricing.nbs           # kurs NBS, jednom dnevno; iskljuceno bez NBS_RATES_ENABLED
 cd apps/web && npm run dev
 (cd apps/web && npm test && npm run lint && npx tsc --noEmit)
 sh scripts/security.sh                               # tajne, ranjivosti, nesiguran kod, licence; trazi Docker, oko 40 s
