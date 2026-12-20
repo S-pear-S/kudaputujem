@@ -64,6 +64,9 @@ Odgovori na pitanja iz `docs/design/brzina-v1.md`, odeljak 10.
     pokriven, merljivo i sa testovima. Razlog: danasnji AI alati lako nalaze rupe. Stanje i plan: `docs/design/bezbednost-v1.md`.
 24. **Gornja granica obima je oko 100 agencija.** Merenja i dizajn ciljaju 100. Scenario od 300 izvora ostaje samo kao rezerva i nista se ne
     pravi samo zbog njega.
+25. **Ispred sajta stoji Cloudflare Free**, bez captcha provere za posetioce. Podesava se uz hosting.
+26. **Mali link "Javi gresku" (mailto) u podnozju**, kad bude kontakt mejl. Nije glavna funkcija.
+27. **Razvojnu bazu ponovo pravi sam vlasnik** (`docker compose up -d postgres`), da bi slusala samo na ovom racunaru.
 
 ## Prihvaceno po predlogu
 

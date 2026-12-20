@@ -7,7 +7,7 @@
 * **Otvorena SQL injekcija i XSS nisu nađeni.** Nađeno je i ispravljeno deset drugih rupa (odeljak 4).
 * **Provera je jedna komanda:** `sh scripts/security.sh`, oko 40 sekundi. Pada kad nađe tajnu, ranjivu zavisnost, nesiguran kod ili zabranjenu licencu.
 * **Šta ostaje pre objave** piše u odeljku 5, u redovima „pre objave“. Najvažnije: rezervna kopija baze sa probanim vraćanjem.
-* **Od vlasnika** se traže dve odluke (odeljak 8).
+* **Odluke vlasnika** su donete 20.12.2026 (odeljak 8).
 
 ## 2. Model pretnji
 
@@ -117,7 +117,7 @@ Veličina: mala je do pola dana, srednja jedan do dva dana.
 | Praćenje grešaka | NE (odeljak 5, stavka 4) |
 | 404 i 500 bez tehničkih detalja | DA, na srpskom (`apps/web/app/not-found.tsx`, `error.tsx`, `global-error.tsx`) |
 | Kopija baze sa probanim vraćanjem | NE (stavka 3) |
-| Način da posetilac prijavi grešku | NE, odluka u odeljku 8 |
+| Način da posetilac prijavi grešku | NE; link u podnožju kad bude kontakt mejl (odeljak 8) |
 | Pristupačnost WCAG 2.1 AA | NIJE PROVERENO u celini. Pregled ide uz M6, jer se tada menjaju boje i raspored |
 
 ## 7. Alati i licence
@@ -138,7 +138,7 @@ Veličina: mala je do pola dana, srednja jedan do dva dana.
 
 ## 8. Odluke vlasnika
 
-| # | [VLASNIK] Pitanje | Predlog |
+| # | Pitanje | Odluka (ADR 0006, tačke 25 do 27) |
 |---|---|---|
-| 1 | Cloudflare ispred sajta, zbog masovnih zahteva? | Da, besplatan plan. Bez captcha provere za posetioce; samo kad napad traje. Plaćeni WAF tek ako se pokaže potreba |
-| 2 | Kako posetilac prijavljuje grešku? | Link „Prijavi grešku“ koji otvara mejl. Ne čuvamo ništa u bazi. Potreban je kontakt mejl, koji i inače čeka domen |
+| 1 | Cloudflare ispred sajta, zbog masovnih zahteva? | Da, besplatan plan. Bez captcha provere za posetioce; samo kad napad traje. Plaćeni WAF tek ako se pokaže potreba. Podešava se uz hosting |
+| 2 | Kako posetilac prijavljuje grešku? | Mali link „Javi grešku“ u podnožju, koji otvara mejl. Nije glavna funkcija i ništa se ne čuva u bazi. Čeka kontakt mejl |
