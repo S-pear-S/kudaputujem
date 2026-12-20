@@ -115,10 +115,10 @@ class ResponseCache:
             self._checked_at = float("-inf")
             self._drop_all()
 
-    def current_version(self) -> _Version | None:
+    def current_version(self, *, fresh: bool = False) -> _Version | None:
         now = time.monotonic()
         with self._lock:
-            if now - self._checked_at < settings.response_cache_check_seconds:
+            if not fresh and now - self._checked_at < settings.response_cache_check_seconds:
                 return self._version
             self._checked_at = now
         try:

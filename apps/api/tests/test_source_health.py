@@ -264,3 +264,46 @@ def test_nepoznat_kanal_se_odbija_pri_pokretanju() -> None:
 
     with pytest.raises(ValueError, match="alert_channel"):
         Settings(_env_file=None, alert_channel="smtp")  # type: ignore[call-arg, arg-type]
+
+
+def test_kraj_dnevnog_kruga_salje_uzbune_i_vraca_stanje(
+    client: TestClient, sent: list[Alert]
+) -> None:
+    _run("FAILED", 1, error="timeout")
+    for _ in range(2):
+        response = client.post("/internal/health")
+        assert response.status_code == 200
+    states = {state["source_slug"]: state for state in response.json()["sources"]}
+    assert states[_SLUG]["health"] == "FAILING"
+    assert states[_SLUG]["problems"] == ["krug je pao: timeout"]
+    assert [alert.subject for alert in sent] == [f"Izvor {_SLUG}: FAILING"]
+
+
+def test_redosled_dnevnog_kruga(client: TestClient) -> None:
+    """Prvo izvor koji je najduže bez dobrog kruga, bez isključenih."""
+    other = "soleazur-grcka"
+    query = "UPDATE source SET last_success_at = %(at)s::timestamptz WHERE slug = %(slug)s"
+
+    def order() -> list[str]:
+        slugs: list[str] = client.get("/internal/sources").json()["source_slugs"]
+        return slugs
+
+    try:
+        _execute(query, slug=_SLUG, at=_NOW)
+        _execute(query, slug=other, at=_NOW - timedelta(days=1))
+        assert order() == [other, _SLUG]
+        _execute(query, slug=_SLUG, at=None)
+        assert order() == [_SLUG, other]
+        _execute("UPDATE source SET is_enabled = FALSE WHERE slug = %(slug)s", slug=_SLUG)
+        assert order() == [other]
+    finally:
+        for slug in (_SLUG, other):
+            _execute(query, slug=slug, at=None)
+
+
+def test_rute_dnevnog_kruga_traze_kljuc() -> None:
+    from travelapi.app import app
+
+    stranger = TestClient(app)
+    codes = [stranger.get(f"/internal/{path}").status_code for path in ("sources", "cache")]
+    assert [*codes, stranger.post("/internal/health").status_code] == [401] * 3

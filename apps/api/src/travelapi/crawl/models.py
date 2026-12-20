@@ -10,6 +10,28 @@ from __future__ import annotations
 from typing import Any
 
 from pydantic import BaseModel, Field
+from travelcore.enums import SourceHealth
+
+
+class SourcesResponse(BaseModel):
+    source_slugs: list[str]
+
+
+class CacheResponse(BaseModel):
+    """Stanje keša u procesu koji je odgovorio; svaki API proces zagreva svoj."""
+
+    enabled: bool
+    warm: bool
+
+
+class SourceHealthOut(BaseModel):
+    source_slug: str
+    health: SourceHealth
+    problems: list[str]
+
+
+class HealthResponse(BaseModel):
+    sources: list[SourceHealthOut]
 
 
 class StartRunRequest(BaseModel):

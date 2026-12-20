@@ -4,6 +4,57 @@
  */
 
 export interface paths {
+    "/internal/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Enabled Sources */
+        get: operations["enabled_sources_internal_sources_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/cache": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cache State */
+        get: operations["cache_state_internal_cache_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Notify Health */
+        post: operations["notify_health_internal_health_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/internal/runs": {
         parameters: {
             query?: never;
@@ -246,6 +297,16 @@ export interface components {
          * @enum {string}
          */
         BoardType: "RO" | "BB" | "HB" | "FB" | "AI" | "UAI" | "NONE";
+        /**
+         * CacheResponse
+         * @description Stanje keša u procesu koji je odgovorio; svaki API proces zagreva svoj.
+         */
+        CacheResponse: {
+            /** Enabled */
+            enabled: boolean;
+            /** Warm */
+            warm: boolean;
+        };
         /** CheckRunResponse */
         CheckRunResponse: {
             /** Problems */
@@ -466,6 +527,11 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** HealthResponse */
+        HealthResponse: {
+            /** Sources */
+            sources: components["schemas"]["SourceHealthOut"][];
         };
         /** IngestBatch */
         IngestBatch: {
@@ -921,6 +987,24 @@ export interface components {
          * @enum {string}
          */
         SortDirection: "ASC" | "DESC";
+        /**
+         * SourceHealth
+         * @enum {string}
+         */
+        SourceHealth: "OK" | "DEGRADED" | "FAILING" | "DISABLED" | "UNKNOWN";
+        /** SourceHealthOut */
+        SourceHealthOut: {
+            /** Source Slug */
+            source_slug: string;
+            health: components["schemas"]["SourceHealth"];
+            /** Problems */
+            problems: string[];
+        };
+        /** SourcesResponse */
+        SourcesResponse: {
+            /** Source Slugs */
+            source_slugs: string[];
+        };
         /** StartRunRequest */
         StartRunRequest: {
             /** Source Slug */
@@ -1097,6 +1181,66 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    enabled_sources_internal_sources_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourcesResponse"];
+                };
+            };
+        };
+    };
+    cache_state_internal_cache_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CacheResponse"];
+                };
+            };
+        };
+    };
+    notify_health_internal_health_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
     start_run_internal_runs_post: {
         parameters: {
             query?: never;

@@ -123,22 +123,39 @@ class Schedule:
         self._warmed, self._warmed_at = state, started_at
 
 
+# Za koje podatke i dan je spisak poslednji put izračunat u ovom procesu.
+_warmed_for: tuple[Hashable, date] | None = None
+
+
+def _current_state() -> tuple[Hashable, date]:
+    return cache.current_version(), today_in_belgrade()
+
+
+def is_enabled() -> bool:
+    return settings.warm_up_cache and settings.response_cache_seconds > 0
+
+
+def is_warm() -> bool:
+    """Verzija se čita iz baze: odmah posle kruga keš još pamti staru, pa bi izgledao zagrejan."""
+    state = cache.current_version(fresh=True), today_in_belgrade()
+    return _warmed_for == state
+
+
 def _run(stop: threading.Event) -> None:
+    global _warmed_for
     schedule = Schedule(settings.warm_up_quiet_seconds, settings.warm_up_every_seconds)
 
-    def state() -> tuple[Hashable, date]:
-        return cache.current_version(), today_in_belgrade()
-
     def outdated(since: Hashable) -> bool:
-        return stop.is_set() or state() != since
+        return stop.is_set() or _current_state() != since
 
     while not stop.wait(settings.response_cache_check_seconds):
         try:
-            current, started = state(), time.monotonic()
+            current, started = _current_state(), time.monotonic()
             if not schedule.due(current, started):
                 continue
             done = warm_up(current[1], partial(outdated, current))
             schedule.done(current, started)
+            _warmed_for = current
             log.info("Keš zagrejan: %d pretraga za %.0f s", done, time.monotonic() - started)
         except Exception:  # nit mora da preživi svaku grešku, inače zagrevanje tiho prestane
             log.exception("Zagrevanje keša nije uspelo")
@@ -147,7 +164,7 @@ def _run(stop: threading.Event) -> None:
 @contextmanager
 def background_warm_up() -> Iterator[None]:
     """Nit koja radi dok radi API."""
-    if not settings.warm_up_cache or settings.response_cache_seconds <= 0:
+    if not is_enabled():
         yield
         return
     stop = threading.Event()

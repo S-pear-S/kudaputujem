@@ -80,6 +80,15 @@ def find_source(slug: str) -> SourceRow:
     )
 
 
+def enabled_sources() -> list[str]:
+    """Najduže bez dobrog kruga ide prvi: ako se dnevni krug prekine, sutra ne kasni isti izvor."""
+    with db.transaction() as conn:
+        rows = conn.execute(
+            "SELECT slug FROM source WHERE is_enabled ORDER BY last_success_at NULLS FIRST, slug"
+        ).fetchall()
+    return [row["slug"] for row in rows]
+
+
 def start(request: StartRunRequest) -> StartRunResponse:
     source = find_source(request.source_slug)
 

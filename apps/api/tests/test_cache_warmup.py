@@ -230,6 +230,7 @@ def test_api_sam_zagreva_posle_uspesnog_kruga(
     monkeypatch.setattr(settings, "response_cache_check_seconds", 0.05)
     monkeypatch.setattr(settings, "warm_up_quiet_seconds", 0.1)
     monkeypatch.setattr(warmup, "today_in_belgrade", lambda: _TODAY)
+    monkeypatch.setattr(warmup, "_warmed_for", None)
     warmed = list[int]()
     original = warmup.warm_up
 
@@ -247,8 +248,16 @@ def test_api_sam_zagreva_posle_uspesnog_kruga(
             time.sleep(0.05)
 
     run_id = _ingest(client, "Hanioti")
+    def state() -> Any:
+        return client.get("/internal/cache").json()
+
+    assert state() == {"enabled": True, "warm": False}
     with TestClient(app):
         wait_for(1)
+        wait_until_warm = time.monotonic() + 5
+        while not state()["warm"]:
+            assert time.monotonic() < wait_until_warm
+            time.sleep(0.02)
         assert _title(client) == "Ponuda 0"
         _execute("UPDATE offer SET title = 'Iz novog kruga' WHERE title = 'Ponuda 0'")
         finished = client.post(f"/internal/runs/{run_id}/finish", json={"force": True})
@@ -256,3 +265,18 @@ def test_api_sam_zagreva_posle_uspesnog_kruga(
         wait_for(2)
         _execute("UPDATE offer SET title = 'Posle zagrevanja' WHERE title = 'Iz novog kruga'")
         assert _title(client) == "Iz novog kruga"
+
+
+def test_odmah_posle_kruga_kes_nije_zagrejan(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Dnevni krug pita čim završi, a API verziju podataka inače pamti nekoliko sekundi."""
+    from travelapi import warmup
+    from travelapi.config import settings
+
+    monkeypatch.setattr(settings, "response_cache_check_seconds", 60)
+    monkeypatch.setattr(warmup, "_warmed_for", warmup._current_state())
+    assert client.get("/internal/cache").json()["warm"] is True
+    run_id = _ingest(client, "Hanioti")
+    client.post(f"/internal/runs/{run_id}/finish", json={"force": True})
+    assert client.get("/internal/cache").json()["warm"] is False

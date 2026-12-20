@@ -1,5 +1,11 @@
 """Endpointi koje koriste skreperi. Zaštićeni `X-Api-Key` zaglavljem (vidi `travelapi.app`).
 
+Tok dnevnog kruga (`travelscrape daily`):
+    GET  /internal/sources                 -> koji izvori i kojim redom
+    ...runda za svaki izvor...
+    GET  /internal/cache                   -> da li su najčešće pretrage spremne
+    POST /internal/health                  -> uzbune i stanje svih izvora
+
 Tok jedne runde:
     POST /internal/runs                    -> dobija run_id i podešavanja izvora
     POST /internal/runs/{id}/check         -> ceo krug naspram prethodnog, pre upisa
@@ -9,19 +15,51 @@ Tok jedne runde:
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from fastapi import APIRouter
 from travelcore.models import RunMetrics
 
-from . import check, service
+from .. import alerts, warmup
+from . import check, health, service
 from .models import (
+    CacheResponse,
     CheckRunResponse,
     FinishRunRequest,
     FinishRunResponse,
+    HealthResponse,
+    SourceHealthOut,
+    SourcesResponse,
     StartRunRequest,
     StartRunResponse,
 )
 
 router = APIRouter(prefix="/internal", tags=["crawl"])
+
+
+@router.get("/sources")
+def enabled_sources() -> SourcesResponse:
+    return SourcesResponse(source_slugs=service.enabled_sources())
+
+
+@router.get("/cache")
+def cache_state() -> CacheResponse:
+    return CacheResponse(enabled=warmup.is_enabled(), warm=warmup.is_warm())
+
+
+@router.post("/health")
+def notify_health() -> HealthResponse:
+    alerts.notify_all()
+    return HealthResponse(
+        sources=[
+            SourceHealthOut(
+                source_slug=state.slug,
+                health=state.health,
+                problems=[problem.text for problem in state.problems],
+            )
+            for state in health.all_states(datetime.now(UTC))
+        ]
+    )
 
 
 @router.post("/runs")
