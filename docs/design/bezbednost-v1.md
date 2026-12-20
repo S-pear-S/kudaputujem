@@ -6,7 +6,7 @@
 
 * **Otvorena SQL injekcija i XSS nisu nađeni.** Nađeno je i ispravljeno deset drugih rupa (odeljak 4).
 * **Provera je jedna komanda:** `sh scripts/security.sh`, oko 40 sekundi. Pada kad nađe tajnu, ranjivu zavisnost, nesiguran kod ili zabranjenu licencu.
-* **Šta ostaje pre objave** piše u odeljku 5, u redovima „pre objave“. Najvažnije: rezervna kopija baze sa probanim vraćanjem.
+* **Šta ostaje pre objave** piše u odeljku 5, u redovima „pre objave“. Najvažnije: da kopija baze svaki dan ide van servera.
 * **Odluke vlasnika** su donete 20.12.2026 (odeljak 8).
 
 ## 2. Model pretnji
@@ -44,7 +44,7 @@ Stanje: **OK** pokriveno i testirano, **DELOM** radi ali nešto ostaje, **NE** n
 | A05 Injekcija | OK | SQL samo kroz parametre, `ORDER BY` iz enuma: `apps/api/src/travelapi/search/service.py`. `dangerouslySetInnerHTML` se ne koristi. Log: `packages/travelcore/src/travelcore/safe_logging.py` | |
 | A06 Nesiguran dizajn | OK | Rok upita, ograničenje veza i zahteva, izvor radi samo uz dozvolu u bazi (V5) | |
 | A07 Prijava | DELOM | Naloga nema. Dva ključa, proveravaju se pri pokretanju: `apps/api/src/travelapi/config.py` | Zamena ključa traži kratak prekid (6) |
-| A08 Integritet | DELOM | Heševi paketa, sumnjiva cena se označava, migracije su jednosmerne | Kopije baze nema (3) |
+| A08 Integritet | DELOM | Heševi paketa, sumnjiva cena se označava, migracije su jednosmerne | Kopija baze još ne ide sama ni van servera (3) |
 | A09 Log i uzbune | DELOM | Odbijen ključ i greške se loguju, bez IP adrese: `apps/api/src/travelapi/log_privacy.py` | Niko ne dobija uzbunu (4) |
 | A10 Rad u grešci | OK | Posetilac dobija kratku poruku, detalji samo u logu: `apps/api/src/travelapi/errors.py`. Fetcher staje kad `robots.txt` ne može da se pročita | |
 
@@ -98,7 +98,7 @@ Veličina: mala je do pola dana, srednja jedan do dva dana.
 |---|---|---|---|---|
 | 1 | Poseban korisnik baze za API, bez prava da menja šemu; migracije rade pod drugim | Rupa u API-ju tada ne može da obriše tabele | mala | **urađeno 20.12.2026** (V21) |
 | 2 | Link ponude mora da bude na domenu agencije, pri upisu i u `/go` | Danas prolazi svaki `http(s)` link iz tuđeg HTML-a, pa naš sajt može da odvede na prevaru | mala do srednja | **urađeno 20.12.2026** (V22) |
-| 3 | Dnevna kopija baze van servera, i **probano vraćanje** | Kopija koja nije vraćana nije kopija. Istorija cena (`price_history`, V23) ne može ponovo da se skrepuje: bez kopije je izgubljena zauvek | srednja | pre objave |
+| 3 | Dnevna kopija baze van servera, i **probano vraćanje** | Kopija koja nije vraćana nije kopija. Istorija cena (`price_history`, V23) ne može ponovo da se skrepuje: bez kopije je izgubljena zauvek | srednja | skripta i probano vraćanje **urađeni 20.12.2026** ([uputstvo](../KOPIJA-BAZE.md)); **pre objave** ostaju raspored i mesto van servera, uz hosting |
 | 4 | Praćenje grešaka i uzbuna mejlom (Sentry ili slično), bez IP adresa | Danas se kvar vidi samo u logu | mala | pre objave |
 | 5 | Fetcher: najveća veličina odgovora i veza baš ka proverenoj IP adresi | Ogroman odgovor puni memoriju; DNS može da se promeni između provere i veze | srednja | **urađeno 20.12.2026** |
 | 6 | Dva važeća ključa u isto vreme | Zamena ključa bez prekida | mala | posle objave |
@@ -116,7 +116,7 @@ Veličina: mala je do pola dana, srednja jedan do dva dana.
 | Analitika tek uz pristanak | Analitike još nema; predlog je zadatak 064 |
 | Praćenje grešaka | NE (odeljak 5, stavka 4) |
 | 404 i 500 bez tehničkih detalja | DA, na srpskom (`apps/web/app/not-found.tsx`, `error.tsx`, `global-error.tsx`) |
-| Kopija baze sa probanim vraćanjem | NE (stavka 3) |
+| Kopija baze sa probanim vraćanjem | DELOM: skripta radi i vraćanje je probano; ostaju raspored i mesto van servera (stavka 3) |
 | Način da posetilac prijavi grešku | NE; link u podnožju kad bude kontakt mejl (odeljak 8) |
 | Pristupačnost WCAG 2.1 AA | NIJE PROVERENO u celini. Pregled ide uz M6, jer se tada menjaju boje i raspored |
 
