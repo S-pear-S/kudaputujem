@@ -1,9 +1,6 @@
 import { headers } from 'next/headers';
+import { API_BASE_URL } from './config';
 import type { ComparedItem, OfferDetail, SearchParams, SearchResponse } from './types';
-
-// Adresa API-ja. Čita se samo na serveru; forma je dobija kao prop, pa nema NEXT_PUBLIC_
-// varijante. Zato adresa mora da bude dostupna i iz pregledača.
-export const API_BASE_URL = process.env.API_BASE_URL ?? 'http://localhost:8080';
 
 const QUERY_KEYS: Record<keyof SearchParams, true> = {
   destinationId: true,

@@ -5,6 +5,10 @@ import './globals.css';
 
 const geist = Geist({ subsets: ['latin'], variable: '--font-geist-sans' });
 
+// Strana napravljena pri build-u ne može da nosi `nonce`, pa bi joj pregledač odbio skripte
+// (`middleware.ts`).
+export const dynamic = 'force-dynamic';
+
 export const metadata: Metadata = {
   title: {
     default: 'Kuda putujem — pretraga aranžmana srpskih agencija',
