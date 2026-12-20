@@ -13,6 +13,7 @@ import pytest
 from travelcore.enums import PriceSlot, PricingBasis
 
 from travelapi.pricing.occupancy import (
+    ChildPricing,
     OccupancySolver,
     Party,
     PriceOption,
@@ -275,15 +276,9 @@ def test_per_person_per_night_mnozi_sa_brojem_nocenja(solver: OccupancySolver) -
     _assert_money(result.total, "500.00")
 
 
-def test_infant_slot_se_ne_koristi_dete_pada_na_extra_bed_cenu(
-    solver: OccupancySolver,
-) -> None:
-    """PriceSlot.INFANT nema svoje polje u _RoomType —
-    cena objavljena za INFANT slot se tiho ne koristi nigde. Dete bez CHILD
-    bracket-a pada na extra_bed_price kao rezervu (isto pravilo kao za dete van
-    opsega), NE na (mnogo nižu) INFANT cenu od "1" koja postoji u options.
-    2 odrasla (349+349) + dete na extra ležaju po extra_bed_price (299) = 997,
-    ne 349+349+1=699 kao što bi bilo da je INFANT cena greškom uzeta u obzir.
+def test_beba_sa_svojom_cenom_ne_placa_pomocni_lezaj(solver: OccupancySolver) -> None:
+    """Staro 997 (349 + 349 + pomoćni 299), novo 699: cena za bebu se ranije tiho gubila.
+    Promena odobrena uz zadatak 077 (`docs/design/decje-cene-v1.md`, odeljak 5).
     """
     options = [
         _option("1/2+1", 2, 1, PriceSlot.ADULT, "349"),
@@ -292,7 +287,7 @@ def test_infant_slot_se_ne_koristi_dete_pada_na_extra_bed_cenu(
     ]
     result = solver.solve(options, Party(adults=2, child_ages=[1]), nights=7)
     assert result is not None
-    _assert_money(result.total, "997.00")
+    _assert_money(result.total, "699.00")
 
 
 def test_vise_dece_razlicitog_uzrasta_jeftinije_dete_ide_na_extra_lezaj(
@@ -402,3 +397,117 @@ def test_kapacitet_sobe_je_capacity_total(solver: OccupancySolver) -> None:
     """Redovi iste sobe sa različitim ležajevima: zbir najvećih (3 + 1) ne postoji na sajtu."""
     options = [_min_paying("1/3", 3, 0, "100", None), _min_paying("1/3", 2, 1, "100", None)]
     assert solver.solve(options, Party(adults=4, rooms=1), nights=7) is None
+
+
+# ------------------------------------------- deca: pomoćni ležaj, beba, poreklo cene
+
+
+def test_na_pomocni_lezaj_ide_dete_koje_tamo_placa_manje(solver: OccupancySolver) -> None:
+    """Staro 550, novo 450 (zadatak 077). Dete od 5 godina ima cenu 150, a ono od 14 nema svoju, pa
+    plaća pomoćni ležaj 50. Ranije je na pomoćni išlo mlađe (200 + 150 + 200), jer se za starije
+    poredila cena odraslog, a naplaćivao pomoćni ležaj. Sada ide starije: 200 + 50 + 200.
+    """
+    options = [
+        _option("1/2+1", 2, 1, PriceSlot.ADULT, "200"),
+        _option("1/2+1", 2, 1, PriceSlot.EXTRA_BED, "50"),
+        _option("1/2+1", 2, 1, PriceSlot.CHILD, "150", child_from=2, child_to=11),
+    ]
+    result = solver.solve(options, Party(adults=1, child_ages=[5, 14]), nights=7)
+    assert result is not None
+    _assert_money(result.total, "450.00")
+
+
+def _double_with_infant(
+    basis: PricingBasis = PricingBasis.PER_PERSON_PER_STAY,
+) -> list[PriceOption]:
+    return [
+        _option("1/2", 2, 0, PriceSlot.ADULT, "200", basis=basis),
+        _option("1/2", 2, 0, PriceSlot.INFANT, "10", basis=basis, child_from=0, child_to=1),
+    ]
+
+
+def test_beba_ne_zauzima_lezaj_u_dvokrevetnoj(solver: OccupancySolver) -> None:
+    result = solver.solve(_double_with_infant(), Party(adults=2, child_ages=[1]), nights=7)
+    assert result is not None
+    _assert_money(result.total, "410.00")  # ranije: nema cene
+    assert result.rooms[0].child_ages == (1,)
+    assert result.child_pricing is ChildPricing.PRICE_LIST
+
+
+def test_cena_bebe_po_noci(solver: OccupancySolver) -> None:
+    options = _double_with_infant(PricingBasis.PER_PERSON_PER_NIGHT)
+    result = solver.solve(options, Party(adults=2, child_ages=[0]), nights=7)
+    assert result is not None
+    _assert_money(result.total, "2870.00")  # (200 + 200 + 10) x 7
+
+
+@pytest.mark.parametrize(
+    "child_ages",
+    [
+        [2],  # nije više beba
+        [0, 1],  # jedna beba bez ležaja po sobi; druga mora na ležaj, a nema ga
+    ],
+)
+def test_dvokrevetna_nema_mesta(solver: OccupancySolver, child_ages: list[int]) -> None:
+    party = Party(adults=2, child_ages=child_ages, rooms=1)
+    assert solver.solve(_double_with_infant(), party, nights=7) is None
+
+
+def test_beba_bez_objavljene_cene_i_dalje_zauzima_lezaj(solver: OccupancySolver) -> None:
+    options = [_option("1/2", 2, 0, PriceSlot.ADULT, "200")]
+    assert solver.solve(options, Party(adults=2, child_ages=[1]), nights=7) is None
+
+
+def test_beba_ne_popunjava_plativo_mesto(solver: OccupancySolver) -> None:
+    options = [
+        _min_paying("1/3+1", 3, 1, "100", 4),
+        _option("1/3+1", 3, 1, PriceSlot.INFANT, "0", child_from=0, child_to=1),
+    ]
+    result = solver.solve(options, Party(adults=3, child_ages=[1]), nights=7)
+    assert result is not None
+    _assert_money(result.total, "400.00")  # troje plaća četiri mesta, kao i bez bebe
+
+
+def test_beba_u_apartmanu_koji_se_placa_ceo(solver: OccupancySolver) -> None:
+    options = [
+        _option("A2/4", 2, 0, PriceSlot.UNIT, "60", basis=PricingBasis.PER_UNIT_PER_NIGHT),
+        _option("A2/4", 2, 0, PriceSlot.INFANT, "15", child_from=0, child_to=1),
+    ]
+    result = solver.solve(options, Party(adults=2, child_ages=[1]), nights=7)
+    assert result is not None
+    _assert_money(result.total, "435.00")  # 60 x 7 + 15
+
+
+@pytest.mark.parametrize(
+    ("child_amount", "party", "expected"),
+    [
+        ("100", Party(adults=3), None),
+        ("100", Party(adults=3, child_ages=[5]), ChildPricing.PRICE_LIST),
+        ("0", Party(adults=3, child_ages=[5]), ChildPricing.PRICE_LIST),
+        # Na osnovnom ležaju dečja cena ne važi, iako postoji.
+        ("100", Party(adults=2, child_ages=[5]), ChildPricing.AS_ADULT),
+        ("100", Party(adults=2, child_ages=[5, 7]), ChildPricing.AS_ADULT),
+        # Van uzrasta.
+        ("100", Party(adults=3, child_ages=[15]), ChildPricing.AS_ADULT),
+        # Agencija kaže da deca plaćaju kao odrasli: i to je njena cena.
+        ("200", Party(adults=2, child_ages=[5]), ChildPricing.PRICE_LIST),
+        # Dve sobe: dovoljno je jedno dete.
+        ("100", Party(adults=5, child_ages=[5, 5]), ChildPricing.AS_ADULT),
+    ],
+)
+def test_poreklo_decje_cene(
+    solver: OccupancySolver, child_amount: str, party: Party, expected: ChildPricing | None
+) -> None:
+    options = [
+        _option("1/3+1", 3, 1, PriceSlot.ADULT, "200"),
+        _option("1/3+1", 3, 1, PriceSlot.CHILD, child_amount, child_from=2, child_to=11),
+    ]
+    result = solver.solve(options, party, nights=7)
+    assert result is not None
+    assert result.child_pricing is expected
+
+
+def test_cela_jedinica_ne_pretpostavlja_nista_o_detetu(solver: OccupancySolver) -> None:
+    result = solver.solve(_apartment_pricing(), Party(adults=2, child_ages=[5]), nights=7)
+    assert result is not None
+    assert result.child_pricing is ChildPricing.PRICE_LIST

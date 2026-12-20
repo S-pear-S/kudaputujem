@@ -1,7 +1,7 @@
 """Raspoređuje putnike po sobama tako da ukupna cena bude najmanja.
 
 Ponašanje je utvrđeno testovima (`tests/test_occupancy.py`), uključujući poznate zamke —
-vidi napomene uz `_room_cost` i `key` u `_best` niže.
+vidi napomenu uz `key` u `_best` niže.
 Ne "popravljaj" ništa ovde bez razgovora (CLAUDE.md pravilo 9).
 
 Ovo je centralni algoritam domena. Agencija ne objavljuje "cenu za 4 osobe" nego
@@ -17,10 +17,16 @@ grupu putnika mora izračunati.
 3. **Dečja cena važi za POMOĆNI ležaj.** Srpski cenovnici pišu "1/2+1 dete 2-11: 199",
    što se odnosi na treći ležaj. Dete u osnovnom ležaju plaća kao odrasla osoba.
    Ovo je namerno konzervativno: radije precenimo nego da prikažemo nižu cenu od stvarne.
-4. **Deca sa najvećim popustom idu prva na pomoćne ležaje.**
+4. **Na pomoćne ležaje prvo idu deca, i to ona koja tamo plaćaju najmanje.** Dete bez svoje cene
+   plaća pomoćni ležaj po njegovoj ceni.
 5. **Apartmani (`UNIT`) se plaćaju celi**, bez obzira na broj gostiju, do kapaciteta.
 6. **Kad agencija navodi najmanji broj plativih osoba (`min_paying`)**, a u sobi je manje
    gostiju, razlika se doplaćuje po ceni odraslog.
+7. **Beba sa objavljenom cenom (`INFANT`) ne zauzima ležaj**, ni plativo mesto. Najviše jedna
+   po sobi, jer agencije retko kažu za više; sledeća beba se računa kao dete.
+
+`Solution.child_pricing` kaže da li je cena za svu decu od agencije ili je neko dete računato kao
+odrasli (`docs/design/search-v2.md`, 5.2).
 
 ## Šta NE znamo
 
@@ -43,6 +49,7 @@ import itertools
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
+from enum import StrEnum
 
 from travelcore.enums import PriceSlot, PricingBasis
 
@@ -110,6 +117,10 @@ class Party:
 # --------------------------------------------------------------------------- izlaz
 
 
+class ChildPricing(StrEnum):
+    PRICE_LIST = "PRICE_LIST"  # cena za svu decu je od agencije
+    AS_ADULT = "AS_ADULT"  # bar jedno dete je računato kao odrasli
+
 @dataclass(frozen=True)
 class RoomAssignment:
     room_code: str
@@ -117,6 +128,8 @@ class RoomAssignment:
     adults: int
     child_ages: tuple[int, ...]
     amount: Decimal
+    #: Bar jedno dete u sobi plaća cenu za odraslog, a agencija to nije rekla.
+    child_as_adult: bool = False
 
 
 @dataclass(frozen=True)
@@ -128,6 +141,15 @@ class Solution:
     @property
     def room_count(self) -> int:
         return len(self.rooms)
+
+    @property
+    def child_pricing(self) -> ChildPricing | None:
+        """`None` kad nema dece."""
+        if not any(room.child_ages for room in self.rooms):
+            return None
+        if any(room.child_as_adult for room in self.rooms):
+            return ChildPricing.AS_ADULT
+        return ChildPricing.PRICE_LIST
 
     def per_person(self, party_size: int) -> Decimal:
         if party_size <= 0:
@@ -218,14 +240,27 @@ class _RoomType:
     unit_per_night: bool
     person_per_night: bool
     child_brackets: tuple[_ChildBracket, ...]
+    infant_brackets: tuple[_ChildBracket, ...]
 
     @property
     def capacity_extra(self) -> int:
         return self.capacity_total - self.capacity_adults
 
     def child_price(self, age: int) -> Decimal | None:
-        matching = [b.amount for b in self.child_brackets if b.age_from <= age <= b.age_to]
-        return min(matching, default=None)
+        return _bracket_price(self.child_brackets, age)
+
+    def infant_price(self, age: int) -> Decimal | None:
+        return _bracket_price(self.infant_brackets, age)
+
+
+def _bracket_price(brackets: tuple[_ChildBracket, ...], age: int) -> Decimal | None:
+    return min((b.amount for b in brackets if b.age_from <= age <= b.age_to), default=None)
+
+
+@dataclass(frozen=True)
+class _RoomCost:
+    amount: Decimal
+    child_as_adult: bool
 
 
 @dataclass(frozen=True)
@@ -243,6 +278,20 @@ def _capacity_total(group: list[PriceOption], capacity_adults: int) -> int:
     return capacity_adults + max(max(o.capacity_extra for o in group), 0)
 
 
+def _brackets(
+    group: list[PriceOption], slot: PriceSlot, default_to: int
+) -> tuple[_ChildBracket, ...]:
+    return tuple(
+        _ChildBracket(
+            age_from=o.child_age_from if o.child_age_from is not None else 0,
+            age_to=o.child_age_to if o.child_age_to is not None else default_to,
+            amount=o.amount,
+        )
+        for o in group
+        if o.slot == slot
+    )
+
+
 def _build_room_types(options: list[PriceOption]) -> list[_RoomType]:
     groups: dict[str, list[PriceOption]] = {}
     for option in options:
@@ -252,15 +301,6 @@ def _build_room_types(options: list[PriceOption]) -> list[_RoomType]:
     for code, group in groups.items():
         capacity_adults = max(max(o.capacity_adults for o in group), 1)
         name = next((o.room_name for o in group if o.room_name is not None), None)
-        child_brackets = tuple(
-            _ChildBracket(
-                age_from=o.child_age_from if o.child_age_from is not None else 0,
-                age_to=o.child_age_to if o.child_age_to is not None else 11,
-                amount=o.amount,
-            )
-            for o in group
-            if o.slot == PriceSlot.CHILD
-        )
         room_types.append(
             _RoomType(
                 code=code,
@@ -287,7 +327,8 @@ def _build_room_types(options: list[PriceOption]) -> list[_RoomType]:
                 person_per_night=any(
                     o.slot != PriceSlot.UNIT and o.pricing_basis.per_night for o in group
                 ),
-                child_brackets=child_brackets,
+                child_brackets=_brackets(group, PriceSlot.CHILD, default_to=11),
+                infant_brackets=_brackets(group, PriceSlot.INFANT, default_to=1),
             )
         )
     return room_types
@@ -295,8 +336,31 @@ def _build_room_types(options: list[PriceOption]) -> list[_RoomType]:
 
 def _room_cost(
     room_type: _RoomType, adults: int, child_ages: list[int], nights: int
-) -> Decimal | None:
+) -> _RoomCost | None:
     """Cena smeštanja tačno ovih ljudi u jednu sobu datog tipa, ili `None` ako ne može."""
+    best = _beds_cost(room_type, adults, child_ages, nights)
+    # pravilo 7: beba može i bez ležaja, ako je tako jeftinije ili drugačije ne staje
+    for age in set(child_ages):
+        infant_price = room_type.infant_price(age)
+        if infant_price is None:
+            continue
+        others = list(child_ages)
+        others.remove(age)
+        rest = _beds_cost(room_type, adults, others, nights)
+        if rest is None:
+            continue
+        if room_type.person_per_night:
+            infant_price *= Decimal(nights)
+        amount = rest.amount + infant_price
+        if best is None or amount < best.amount:
+            best = _RoomCost(amount, rest.child_as_adult)
+    return best
+
+
+def _beds_cost(
+    room_type: _RoomType, adults: int, child_ages: list[int], nights: int
+) -> _RoomCost | None:
+    """Cena kad svako od ovih ljudi ima svoj ležaj."""
     occupants = adults + len(child_ages)
     if adults < 1:  # pravilo 1
         return None
@@ -305,8 +369,8 @@ def _room_cost(
 
     if room_type.unit_price is not None:  # pravilo 5
         if room_type.unit_per_night:
-            return room_type.unit_price * Decimal(nights)
-        return room_type.unit_price
+            return _RoomCost(room_type.unit_price * Decimal(nights), child_as_adult=False)
+        return _RoomCost(room_type.unit_price, child_as_adult=False)
 
     adult_price = room_type.adult_price
     if adult_price is None:
@@ -325,17 +389,12 @@ def _room_cost(
         room_type.extra_bed_price if room_type.extra_bed_price is not None else adult_price
     )
 
-    def _child_key(age: int) -> Decimal:
+    def price_on_extra(age: int) -> Decimal:
         price = room_type.child_price(age)
-        return price if price is not None else adult_price
+        return price if price is not None else extra_bed_price
 
-    # pravilo 4: deca sa najvećim popustom prva na pomoćne ležaje.
-    #
-    # POZNATA GREŠKA (ne popravljati usput, vidi docs/ISTORIJA.md): redosled se bira po
-    # child_price (ili adult_price kao rezervi), ali se NAPLAĆUJE po extra_bed_price. Kad je
-    # extra_bed_price < adult_price, pohlepan izbor po child_price nije nužno optimalan po
-    # stvarnoj naplati. Popravka ide u zaseban commit.
-    ranked = sorted(child_ages, key=_child_key)
+    # pravilo 4: bira se po istoj ceni po kojoj se i naplaćuje
+    ranked = sorted(child_ages, key=price_on_extra)
     children_on_extra = ranked[: min(len(ranked), extra_slots)]
     children_in_base = ranked[len(children_on_extra) :]
 
@@ -346,9 +405,7 @@ def _room_cost(
 
     cost = adult_price * adults_in_base + extra_bed_price * adults_on_extra
 
-    for age in children_on_extra:
-        price = room_type.child_price(age)
-        cost += price if price is not None else extra_bed_price
+    cost += sum((price_on_extra(age) for age in children_on_extra), Decimal(0))
     # pravilo 3: dete u osnovnom ležaju plaća kao odrasla osoba
     cost += adult_price * len(children_in_base)
 
@@ -363,7 +420,11 @@ def _room_cost(
     if room_type.person_per_night:
         cost *= Decimal(nights)
 
-    return cost
+    # Cena deteta jednaka ceni odraslog znači da je agencija rekla da deca plaćaju isto.
+    child_as_adult = any(room_type.child_price(age) is None for age in children_on_extra) or any(
+        room_type.child_price(age) != adult_price for age in children_in_base
+    )
+    return _RoomCost(cost, child_as_adult)
 
 
 @functools.cache
@@ -407,14 +468,14 @@ def _make_best(
 
     # `_room_cost(room_type, adults, child_ages, nights)` zavisi samo od
     # (kod sobe, broj odraslih, MULTISKUP uzrasta dece — redosled ne menja
-    # cenu, `_room_cost` i sam sortira po `_child_key`) jer je `nights` ovde
+    # cenu, `_room_cost` ih i sam sortira) jer je `nights` ovde
     # konstantno. Izmereno (poruka 14): 305 jedinstvenih ključeva od 34.382
     # poziva u najgorem slučaju, ~99% računanja je bilo ponavljanje iste
     # kombinacije. Keš je po pozivu `solve()` (fresh dict), isti obrazac
     # skupljanja kao `memo` iznad (izmena 3).
-    room_cost_cache: dict[tuple[str, int, tuple[int, ...]], Decimal | None] = {}
+    room_cost_cache: dict[tuple[str, int, tuple[int, ...]], _RoomCost | None] = {}
 
-    def cost_of(room_type: _RoomType, adults: int, child_ages: list[int]) -> Decimal | None:
+    def cost_of(room_type: _RoomType, adults: int, child_ages: list[int]) -> _RoomCost | None:
         key = (room_type.code, adults, tuple(sorted(child_ages)))
         if key in room_cost_cache:
             return room_cost_cache[key]
@@ -448,6 +509,8 @@ def _make_best(
             max_adults_here = min(adults, room_type.capacity_total)
             for take_adults in range(1, max_adults_here + 1):
                 free_slots = room_type.capacity_total - take_adults
+                if room_type.infant_brackets:
+                    free_slots += 1  # beba bez ležaja
                 for combo in _child_combinations(counts, free_slots):
                     ages: list[int] = []
                     for i, take in enumerate(combo):
@@ -458,7 +521,7 @@ def _make_best(
                         remaining = tuple(counts[i] - combo[i] for i in range(len(counts)))
                         sub = best(adults - take_adults, remaining, rooms_used + 1)
                         if sub.cost < _UNSOLVABLE:
-                            total = cost + sub.cost
+                            total = cost.amount + sub.cost
                             if total < best_cost:
                                 best_cost = total
                                 best_rooms = [
@@ -470,7 +533,8 @@ def _make_best(
                                         # Zaokruženo OVDE, po sobi — total iznad ostaje
                                         # nezaokružen kroz rekurziju. Zbir cena po sobama
                                         # zato ne mora biti jednak ukupnoj ceni. Nije bug.
-                                        amount=cost.quantize(_CENTS, rounding=ROUND_HALF_UP),
+                                        amount=cost.amount.quantize(_CENTS, rounding=ROUND_HALF_UP),
+                                        child_as_adult=cost.child_as_adult,
                                     ),
                                     *sub.rooms,
                                 ]
