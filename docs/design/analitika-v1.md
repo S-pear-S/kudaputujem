@@ -1,6 +1,6 @@
-# Meni „Analitika“: cene, klikovi i ponude kroz vreme
+# Meni „Cene i trendovi“: cene, klikovi i ponude kroz vreme
 
-Status: predlog, čeka pregled. Nema koda. 20. decembra 2026.
+Status: vlasnik je odlučio 20. decembra 2026. (odeljak 6; ADR 0006, tačke 28 i 29). Koda još nema, osim beleženja istorije cena.
 
 Ovo je javna strana sa podacima o ponudama, u gornjoj traci i van glavnog puta ([0006](../decisions/0006-odluke-prikaz-i-osvezavanje.md), tačke 16 i 17). Nije analitika posetilaca sa kolačićima (I1 u [funkcije-v1.md](funkcije-v1.md)) i od nje ne zavisi.
 
@@ -8,27 +8,27 @@ Ovo je javna strana sa podacima o ponudama, u gornjoj traci i van glavnog puta (
 
 ## 1. Ukratko
 
-* **Pet od osam stavki može iz podataka koje već čuvamo.** Grafikon cene, oznaka „niska ili visoka“ i spisak pojeftinjenja traže istoriju cena, a nje danas nema.
+* **Pet od osam stavki može iz podataka koje već čuvamo.** Grafikon cene, oznaka „niska ili visoka“ i spisak pojeftinjenja traže istoriju cena, koja se beleži tek od 20.12.2026.
 * **Istorija mora da se beleži od prvog živog kruga** (S0). To je jedini deo koji ne može da čeka, jer se propušteni dani ne mogu nadoknaditi.
-* **Predlog za prvu verziju:** najjeftiniji termini, cena po odredištu i mesecu, broj agencija i ponuda, i nove ponude. Grafikoni dolaze kad se skupi bar 30 dana.
+* **Prva verzija, kad bude bar pet živih agencija:** cena po odredištu i mesecu, broj agencija i ponuda, nove ponude, i najklikanije ponude tek od 10 klikova. Grafikoni dolaze kad se skupi bar 30 dana, i to u meniju.
 * **Ništa se ne predviđa.** Strana kaže šta je bilo, ne šta će biti i ne savetuje kada kupiti.
 * **Danas bi strana bila skoro prazna:** postoje samo dva izvora i sačuvane stranice. Ima smisla tek sa živim krugovima i više agencija.
 
 ## 2. Sadržaj
 
-| # | Stavka | Odakle podaci | Imamo li ih | Veličina | [VLASNIK]: ulazi li? Predlog |
+| # | Stavka | Odakle podaci | Imamo li ih | Veličina | Ulazi li (odluka vlasnika) |
 |---|---|---|---|---|---|
-| S1 | Najjeftiniji termini po odredištu | `departure_price_index`, `departure` | da | 2 | da, prva verzija |
+| S1 | Najjeftiniji termini po odredištu | `departure_price_index`, `departure` | da | 2 | **ne** |
 | S2 | Uobičajena cena po odredištu i mesecu polaska | isto | da, trenutno stanje | 3 | da, prva verzija |
 | S3 | Broj agencija i ponuda po odredištu | `offer`, `destination` | da | 1 | da, prva verzija |
 | S4 | Nove ponude | `offer.first_seen_at` | da, uz pravilo iz 3.4 | 1 | da, prva verzija |
-| S5 | Najklikanije ponude i odredišta, 30 dana | `offer_click` | da, kad bude poseta | 2 | da, ali tek kad bude dovoljno klikova (3.5) |
-| S6 | Cena termina kroz vreme, grafikon | istorija cena | **ne** | 3 | da, posle 30 dana beleženja; na strani ponude, ne u meniju |
+| S5 | Najklikanije ponude i odredišta, 30 dana | `offer_click` | da, kad bude poseta | 2 | prva verzija, samo ponude; prikazuje se tek od 10 klikova u 30 dana (3.5) |
+| S6 | Cena termina kroz vreme, grafikon | istorija cena | **ne** | 3 | kasnije, posle 30 dana beleženja; samo u meniju, **ne na strani ponude** |
 | S7 | Da li je cena niska, uobičajena ili visoka | istorija cena, ili S2 | **ne** za istoriju | 2 | kasnije, posle S6 |
 | S8 | Najveća pojeftinjenja u poslednjih 7 dana | istorija cena | **ne** | 2 | kasnije, posle S6 |
 | S0 | Beleženje istorije cena, bez prikaza [TEH] | upis ponude | **da** | 3 | urađeno ([istorija-cena-v1.md](istorija-cena-v1.md)) |
 
-Uz prvu verziju ide i 2 zadatka za samu stranu, meni i keš. Ukupno za S1 do S4: oko 9 zadataka.
+Uz prvu verziju ide i 2 zadatka za samu stranu, meni i keš. Ukupno za S2 do S5: oko 9 zadataka.
 
 ## 3. Pravila po stavkama
 
@@ -50,7 +50,9 @@ Zadatak traži prosečnu cenu. Predlog je **srednja vrednost po redu (medijana)*
 * Ispod 5 ponuda od bar 2 agencije broj se ne prikazuje, nego piše „premalo ponuda“.
 * Odredište obuhvata i mesta ispod sebe, kao u pretrazi: Sitonija uključuje Sarti.
 
-### 3.3 Najjeftiniji termini (S1)
+### 3.3 Najjeftiniji termini (S1): ne ulazi
+
+Odluka vlasnika; pravila ostaju samo kao zapis.
 
 * Jedan red po ponudi, sa ukupnom cenom i linkom na stranicu ponude. Redosled je po ceni po osobi i noći.
 * Bez odredišta bi spisak bio pun najkraćih i najbližih putovanja, pa se odredište prvo bira.
@@ -75,7 +77,7 @@ Zadatak traži prosečnu cenu. Predlog je **srednja vrednost po redu (medijana)*
 * **Trajanje jedne cene:** pamti se od kada do kada je važila. Dan kada krug nije uspeo ostaje praznina na grafikonu, a ne ravna linija.
 * **Ispravka adaptera:** zapis nosi oznaku da se promenio naš način čitanja, a ne cena. Takva promena se ne crta kao pojeftinjenje.
 * **Grafikon (S6):** stepenasta linija za poslednjih 60 dana, samo za izabrani termin. Pored njega ista tabela u tekstu, za čitače ekrana.
-* **Gde stoji:** na stranici ponude, jer tamo posetilac odlučuje. U meniju je samo primer i objašnjenje.
+* **Gde stoji:** samo u meniju, ne na stranici ponude (odluka vlasnika).
 * **Po smeštaju:** tek kad postoji stranica hotela (U3 u [uzori-v1.md](uzori-v1.md)), po agenciji i za isti termin.
 * **Pojeftinjenja (S8):** samo kad je isti termin, ista soba i ista usluga. Popust koji agencija sama ističe nije dokaz da je cena pala.
 
@@ -105,18 +107,18 @@ Opis uzora je iz zadatka; njihove strane ovde nisu ponovo proveravane. Jedna raz
 * **Strane:** `/analitika`, a izbor odredišta stoji u adresi, kao u pretrazi. Sve radi i bez JavaScript-a.
 * **Brzina:** brojevi se menjaju samo posle kruga, pa se računaju jednom i čuvaju u postojećem kešu. Strana ne sme da uspori pretragu.
 * **Grafikon** se crta na serveru kao SVG, bez nove biblioteke. CSP to dozvoljava.
-* **Telefon:** gornja traka danas krije linkove na uskom ekranu, pa se „Analitika“ tamo ne bi videla. Rešava se uz M6; do tada link stoji i u podnožju.
+* **Telefon:** gornja traka danas krije linkove na uskom ekranu, pa se „Cene i trendovi“ tamo ne bi videlo. Rešava se uz M6; do tada link stoji i u podnožju.
 * **Lični podaci:** nema ih. Klikovi nemaju oznaku posetioca, pa baner za pristanak za ovu stranu nije potreban.
 * **Rast baze:** zavisi od toga koliko se često cene menjaju, a to još nije izmereno. Meri se u prvih nekoliko nedelja, pa se odlučuje da li se stari zapisi proređuju.
 
 ## 6. Odluke i redosled
 
-| # | [VLASNIK] Pitanje | Predlog |
+| # | Pitanje | Odluka vlasnika, 20.12.2026 |
 |---|---|---|
-| 1 | Koje stavke ulaze u prvu verziju? | S1, S2, S3 i S4 |
-| 2 | Kada se prikazuju klikovi (S5)? | Kad neka ponuda dostigne 10 klikova u 30 dana |
-| 3 | Grafikon cene na strani ponude, a ne u meniju? | Da |
-| 4 | Oznaka „niska, uobičajena, visoka“ (S7)? | Da, kasnije, i samo prema istoriji istog termina |
-| 5 | Ime menija? | „Cene i trendovi“. „Analitika“ posetioca podseća na praćenje i meša se sa banerom za kolačiće |
+| 1 | Koje stavke ulaze u prvu verziju? | S2, S3, S4 i S5; S1 ne ulazi |
+| 2 | Kada se prikazuju klikovi (S5)? | Tek od 10 klikova u 30 dana |
+| 3 | Grafikon cene na strani ponude, a ne u meniju? | **Ne**, samo u meniju |
+| 4 | Oznaka „niska, uobičajena, visoka“ (S7)? | Kasnije |
+| 5 | Ime menija? | „Cene i trendovi“ |
 
-**Redosled:** S0 pre prvog živog kruga; S1 do S4 kad bude bar pet živih agencija; S5 posle objave; S6 posle 30 dana beleženja; S7 i S8 posle S6.
+**Redosled:** S0 pre prvog živog kruga; S2 do S5 kad bude bar pet živih agencija; S6 posle 30 dana beleženja; S7 i S8 posle S6.

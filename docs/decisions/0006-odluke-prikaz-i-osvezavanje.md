@@ -68,6 +68,17 @@ Odgovori na pitanja iz `docs/design/brzina-v1.md`, odeljak 10.
 26. **Mali link "Javi gresku" (mailto) u podnozju**, kad bude kontakt mejl. Nije glavna funkcija.
 27. **Razvojnu bazu ponovo pravi sam vlasnik** (`docker compose up -d postgres`), da bi slusala samo na ovom racunaru.
 
+## Dopuna o analitici i kursu, 20.12.2026
+
+28. **Meni u gornjoj traci se zove "Cene i trendovi"** (tacka 16). Prva verzija se pravi kad bude bar 5 zivih agencija i ima:
+    * cenu po odredistu i mesecu (medijana);
+    * broj agencija i ponuda po odredistu, i nove ponude;
+    * najklikanije ponude, tek od 10 klikova u 30 dana.
+
+    Najjeftiniji termini ne ulaze. Oznaka "niska, uobicajena, visoka" dolazi kasnije.
+29. **Grafikon cene nije na strani ponude.** Analitika je samo u meniju.
+30. **Kurs je rezervni** dok pravnik ne potvrdi uslove NBS; `NBS_RATES_ENABLED` ostaje iskljuceno.
+
 ## Prihvaceno po predlogu
 
 Ostali predlozi iz tabela odluka u ta tri dokumenta, medju njima:
