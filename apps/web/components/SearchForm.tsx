@@ -2,7 +2,7 @@
 
 import { Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { currentIds } from '@/lib/compare';
 import { TRANSPORT_MODES, oneOf, refinementsOf } from '@/lib/refinements';
 import type { SearchParams, TransportMode } from '@/lib/types';
@@ -13,6 +13,7 @@ import PaxSelector from './PaxSelector';
 // rezultata (components/ResultControls.tsx).
 
 const MAX_ADULTS = 8;
+const LABEL = 'block text-xs font-medium text-slate-500 mb-1';
 
 /** Vrednost dolazi iz adrese stranice, pa može da bude bilo šta. */
 function adultsOf(value: string | undefined): number {
@@ -34,6 +35,7 @@ interface Props {
 
 export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName = '' }: Props) {
   const router = useRouter();
+  const id = useId();
   const [destination, setDestination] = useState<DestinationValue>({
     text: destinationName,
     chosen: chosenIn(defaults),
@@ -46,11 +48,12 @@ export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName 
     oneOf(TRANSPORT_MODES, defaults.transportMode, 'AGENCY'),
   );
 
-  function handleSubmit(e: React.FormEvent) {
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (destination.chosen === null && destination.text.trim() !== '') {
       // Inače bi pretraga prošla kroz sva mesta kao da ništa nije upisano.
       setDestinationError(true);
+      e.currentTarget.querySelector<HTMLInputElement>('[role=combobox]')?.focus();
       return;
     }
     // Nova pretraga ne briše sortiranje i filtere izabrane na stranici rezultata.
@@ -75,13 +78,14 @@ export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName 
         <DestinationInput
           apiBaseUrl={apiBaseUrl}
           value={destination}
+          errorId={destinationError ? `${id}-error` : undefined}
           onChange={(v) => {
             setDestination(v);
             setDestinationError(false);
           }}
         />
         {destinationError && (
-          <p role="alert" className="mt-1 text-xs text-red-600">
+          <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-red-600">
             Izaberite mesto ili smeštaj sa liste, ili obrišite polje.
           </p>
         )}
@@ -90,8 +94,11 @@ export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName 
       {/* Red 2: datumi */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
-          <label className="block text-xs font-medium text-slate-500 mb-1">Od</label>
+          <label htmlFor={`${id}-from`} className={LABEL}>
+            Od<span className="sr-only"> datuma polaska</span>
+          </label>
           <input
+            id={`${id}-from`}
             type="date"
             value={dateFrom}
             onChange={(e) => setDateFrom(e.target.value)}
@@ -99,8 +106,11 @@ export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName 
           />
         </div>
         <div>
-          <label className="block text-xs font-medium text-slate-500 mb-1">Do</label>
+          <label htmlFor={`${id}-to`} className={LABEL}>
+            Do<span className="sr-only"> datuma polaska</span>
+          </label>
           <input
+            id={`${id}-to`}
             type="date"
             value={dateTo}
             min={dateFrom}
@@ -113,12 +123,17 @@ export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName 
       {/* Red 3: putnici i prevoz */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
-          <label className="block text-xs font-medium text-slate-500 mb-1">Putnici</label>
-          <PaxSelector value={adults} onChange={setAdults} />
+          <label id={`${id}-pax-label`} htmlFor={`${id}-pax`} className={LABEL}>
+            Putnici
+          </label>
+          <PaxSelector id={`${id}-pax`} value={adults} onChange={setAdults} />
         </div>
         <div>
-          <label className="block text-xs font-medium text-slate-500 mb-1">Prevoz</label>
+          <label htmlFor={`${id}-transport`} className={LABEL}>
+            Prevoz
+          </label>
           <select
+            id={`${id}-transport`}
             value={transportMode}
             onChange={(e) => setTransportMode(e.target.value as TransportMode)}
             className="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:border-blue-500"

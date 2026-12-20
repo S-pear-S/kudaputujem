@@ -25,9 +25,17 @@ export default function ResultControls({ params }: { params: SearchParams }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>('Sortiranje');
   const active = FILTER_KEYS.filter((key) => params[key]).length;
 
+  /** Strelice menjaju karticu, a Tab ide dalje na njen sadržaj. */
+  function onKeyDown(e: React.KeyboardEvent) {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const other = TABS[tab === TABS[0] ? 1 : 0]; // dve kartice, pa je smer svejedno
+    setTab(other);
+    document.getElementById(`kartica-${other}`)?.focus();
+  }
+
   return (
     <section className="mb-6 border border-slate-200 rounded-xl p-4">
-      <div role="tablist" className="flex gap-4 mb-4 border-b border-slate-200">
+      <div role="tablist" aria-label="Sortiranje i filteri" onKeyDown={onKeyDown} className="flex gap-4 mb-4 border-b border-slate-200">
         {TABS.map((name) => (
           <button
             key={name}
@@ -36,6 +44,7 @@ export default function ResultControls({ params }: { params: SearchParams }) {
             role="tab"
             aria-selected={tab === name}
             aria-controls="kartica-sadrzaj"
+            tabIndex={tab === name ? 0 : -1}
             onClick={() => setTab(name)}
             className={`pb-2 text-sm font-medium border-b-2 ${
               tab === name

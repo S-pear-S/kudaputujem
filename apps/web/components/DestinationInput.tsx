@@ -67,9 +67,11 @@ interface Props {
   apiBaseUrl: string;
   value: DestinationValue;
   onChange: (v: DestinationValue) => void;
+  /** `id` poruke o grešci, kad je ima. */
+  errorId?: string;
 }
 
-export default function DestinationInput({ apiBaseUrl, value, onChange }: Props) {
+export default function DestinationInput({ apiBaseUrl, value, onChange, errorId }: Props) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -112,6 +114,11 @@ export default function DestinationInput({ apiBaseUrl, value, onChange }: Props)
       abort.abort();
     };
   }, [apiBaseUrl, query]);
+
+  // Lista je niža od svih predloga, pa izabrani strelicom mora da se dovede u vidno polje.
+  useEffect(() => {
+    if (active >= 0) document.getElementById(`${id}-${active}`)?.scrollIntoView?.({ block: 'nearest' });
+  }, [active, id]);
 
   function choose(option: Option) {
     onChange(option.value);
@@ -178,6 +185,8 @@ export default function DestinationInput({ apiBaseUrl, value, onChange }: Props)
         role="combobox"
         aria-expanded={listOpen}
         aria-controls={`${id}-list`}
+        aria-invalid={errorId !== undefined}
+        aria-describedby={errorId}
         aria-autocomplete="list"
         aria-activedescendant={listOpen && active >= 0 ? `${id}-${active}` : undefined}
         autoComplete="off"
