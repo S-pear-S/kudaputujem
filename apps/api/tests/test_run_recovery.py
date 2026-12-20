@@ -67,11 +67,15 @@ def _send(
     client: TestClient, run_id: int, offers: list[OfferIn], key: str | None = None
 ) -> httpx.Response:
     batch = IngestBatch(run_id=run_id, source_slug=_SLUG, offers=offers, batch_key=key)
-    return client.post("/internal/ingest/offers", json=batch.model_dump(mode="json"))
+    body = batch.model_dump(mode="json")
+    response: httpx.Response = client.post("/internal/ingest/offers", json=body)
+    return response
 
 
 def _finish(client: TestClient, run_id: int, **body: object) -> httpx.Response:
-    return client.post(f"/internal/runs/{run_id}/finish", json={"status": "OK", **body})
+    url = f"/internal/runs/{run_id}/finish"
+    response: httpx.Response = client.post(url, json={"status": "OK", **body})
+    return response
 
 
 def _run(run_id: int) -> dict[str, Any]:

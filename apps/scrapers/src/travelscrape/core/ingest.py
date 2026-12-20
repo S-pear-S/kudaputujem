@@ -70,7 +70,7 @@ class IngestClient:
     ) -> IngestResult:
         """Salje batch ponuda API-ju. Vraca rezultat ingesta.
 
-        Sa `batch_key` se batch bez odgovora salje ponovo: API ga po kljucu prepoznaje i broji jednom.
+        Sa `batch_key` se batch bez odgovora salje ponovo: API ga po kljucu broji jednom.
         """
         batch = IngestBatch(
             run_id=run_id,
