@@ -105,11 +105,11 @@ Veličina: mala je do pola dana, srednja jedan do dva dana.
 
 | Stavka | Stanje |
 |---|---|
-| `robots.txt` i `sitemap.xml` | NE, zadatak 072 |
-| Naslov, opis i Open Graph | DELOM: opis i Open Graph su isti za ceo sajt; pregled po strani je zadatak 072 |
+| `robots.txt` i `sitemap.xml` | DA; pre objave zadati `SITE_URL`, bez nje su svi pretraživači odbijeni |
+| Naslov, opis i Open Graph | DA, po strani; slike za deljenje nema |
 | Analitika tek uz pristanak | Analitike još nema; predlog je zadatak 064 |
 | Praćenje grešaka | NE (odeljak 5, stavka 4) |
-| 404 i 500 bez tehničkih detalja | DELOM: detalji se ne vide, ali su strane podrazumevane i na engleskom; zadatak 072 |
+| 404 i 500 bez tehničkih detalja | DA, na srpskom (`apps/web/app/not-found.tsx`, `error.tsx`, `global-error.tsx`) |
 | Kopija baze sa probanim vraćanjem | NE (stavka 3) |
 | Način da posetilac prijavi grešku | NE, odluka u odeljku 8 |
 | Pristupačnost WCAG 2.1 AA | NIJE PROVERENO u celini. Pregled ide uz M6, jer se tada menjaju boje i raspored |

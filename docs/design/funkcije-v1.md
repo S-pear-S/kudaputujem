@@ -136,7 +136,7 @@ tražilo objašnjenje po čemu.
 
 | # | Funkcija | Zavisi od | Veličina | Talas | |
 |---|---|---|---|---|---|
-| D1 | Stranice 404 i 500 na srpskom, sa povratkom na pretragu. Danas je Next-ova, na engleskom | ništa | 1 | 1 | [VLASNIK] |
+| D1 | Stranice 404 i 500 na srpskom, sa povratkom na pretragu; urađeno | ništa | 1 | 1 | [VLASNIK] |
 | D2 | Alat za testove weba i prvi testovi (forma, red rezultata, greške) | ništa | 2 | 1 | [TEH] |
 | D3 | Praćenje grešaka: web i API, bez ličnih podataka u zapisu | hosting | 2 | 4 | [TEH] |
 | D4 | Ograničenje zahteva po posetiocu. Danas SSR deli jednu adresu za ceo sajt | hosting | 1 | 4 | [TEH] |
@@ -146,12 +146,17 @@ tražilo objašnjenje po čemu.
 
 | # | Funkcija | Zavisi od | Veličina | Talas | |
 |---|---|---|---|---|---|
-| E1 | Naslov i opis po stranici; danas postoje samo opšti | A2 | 1 | 2 | [VLASNIK] |
+| E1 | Naslov i opis po stranici; urađeno | A2 | 1 | 2 | [VLASNIK] |
 | E2 | Stranice odredišta (`/destinacija/{slug}`) sa ponudama | ništa | 3 | 2 | [VLASNIK] |
-| E3 | `robots.txt` i `sitemap.xml` (odredišta i aktivne ponude) | E2, domen | 1 | 4 | [TEH] |
-| E4 | Kanonski linkovi; `noindex` za pretragu sa parametrima i za nestale ponude | E2, domen | 1 | 4 | [TEH] |
+| E3 | `robots.txt` i `sitemap.xml` (odredišta i aktivne ponude); urađeno, uključuje se sa `SITE_URL` | E2, domen | 1 | 4 | [TEH] |
+| E4 | Kanonski linkovi; `noindex` za praznu pretragu i za nestale ponude; urađeno | E2, domen | 1 | 4 | [TEH] |
 | E5 | Strukturirani podaci: putanja i organizacija; cena samo ako je ista kao na strani | A2, E2 | 1 | 4 | [TEH] |
-| E6 | Jezik strane `sr-Latn`; danas je `sr`, što podrazumeva ćirilicu | ništa | uz D1 | 1 | [TEH] |
+| E6 | Jezik strane `sr-Latn`; urađeno | ništa | uz D1 | 1 | [TEH] |
+
+**E4:** pretraga sa filterima, datumima ili sortiranjem ne nosi `noindex`, nego kanonski link na pretragu istog mesta. Ta dva znaka
+zajedno protivreče jedan drugom, a kanonski čuva vrednost linka.
+
+Dok E2 ne postoji, adresa odredišta u mapi sajta je `/pretraga?destinationSlug=...`.
 
 E2: odredište bez ijedne ponude ne ide u mapu sajta. Prazne strane štete i korisniku i poziciji u pretraživaču.
 
@@ -159,8 +164,8 @@ E2: odredište bez ijedne ponude ne ide u mapu sajta. Prazne strane štete i kor
 
 | # | Funkcija | Zavisi od | Veličina | Talas | |
 |---|---|---|---|---|---|
-| F1 | Natpisi vezani za polja. Danas "Od", "Do", "Putnici", "Prevoz" i "Sortiraj po" nisu, pa ih čitač ekrana ne izgovara | ništa | 1 | 1 | [TEH] |
-| F2 | Cela pretraga tastaturom, vidljiv fokus, pravilan redosled | F1 | 1 | 2 | [TEH] |
+| F1 | Natpisi vezani za polja; urađeno | ništa | 1 | 1 | [TEH] |
+| F2 | Cela pretraga tastaturom, vidljiv fokus, pravilan redosled; urađeno | F1 | 1 | 2 | [TEH] |
 | F3 | Automatska provera pristupačnosti u testovima | D2 | 1 | 2 | [TEH] |
 | F4 | Kontrast: najsvetliji sivi tekst ima 2,56:1, a WCAG AA traži 4,5:1 | M6 | uz M6 | M6 | [VLASNIK] |
 | F5 | Upotrebljivo na telefonu: bez vodoravnog pomeranja, dovoljno velika dugmad | ništa | 1 | 2 | [TEH] |

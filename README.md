@@ -57,6 +57,9 @@ Bez nje bi predlozi mesta i smeštaja išli na `http://localhost:8080` i posetio
 sajta mora da bude u `CORS_ALLOWED_ORIGINS` kod API-ja. Čim je tamo prava adresa, API se ne pokreće bez dva različita ključa od
 bar 32 znaka (`INGEST_API_KEY`, `ADMIN_API_KEY`; `openssl rand -hex 32`).
 
+`SITE_URL` je javna adresa samog sajta (npr. `https://primer.rs`), takođe zadata pri `npm run start`. Od nje se prave kanonski
+linkovi i `sitemap.xml`. Bez nje `robots.txt` odbija sve pretraživače, pa probna instalacija ne može greškom da se indeksira.
+
 ## Dokumentacija
 
 * [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): kako delovi rade zajedno
