@@ -1,6 +1,6 @@
 # Dnevno osvežavanje ponuda
 
-Status: predlog, čeka pregled. Nema koda. Nastavak `docs/PLAN.md` (M5) i `docs/STRATEGIJA-IZVORA.md`.
+Status: delom napravljeno (zadaci 042 i 079); rasporeda još nema. Nastavak `docs/PLAN.md` (M5) i `docs/STRATEGIJA-IZVORA.md`.
 
 **Cilj:** sajt se svaki dan sam osveži novim cenama, terminima i ponudama.
 **Odlučeno** ([0006](../decisions/0006-odluke-prikaz-i-osvezavanje.md)): jednom dnevno za sve izvore, uzbune mejlom, model sme da vidi sačuvan HTML pri popravci uz ograde iz 5.2. Kasnije se učestalost
@@ -33,6 +33,15 @@ pravi sajt ne obilazi.
 | P9 | `expected_min_items` je 20 za oba izvora, upisano unapred | mali izvor može stalno da bude SUSPECT: sačuvani isečak Sole Azura daje 7 ponuda | postaviti po prvom potvrđenom pravom krugu |
 
 **Urađeno u zadatku 042:** P1, P2, P3, P4 i P7. Ostalo: P5, P6, P8 i P9.
+
+**Urađeno u zadatku 079:**
+
+* **Krug koji preživi pad.** Novi krug zatvara onaj koji je pad ostavio otvoren: postaje FAILED, nijedna ponuda se ne gasi, i obilazak
+  kreće od početka. Zatvoren krug više ne prima ponude (409 `run_closed`).
+* **Jedan proces po izvoru** (`core/run_lock.py`). Bravu pušta sam operativni sistem kad proces padne. Važi na jednom računaru; za više
+  radnika i dalje treba P6.
+* **Ključ po seriji** (`batch_key`). Skreper seriju bez odgovora šalje ponovo, najviše 4 puta, a API je po ključu broji jednom.
+* **Stanje izvora i uzbuna**, odeljak 5.1.
 
 **P1 je proveren na test bazi, pre ispravke** (19.12.2026, 200 izmišljenih ponuda, svaka sa 12 termina i 36 cena, uklonjene posle merenja):
 
@@ -217,6 +226,28 @@ Pravi pad, na primer kraj sezone, čovek potvrđuje sa `travelscrape run <izvor>
 
 Poruka nosi izvor, šta je palo, broj juče i danas, i komandu za proveru. Ne nosi HTML sa sajta.
 **Kanal je mejl:** hitno odmah, sa "HITNO" u naslovu, a ostalo u jednom dnevnom zbiru. Zbir stiže i kad je sve u redu, pa je izostanak mejla znak kvara.
+
+**Šta sada postoji.** Stanje se računa iz krugova, na kraju svakog kruga (`crawl/health.py`):
+
+| Stanje | Kad |
+|---|---|
+| FAILING | poslednji krug je pao, ili 48 sati nema dobrog kruga |
+| DEGRADED | poslednji krug je SUSPECT; ili je dobar, ali je palo više od 10% stranica ili ima preko 25% manje ponuda nego prethodni dobar krug |
+| OK | ništa od toga |
+
+Pragovi su početna pretpostavka (`health_*` u `apps/api/src/travelapi/config.py`) i proveravaju se posle prvih pravih krugova.
+
+```
+cd apps/api
+python -m travelapi.crawl.health            # ispis; izlaz je 1 ako neki uključen izvor nije OK
+python -m travelapi.crawl.health --notify   # i uzbuna, ako je stanje novo
+```
+
+Uzbuna (`alerts.py`) kaže koji izvor, šta i od kada. Šalje se kad se promeni vrsta problema i kad izvor ponovo proradi, a poslednje
+javljeno stanje se pamti u `source.alert_state`. Komanda sa `--notify` mora da ide po rasporedu: kad se krugovi uopšte ne pokreću, nema
+ko drugi da javi da je prošlo 48 sati.
+
+**Još nema:** mejla (kanal je samo log, `ALERT_CHANNEL`), dnevnog zbira, spoljne provere na 24 sata i zaustavljanja izvora posle 403 i 429.
 
 Dok je izvor pokvaren, korisnik vidi stare ponude sa "Ažurirano pre X", najduže 96 sati.
 
