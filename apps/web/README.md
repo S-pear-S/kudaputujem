@@ -20,6 +20,14 @@ Da to radi i da ne može da se lažira, u produkciji treba:
 
 Ako je spisak nepotpun, svi posetioci dele jedno ograničenje.
 
+## Praćenje grešaka
+
+`SENTRY_DSN` (Sentry ili GlitchTip) uključuje slanje grešaka; bez nje se ništa ne šalje. Šalje samo server weba: greške pri
+pravljenju strane i kad API ne odgovara. Događaj nema adresu strane sa upitom, zaglavlja, kolačiće ni IP adresu
+(`lib/errorReporting.ts`).
+
+Greške u pregledaču posetioca se ne šalju. Kad bi pregledač slao pravo tom servisu, servis bi video IP adresu posetioca.
+
 ## Tipovi iz API-ja
 
 `lib/api-types.ts` je generisan, ne menja se ručno. Posle izmene odgovora ili parametara API-ja:

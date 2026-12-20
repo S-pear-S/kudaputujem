@@ -1,5 +1,6 @@
 import { headers } from 'next/headers';
 import { API_BASE_URL } from './config';
+import { reportError } from './errorReporting';
 import type { ComparedItem, OfferDetail, SearchParams, SearchResponse, Sitemap } from './types';
 
 const QUERY_KEYS: Record<keyof SearchParams, true> = {
@@ -75,6 +76,7 @@ export async function fetchOffers(params: SearchParams): Promise<SearchOutcome> 
     return { ok: true, result: (await res.json()) as SearchResponse };
   } catch (err) {
     console.error(`Pretraga: API nije dostupan na ${API_BASE_URL}`, err);
+    reportError(err, 'Pretraga: API nije dostupan');
     return { ok: false, failure: { status: null, retryAfter: null } };
   }
 }
@@ -100,6 +102,7 @@ export async function fetchOffer(
     return { ok: true, offer: (await res.json()) as OfferDetail };
   } catch (err) {
     console.error(`Detalji: API nije dostupan na ${API_BASE_URL}`, err);
+    reportError(err, 'Detalji: API nije dostupan');
     return { ok: false, status: null };
   }
 }
@@ -128,6 +131,7 @@ export async function fetchComparison(ids: string[], adults: string): Promise<Co
     return { ok: true, items: ((await res.json()) as { data: ComparedItem[] }).data };
   } catch (err) {
     console.error(`Poređenje: API nije dostupan na ${API_BASE_URL}`, err);
+    reportError(err, 'Poređenje: API nije dostupan');
     return { ok: false };
   }
 }
