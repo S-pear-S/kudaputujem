@@ -1,6 +1,6 @@
 # Dnevno osvežavanje ponuda
 
-Status: delom napravljeno (zadaci 042, 079 i 082). Nastavak `docs/PLAN.md` (M5) i `docs/STRATEGIJA-IZVORA.md`.
+Status: delom napravljeno (zadaci 042, 079, 082 i 083). Nastavak `docs/PLAN.md` (M5) i `docs/STRATEGIJA-IZVORA.md`.
 
 **Cilj:** sajt se svaki dan sam osveži novim cenama, terminima i ponudama.
 **Odlučeno** ([0006](../decisions/0006-odluke-prikaz-i-osvezavanje.md)): jednom dnevno za sve izvore, uzbune mejlom, model sme da vidi sačuvan HTML pri popravci uz ograde iz 5.2. Kasnije se učestalost
@@ -234,7 +234,7 @@ Poruka nosi izvor, šta je palo, broj juče i danas, i komandu za proveru. Ne no
 
 | Stanje | Kad |
 |---|---|
-| FAILING | poslednji krug je pao, ili 48 sati nema dobrog kruga |
+| FAILING | poslednji krug je pao, sajt nas je odbio, ili 48 sati nema dobrog kruga |
 | DEGRADED | poslednji krug je SUSPECT; ili je dobar, ali je palo više od 10% stranica ili ima preko 25% manje ponuda nego prethodni dobar krug |
 | OK | ništa od toga |
 
@@ -250,7 +250,25 @@ Uzbuna (`alerts.py`) kaže koji izvor, šta i od kada. Šalje se kad se promeni 
 javljeno stanje se pamti u `source.alert_state`. Šalje je i dnevni krug na kraju. Kad se dnevni krug uopšte ne pokreće, komanda sa
 `--notify` mora da ide po svom rasporedu: nema ko drugi da javi da je prošlo 48 sati.
 
-**Još nema:** mejla (kanal je samo log, `ALERT_CHANNEL`), dnevnog zbira, spoljne provere na 24 sata i zaustavljanja izvora posle 403 i 429.
+**Kad nas sajt odbije** (403, 429, ili greška sa `Retry-After`, na bilo kom zahtevu, i na `robots.txt`):
+
+* krug odmah staje, i tom sajtu se u istom procesu ne šalje više ništa, ni za drugi izvor na istom sajtu;
+* izvor se pauzira: 24 sata, pa pri svakom sledećem odbijanju zaredom duplo, do 7 dana (`crawl/pause.py`). Ako sajt u `Retry-After` traži
+  duže, važi njegovo, najviše 30 dana;
+* dok pauza traje, dnevni krug ga preskače i to ispiše, a ni ručni krug ne može da krene;
+* uzbuna kaže šta je sajt odgovorio i do kada je pauza. Svako novo odbijanje je nova uzbuna;
+* broj odbijanja se briše kad krug prođe bez odbijanja. Ponude ostaju vidljive najduže 96 sati, pa kod pauze duže od toga nestaju iz pretrage.
+
+```
+python -m travelapi.crawl.pause                   # koji su pauzirani, zašto i do kada
+python -m travelapi.crawl.pause --resume <izvor>  # skini pauzu; obilazi ga sledeći krug
+```
+
+Pauza se skida tek kad se zna zašto nas je sajt odbio. Odbijanje se nikad ne zaobilazi.
+
+**Dnevni zbir** ide u log na kraju dnevnog kruga: stanje svih izvora, i kad je sve u redu. Izostanak zbira znači da nešto ne radi.
+
+**Još nema:** mejla (kanal je samo log, `ALERT_CHANNEL`) i spoljne provere na 24 sata.
 
 Dok je izvor pokvaren, korisnik vidi stare ponude sa "Ažurirano pre X", najduže 96 sati.
 

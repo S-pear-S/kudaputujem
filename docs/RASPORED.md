@@ -11,9 +11,11 @@ travelscrape daily
 
 1. Uzima od API-ja spisak uključenih izvora. Prvi je onaj koji je najduže bez dobrog kruga.
 2. Obilazi ih jedan za drugim. Izvor koji padne ne zaustavlja ostale. Razmak po domenu (2 sekunde, ili
-   `Crawl-delay` ako je veći) važi i između dva izvora na istom sajtu.
+   `Crawl-delay` ako je veći) važi i između dva izvora na istom sajtu. Izvor koji je pauziran, jer nas je
+   sajt odbio, preskače (`docs/design/osvezavanje-v1.md`, odeljak 5.1).
 3. Čeka da API zagreje keš najčešćih pretraga nad novim podacima, najviše 30 minuta.
-4. Traži od API-ja da pošalje uzbune. Isto radi i `python -m travelapi.crawl.health --notify`.
+4. Traži od API-ja da pošalje uzbune i dnevni zbir stanja svih izvora. Samo uzbune šalje i
+   `python -m travelapi.crawl.health --notify`.
 
 Na kraju ispisuje po red za svaki krug, keš i stanje svakog izvora. **Izlaz je 0 samo kad je sve u
 redu**; 1 znači da je neki krug pao, da izvor nije zdrav, da keš nije zagrejan ili da nijedan izvor nije
