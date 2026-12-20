@@ -235,19 +235,24 @@ class _RobotsCache:
 # SSRF zastita
 # ---------------------------------------------------------------------------
 
+_NAT64 = ipaddress.ip_network("64:ff9b::/96")
+
+
 def _is_forbidden_ip(ip_str: str) -> bool:
-    """True ako je IP adresa privatna, loopback, link-local ili slicno."""
+    """True za svaku adresu koja nije na javnom internetu."""
     try:
         addr = ipaddress.ip_address(ip_str)
     except ValueError:
         return True
-    return (
-        addr.is_private
-        or addr.is_loopback
-        or addr.is_link_local
-        or addr.is_multicast
-        or addr.is_unspecified
-    )
+    if isinstance(addr, ipaddress.IPv6Address):
+        # IPv6 oblici koji u sebi nose IPv4 vode na tu IPv4 adresu.
+        inner = addr.ipv4_mapped or addr.sixtofour
+        if addr in _NAT64:
+            inner = ipaddress.IPv4Address(addr.packed[12:])
+        if inner is not None:
+            return _is_forbidden_ip(str(inner))
+    # `is_private` ne obuhvata sve: 100.64.0.0/10 nije ni privatna ni javna.
+    return not addr.is_global or addr.is_multicast
 
 
 def _validate_ssrf(host: str, allowed_domains: set[str] | None) -> None:

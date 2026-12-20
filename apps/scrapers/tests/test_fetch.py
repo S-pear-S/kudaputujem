@@ -55,3 +55,38 @@ def test_normalna_javna_ip_prolazi(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
 
     _validate_ssrf("primer.rs", allowed_domains=None)
+
+
+@pytest.mark.parametrize(
+    "ip",
+    [
+        "100.64.0.1",  # CGNAT, unutrasnja mreza nekih provajdera i oblaka
+        "169.254.169.254",  # metapodaci servera u oblaku
+        "::ffff:169.254.169.254",
+        "::ffff:127.0.0.1",
+        "64:ff9b::7f00:1",  # NAT64 ka 127.0.0.1
+        "2002:7f00:1::",  # 6to4 ka 127.0.0.1
+        "0.0.0.0",
+        "::",
+        "fd00::1",
+        "fe80::1%3",
+        "224.0.0.1",
+        "ff02::1",
+        "255.255.255.255",
+        "192.0.2.1",
+    ],
+)
+def test_unutrasnje_i_posebne_adrese_se_odbijaju(monkeypatch: pytest.MonkeyPatch, ip: str) -> None:
+    monkeypatch.setattr(
+        socket, "getaddrinfo", lambda host, port: [(socket.AF_INET, 1, 6, "", (ip, 0))]
+    )
+    with pytest.raises(SsrfError):
+        _validate_ssrf("primer.rs", allowed_domains=None)
+
+
+@pytest.mark.parametrize("ip", ["93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946"])
+def test_javne_adrese_prolaze(monkeypatch: pytest.MonkeyPatch, ip: str) -> None:
+    monkeypatch.setattr(
+        socket, "getaddrinfo", lambda host, port: [(socket.AF_INET, 1, 6, "", (ip, 0))]
+    )
+    _validate_ssrf("primer.rs", allowed_domains=None)
