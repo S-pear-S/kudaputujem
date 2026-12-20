@@ -10,6 +10,8 @@ vrati, isti red ponovo važi (`docs/design/funkcije-v1.md`, 1.1). Pretraga takve
 Cene, doplate i prevoz nemaju stabilan identitet na sajtu agencije: "1/2 349" sutra je
 "1/2 359". Zato se za termin na kom se bilo šta od toga promenilo cela ta lista zameni.
 
+Istorija cena se zato vodi posebno, u `price_history`, i upisuje u istoj transakciji.
+
 ## Zašto nema `offer.validate()` poziva
 
 `OfferIn`/`DepartureIn` (pydantic, `travelcore.models`) i pravila koja zavise od VIŠE polja
@@ -47,6 +49,7 @@ from ..accommodation.resolver import resolve_or_create as resolve_accommodation
 from ..geo.resolver import Resolution, resolve_departure_hub
 from ..geo.resolver import resolve as resolve_destination
 from ..pricing.price_index import rebuild_offer
+from . import price_history
 
 
 class Outcome(Enum):
@@ -94,6 +97,7 @@ def write(offer: OfferIn, source_id: int, agency_id: int) -> WriteResult:
         ):
             offer_id: int = existing["id"]
             _touch(conn, offer_id, offer)
+            price_history.record(conn, offer_id)  # termin koji se vratio
             return WriteResult(offer_id, Outcome.UNCHANGED)
 
         offer_id = _upsert_offer(
@@ -101,6 +105,7 @@ def write(offer: OfferIn, source_id: int, agency_id: int) -> WriteResult:
         )
         _sync_children(conn, offer_id, offer)
         _refresh_denormalized_columns(conn, offer_id)
+        price_history.record(conn, offer_id)
         rebuild_offer(conn, offer_id)
 
     return WriteResult(offer_id, Outcome.CREATED if existing is None else Outcome.UPDATED)

@@ -98,7 +98,7 @@ Veličina: mala je do pola dana, srednja jedan do dva dana.
 |---|---|---|---|---|
 | 1 | Poseban korisnik baze za API, bez prava da menja šemu; migracije rade pod drugim | Rupa u API-ju tada ne može da obriše tabele | mala | **urađeno 20.12.2026** (V21) |
 | 2 | Link ponude mora da bude na domenu agencije, pri upisu i u `/go` | Danas prolazi svaki `http(s)` link iz tuđeg HTML-a, pa naš sajt može da odvede na prevaru | mala do srednja | **urađeno 20.12.2026** (V22) |
-| 3 | Dnevna kopija baze van servera, i **probano vraćanje** | Kopija koja nije vraćana nije kopija. Istorija cena ne može ponovo da se skrepuje | srednja | pre objave |
+| 3 | Dnevna kopija baze van servera, i **probano vraćanje** | Kopija koja nije vraćana nije kopija. Istorija cena (`price_history`, V23) ne može ponovo da se skrepuje: bez kopije je izgubljena zauvek | srednja | pre objave |
 | 4 | Praćenje grešaka i uzbuna mejlom (Sentry ili slično), bez IP adresa | Danas se kvar vidi samo u logu | mala | pre objave |
 | 5 | Fetcher: najveća veličina odgovora i veza baš ka proverenoj IP adresi | Ogroman odgovor puni memoriju; DNS može da se promeni između provere i veze | srednja | **urađeno 20.12.2026** |
 | 6 | Dva važeća ključa u isto vreme | Zamena ključa bez prekida | mala | posle objave |

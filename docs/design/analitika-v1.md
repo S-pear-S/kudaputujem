@@ -26,7 +26,7 @@ Ovo je javna strana sa podacima o ponudama, u gornjoj traci i van glavnog puta (
 | S6 | Cena termina kroz vreme, grafikon | istorija cena | **ne** | 3 | da, posle 30 dana beleženja; na strani ponude, ne u meniju |
 | S7 | Da li je cena niska, uobičajena ili visoka | istorija cena, ili S2 | **ne** za istoriju | 2 | kasnije, posle S6 |
 | S8 | Najveća pojeftinjenja u poslednjih 7 dana | istorija cena | **ne** | 2 | kasnije, posle S6 |
-| S0 | Beleženje istorije cena, bez prikaza [TEH] | upis ponude | pravi se | 3 | ne traži odluku; pre prvog živog kruga |
+| S0 | Beleženje istorije cena, bez prikaza [TEH] | upis ponude | **da** | 3 | urađeno ([istorija-cena-v1.md](istorija-cena-v1.md)) |
 
 Uz prvu verziju ide i 2 zadatka za samu stranu, meni i keš. Ukupno za S1 do S4: oko 9 zadataka.
 

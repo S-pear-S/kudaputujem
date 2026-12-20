@@ -251,7 +251,7 @@ def _expire_unseen(
     started_at: datetime,
     failed_pages: list[str],
 ) -> int:
-    """Gasi ponude koje krug nije video i beleži kad su njihovi termini nestali."""
+    """Gasi ponude koje krug nije video i beleži kad su njihovi termini i cene nestali."""
     row = conn.execute(
         """
         WITH expired AS (
@@ -262,6 +262,10 @@ def _expire_unseen(
         ), gone AS (
             UPDATE departure d SET gone_at = now(), updated_at = now()
             FROM expired WHERE d.offer_id = expired.id AND d.gone_at IS NULL
+            RETURNING d.id
+        ), closed AS (
+            UPDATE price_history h SET valid_to = now()
+            FROM gone WHERE h.departure_id = gone.id AND h.valid_to IS NULL
         )
         SELECT count(*) AS total FROM expired
         """,
