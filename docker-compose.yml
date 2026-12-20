@@ -1,3 +1,5 @@
+# Baze se vide samo sa ovog racunara: lozinke su u ovom fajlu, a Docker zaobilazi Windows
+# firewall. Obe lokalne adrese su potrebne; bez `::1` veza ka `localhost` ceka osam sekundi.
 services:
   postgres:
     image: postgres:16-alpine
@@ -9,7 +11,8 @@ services:
       # Bez ovoga inicijalizacija koristi C lokal i sortiranje srpskih slova je pogrešno.
       POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
+      - "[::1]:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -32,7 +35,8 @@ services:
       POSTGRES_PASSWORD: kudaputujem_test
       POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
+      - "[::1]:5433:5432"
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:
@@ -57,7 +61,8 @@ services:
       POSTGRES_PASSWORD: kudaputujem_preview
       POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
     ports:
-      - "5435:5432"
+      - "127.0.0.1:5435:5432"
+      - "[::1]:5435:5432"
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:
@@ -85,7 +90,8 @@ services:
     mem_limit: 4g
     shm_size: 1g
     ports:
-      - "5436:5432"
+      - "127.0.0.1:5436:5432"
+      - "[::1]:5436:5432"
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:

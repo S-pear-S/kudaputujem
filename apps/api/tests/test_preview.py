@@ -93,7 +93,7 @@ def test_guide_uses_preview_database() -> None:
 
     compose = (_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
     service = compose.split("\n  postgres-preview:\n")[1]
-    assert f'"{url.port}:5432"' in service
+    assert f'"127.0.0.1:{url.port}:5432"' in service
     assert f"POSTGRES_DB: {url.path.lstrip('/')}\n" in service
     assert f"POSTGRES_USER: {url.username}\n" in service
     assert f"POSTGRES_PASSWORD: {url.password}\n" in service
