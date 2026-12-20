@@ -80,6 +80,11 @@ slovima i animacijama. Spisak funkcija, velicina i redosled: `docs/design/funkci
 Posle toga sledi **objava** (odluka vlasnika, `docs/decisions/0006-odluke-prikaz-i-osvezavanje.md`).
 **Izlaz:** vlasnik je pregledao i prihvatio izgled svake strane, i sajt je javan.
 
+### Kroz sve prekretnice
+* **Bezbednost je stalni prioritet** (ADR 0006, tacka 23). Pregled, sta je ispravljeno i sta mora pre
+  objave: `docs/design/bezbednost-v1.md`. Provera: `sh scripts/security.sh`.
+* **Obim je do oko 100 agencija** (ADR 0006, tacka 24). Za 300 se nista ne pravi unapred.
+
 ### Kasnije, ne sada
 Avio ponude (kad postoji izvor), provera cene uzivo za otvorenu ponudu, lead forma (samo ako
 projekat postane velik), drugi trzisni regioni.

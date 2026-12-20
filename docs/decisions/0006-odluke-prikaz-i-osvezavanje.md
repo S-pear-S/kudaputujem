@@ -58,6 +58,13 @@ Odgovori na pitanja iz `docs/design/brzina-v1.md`, odeljak 10.
 21. **Hosting se bira kasnije.**
 22. **Pretraga radi i po mestima i po nazivima hotela i smestaja.**
 
+## Dopuna o bezbednosti i obimu, 20.12.2026
+
+23. **Bezbednost je stalni prioritet.** Nivo je onaj koji prilici velikom javnom sajtu u Srbiji, bez nepotrebne slozenosti: OWASP Top 10 je
+    pokriven, merljivo i sa testovima. Razlog: danasnji AI alati lako nalaze rupe. Stanje i plan: `docs/design/bezbednost-v1.md`.
+24. **Gornja granica obima je oko 100 agencija.** Merenja i dizajn ciljaju 100. Scenario od 300 izvora ostaje samo kao rezerva i nista se ne
+    pravi samo zbog njega.
+
 ## Prihvaceno po predlogu
 
 Ostali predlozi iz tabela odluka u ta tri dokumenta, medju njima:

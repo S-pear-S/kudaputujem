@@ -100,8 +100,8 @@ Vlasnik: kruska (GitHub `S-pear-S`), student RAF-a, Beograd.
   **C4** indeks cena ne nosi decu ni broj soba; `priceMax` filtrira po jednoj ceni a prikazuje drugu. **C5** CHECK ogranicenja na cenama i terminima ne postoje
   (spisak kolona: git istorija starog CLAUDE.md, odeljak 7 "Faza B").
 * **R1** ugovor adaptera nije zapisan; `register` ne proverava `allowed_domains`. **R4** status
-  rune kao slobodan string kroz `from_db` moze da ugasi katalog izvora. **R5** API kljucevi imaju
-  podrazumevane vrednosti u `apps/api/src/travelapi/config.py`.
+  rune kao slobodan string kroz `from_db` moze da ugasi katalog izvora. **R5** RESENO u
+  zadatku 074: API javnog sajta se ne pokrece sa razvojnim ili kratkim kljucem.
   **R6** `docs/ARCHITECTURE.md` i `README.md` zastareli.
 * Bug u rangiranju dece u solveru (bira po child_price, naplacuje po extra_bed_price), namerno
   prenet iz Kotlina, ceka zaseban commit.
@@ -126,6 +126,7 @@ cd apps/api && uvicorn travelapi.app:app --reload --port 8080
 cd apps/api && python -m travelapi.review              # potvrda nejasnih mesta i smestaja; --list samo ispisuje
 cd apps/web && npm run dev
 (cd apps/web && npm test && npm run lint && npx tsc --noEmit)
+sh scripts/security.sh                               # tajne, ranjivosti, nesiguran kod, licence; trazi Docker, oko 40 s
 ```
 
 ## 8. Gde je sta

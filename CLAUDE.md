@@ -17,6 +17,7 @@
   test bazu). Razvojnu bazu i njen volumen ne dirati.
 - Provere pre commita: `pytest`, `ruff check` (u apps/scrapers i apps/api), `mypy --strict` (poziv
   u docs/ISTORIJA.md, odeljak Komande), `lint-imports` (3 kept, 0 broken); za apps/web `npm test`.
+  Posle promene zavisnosti i pre objave: `sh scripts/security.sh` (`docs/design/bezbednost-v1.md`).
 - Rad ide kroz `.agent-posta/RAD.md` (ignorisan): planer zadaje, izvrsilac izvrsava, commit na
   `agent/rad`. Spajanje radi vlasnik.
 - Odgovor vlasniku pocinje sa "Jevrem brat"; sto manje teksta, bez dijakritika; pitati sve sto nije jasno.

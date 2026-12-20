@@ -8,7 +8,7 @@ Prioritet vlasnika ([0006](../decisions/0006-odluke-prikaz-i-osvezavanje.md), ta
 * **Pretraga mesta i datuma je brza i sa 300 izvora** (p95 206 ms za jednog korisnika). Stranica ponude i predlozi mesta ne zavise od broja izvora.
 * **Posle uzanog upita i keša** (odeljak 3.1): na 100 izvora Grčka traje 0,3 s umesto 0,8 s, a pretraga bez mesta 2 s umesto 6 s. Ponovljena pretraga
   stiže iz memorije za nekoliko desetina milisekundi.
-* **Na 300 izvora pretraga bez mesta i dalje ne staje u rok od 5 s** (traje 8 do 10 s), pa daje grešku. Rešava se pre tog broja izvora (odeljak 9, korak 6).
+* **Na 300 izvora pretraga bez mesta i dalje ne staje u rok od 5 s** (traje 8 do 10 s), pa daje grešku. Toliko izvora se ne očekuje (odeljak 9, korak 7).
 * **Jedna greška je nađena i ispravljena:** pretraga Grčke na 22 izvora trajala je 39 s, a sada 0,6 s (odeljak 4).
 * **Nijedan indeks ne nedostaje.** Dobitak su doneli drugačiji upit i keš. Redis ne treba.
 * **Rešeno posle merenja:** ograničenje zahteva važi po posetiocu, a spora pretraga ima rok i ne zauzima sve veze (odeljak 5).
@@ -338,10 +338,12 @@ Izvori: [Hetzner CPX](https://www.hetzner.com/cloud/regular-performance/), [Hetz
 | 4 | Zaglavlja i pravilo na Cloudflare-u | mala | uz hosting i domen |
 | 5 | Ponovno merenje na pravom serveru | mala | posle postavljanja |
 | 6 | Zagrevanje keša posle kruga, sa dužim rokom; ograničen broj veza za teške pretrage | srednja | urađeno |
-| 7 | Pretraga bez mesta sa filterima: zbir po ponudi unapred | srednja | pre oko 150 izvora (procena) |
+| 7 | Pretraga bez mesta sa filterima: zbir po ponudi unapred | srednja | samo ako merenje na 100 izvora pokaže potrebu |
 
 Korak 7 je predlog. Na 100 izvora pretraga bez mesta traje 2 s i staje u rok, a na 300 traje 8 do 10 s i uvek daje 503. Zagrevanje rešava početnu pretragu, ali ne i
 svaku kombinaciju filtera; zbir po ponudi rešava oba.
+
+Vlasnik je 20.12.2026. odredio oko 100 agencija kao gornju granicu ([0006](../decisions/0006-odluke-prikaz-i-osvezavanje.md), tačka 24). Zato se zbog 300 izvora ništa ne pravi, a ti brojevi ostaju kao rezerva.
 
 ## 10. Odluke
 
