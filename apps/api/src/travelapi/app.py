@@ -26,6 +26,7 @@ from .http_security import BodyLimitMiddleware, SecurityHeadersMiddleware
 from .ingest.router import router as ingest_router
 from .log_privacy import hide_client_addresses
 from .offer.router import router as offer_router
+from .offer.sitemap import router as sitemap_router
 from .rate_limit import RateLimitMiddleware
 from .search.router import router as search_router
 from .warmup import background_warm_up
@@ -100,6 +101,7 @@ def create_app() -> FastAPI:
     app.include_router(search_router)
     app.include_router(geo_router)
     app.include_router(offer_router)
+    app.include_router(sitemap_router)
     app.include_router(click_router)
     return app
 
