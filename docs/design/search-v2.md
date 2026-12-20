@@ -109,9 +109,8 @@ i današnje ograničenje na šest mesta.
 
 1. Jedno značenje kapacitetnih kolona (odluka vlasnika 4 iz `docs/PLAN.md`), uključujući pomoćne ležaje
    oktopoda. Dok značenje nije isto, dva izvora za isti hotel i istu porodicu mogu dati različite cene.
-2. Poznata greška u solveru: deca se biraju po dečjoj ceni, a naplaćuju po ceni pomoćnog ležaja. Bez
-   dečjih cena se ne vidi; mora da se ispravi pre nego što stignu.
-3. Solver ne čita `slot = INFANT`, pa bi se cena za bebu tiho izgubila.
+2. ~~Greška u solveru pri izboru deteta za pomoćni ležaj.~~ Urađeno 20.12.2026 (`decje-cene-v1.md`, odeljak 5).
+3. ~~Solver ne čita `slot = INFANT`.~~ Urađeno 20.12.2026, na istom mestu.
 4. Za svaki uključen izvor utvrđeno je pravilo za decu i adapter ga čita (odeljak 5.1). Ni u jednom od dva
    fixture-a nema pomena dece, pa treba sačuvati i druge stranice tih agencija. To čeka domen i kontakt mejl.
 

@@ -72,19 +72,23 @@ postoji nepregledana stranica sa spiska, "ne navodi" se ne upisuje.
 | Pravilo je ranije nađeno, sada ga nema | upozorenje, stara dečja cena se ne prenosi |
 | Stranica sa pravilom nije učitana | upozorenje, dete se računa kao odrasli; cene za odrasle ostaju |
 
-**`parse_child_ages` danas nije dovoljan.** Provereno pozivom:
+**Čitanje uzrasta** (`parse_child_ages`, dopunjeno 20.12.2026) vraća sva pravila iz teksta, svako sa svojim delom teksta:
 
-| Tekst | Rezultat | Problem |
+| Tekst | Ranije | Sada |
 |---|---|---|
-| `deca do 12 godina 50%` | 0 do 11 | u redu |
-| `Prvo dete 2-8 god.` | 2 do 8 | uzrast u redu, "prvo" se gubi |
-| `deca od 2 do 12 godina` | 2 do **12** | "do 12" ovde uključuje 12, a u prvom redu ne. Dete od 12 dobilo bi nižu cenu |
-| `Deca 0-2 besplatno, deca 2-12 50%` | 0 do 2 | drugo pravilo nestaje; dete od 2 godine je u oba |
-| `Prvo dete 2.00-9.99` | ništa | oblik postoji kod druge agencije (`docs/recon/bigblue.md`) |
-| `Deca do navršenih 12 godina` | ništa | |
-| `Dete na pomoćnom ležaju do 12 godina` | ništa | previše teksta između reči i broja |
+| `deca do 12 godina 50%` | 0 do 11 | isto |
+| `deca od 2 do 12 godina` | 2 do **12** | 2 do 11, isto kao "do 12" |
+| `Deca do navršenih 12 godina` | ništa | 0 do 11 |
+| `Prvo dete 2.00-9.99` | ništa | 2 do 9 |
+| `Dete na pomoćnom ležaju do 12 godina` | ništa | 0 do 11 |
+| `Deca 0-2 besplatno, deca 2-12 50%` | samo 0 do 2 | 0 do 1 i 2 do 12 |
+| `Beba besplatno, dete 2-11 199€` | samo 2 do 11 | 0 do 1 i 2 do 11 |
 
-Ispravka ide tek sa pravim tekstom agencije, uz test za svaki oblik koji se stvarno javlja.
+* Opseg sa crticom (`2-12`) i dalje uključuje gornju granicu, jer se tako pišu i opsezi tipa `2-11`.
+* "Prvo" i "drugo dete" su dva pravila sa istim uzrastom; redni broj ostaje u tekstu, a adapter mora da ga pročita.
+* Datum, procenat, cena i broj noći se ne čitaju kao uzrast.
+
+Oblici su iz recon-a drugih agencija i pretpostavke. Pravi tekst Sole Azura i Oktopoda još nismo videli.
 
 ## 4. Kako se upisuje
 
@@ -98,7 +102,7 @@ Svaki red pravila daje jedan `PriceIn` **po sobi, terminu i prevozu**. Sa reda o
 | Besplatno na pomoćnom ležaju | `CHILD`, iznos 0 (baza to dozvoljava) |
 | Besplatan smeštaj, plaća se prevoz | `CHILD` sa cenom prevoza, samo ako je agencija navodi; inače kao odrasli |
 | Plaća kao odrasli | `CHILD` sa cenom odraslog |
-| Beba bez ležaja | `INFANT`, ali tek kad solver počne da ga čita |
+| Beba bez ležaja | `INFANT`, sa uzrastom i iznosom |
 | Druga cena za drugo dete, ili samo uz dvoje odraslih | skuplja varijanta, uz napomenu |
 | Ništa | ništa; dete se računa kao odrasli, uz napomenu |
 
@@ -106,30 +110,33 @@ Oba uzrasta se uvek upisuju. Kad su prazna, solver uzima 0 do 11, što agencija 
 
 ## 5. Šta solver radi sa tim
 
-Provereno pozivom solvera, soba `1/3+1`, odrasli 200, dete od 2 do 11 godina 100 evra:
+Soba `1/3+1`, odrasli 200, dete od 2 do 11 godina 100 evra. `childPricing` je `Solution.child_pricing`:
 
-| Sastav | Ukupno | Zašto |
-|---|---|---|
-| 3 odrasla, dete 5 god. | 700 | dete je na pomoćnom ležaju, dečja cena važi |
-| 2 odrasla, dete 5 god. | **600** | dete je na osnovnom ležaju i plaća kao odrasli |
-| 2 odrasla, deca 5 i 7 god. | 700 | jedno dete 100, drugo 200 |
-| 2 odrasla, dete 5 god., `min_paying=4` | **800** | još se doplaćuje četvrto mesto po ceni odraslog |
-| 3 odrasla, beba 1 god., upisana kao `INFANT` 0 | **800** | solver ne čita `INFANT` |
-| 2 odrasla i beba u sobi `1/2`, `INFANT` 0 | **nema cene** | beba zauzima ležaj |
+| Sastav | Ukupno | `childPricing` | Zašto |
+|---|---|---|---|
+| 3 odrasla, dete 5 god. | 700 | `PRICE_LIST` | dete je na pomoćnom ležaju, dečja cena važi |
+| 2 odrasla, dete 5 god. | 600 | `AS_ADULT` | dete je na osnovnom ležaju i plaća kao odrasli |
+| 2 odrasla, deca 5 i 7 god. | 700 | `AS_ADULT` | jedno dete 100, drugo 200 |
+| 2 odrasla, dete 5 god., `min_paying=4` | 800 | `AS_ADULT` | još se doplaćuje četvrto mesto po ceni odraslog |
 
-Pre uključivanja dečjih cena treba:
+**Ispravljeno 20.12.2026 (zadatak 077):**
 
-1. **Ispraviti poznatu grešku** u izboru dece za pomoćni ležaj. Primer: soba `1/2+1`, odrasli 200, pomoćni ležaj 50, dete do 11 god. 150; za
-   jednog odraslog i decu od 5 i 14 godina solver daje 550, a raspored od 450 postoji.
-2. **`INFANT`**: beba bez ležaja ne sme da zauzme mesto.
-3. **Dete na osnovnom ležaju**: ako agencija daje popust na svakom ležaju, današnji model to ne može da zapiše. Solver precenjuje, a prikaz bi
-   tvrdio da je cena od agencije. `childPricing` zato mora biti `AS_ADULT` čim je bar jedno dete naplaćeno kao odrasli, i kad `CHILD` cena postoji.
+| Primer | Staro | Novo | Obrazloženje |
+|---|---|---|---|
+| `1/2+1`, odrasli 200, pomoćni ležaj 50, dete do 11 god. 150; 1 odrasli, deca 5 i 14 god. | 550 | **450** | Dete od 14 godina nema svoju cenu i na pomoćnom ležaju plaća 50. Solver ga je poredio po 200, pa je na pomoćni slao mlađe. Sada poredi ono što i naplaćuje |
+| `1/3+1`, 3 odrasla i beba, `INFANT` 0 | 800 | **600** | cena za bebu se ranije nije čitala |
+| `1/2`, 2 odrasla i beba, `INFANT` 0 | nema cene | **400** | beba ne zauzima ležaj |
 
-Cene za pretragu bez dece se ne menjaju: indeks se računa samo za odrasle.
+* Beba bez ležaja ne popunjava ni plativo mesto (`min_paying`). Najviše jedna po sobi; druga se računa kao dete. Bez `INFANT` cene beba i dalje zauzima ležaj.
+* `AS_ADULT` važi čim je bar jedno dete računato kao odrasli ili po ceni pomoćnog ležaja. Kad je dečja cena jednaka ceni odraslog, to je cena agencije.
+* Cene bez dece se nisu promenile, pa indeks ne mora ponovo da se računa. Provereno na 4.000 nasumičnih cenovnika: sa decom je 91 cena niža, nijedna viša.
+* Pretraga još ne prima decu, pa `childPricing` još nije u odgovoru API-ja.
+
+**Ostaje:** ako agencija daje popust i na osnovnom ležaju, današnji model to ne može da zapiše; dete se tada računa kao odrasli, uz `AS_ADULT` (pitanje 3).
 
 ## 6. Pitanja za vlasnika, kad stignu stranice
 
-1. Kad piše "od 2 do 12 godina", da li dete od 12 godina ima dečju cenu? Predlog: ne, isto kao za "do 12"; tako ne obećavamo nižu cenu.
+1. **Otvoreno:** da li "do 12" i "od 2 do 12" uključuju dete od 12 godina? Do odluke ne uključuju, da ne obećamo nižu cenu.
 2. Da li dete kod Oktopoda popunjava "plativo mesto"? Ako stranica ne kaže, ostaje skuplja varijanta.
 3. Ako agencija daje popust i na osnovnom ležaju, da li da dodamo polje za to? Predlog: da, ali tek kad se takvo pravilo stvarno nađe.
 
@@ -137,6 +144,6 @@ Cene za pretragu bez dece se ne menjaju: indeks se računa samo za odrasle.
 
 1. Domen i kontakt, pa preuzimanje stranica iz odeljka 2.
 2. Nalaz po agenciji: citat ili "ne navodi", sa datumom.
-3. Ispravke solvera iz odeljka 5 (ne čekaju domen, mogu i ranije).
-4. Čitanje uzrasta i adapteri, test nad pravim tekstom.
+3. Ispravke solvera iz odeljka 5: urađeno.
+4. Adapteri, uz test čitanja uzrasta nad pravim tekstom.
 5. Pretraga sa decom.

@@ -103,8 +103,7 @@ Vlasnik: kruska (GitHub `S-pear-S`), student RAF-a, Beograd.
   rune kao slobodan string kroz `from_db` moze da ugasi katalog izvora. **R5** RESENO u
   zadatku 074: API javnog sajta se ne pokrece sa razvojnim ili kratkim kljucem.
   **R6** `docs/ARCHITECTURE.md` i `README.md` zastareli.
-* Bug u rangiranju dece u solveru (bira po child_price, naplacuje po extra_bed_price), namerno
-  prenet iz Kotlina, ceka zaseban commit.
+* Bug u rangiranju dece u solveru RESEN u zadatku 077 (`docs/design/decje-cene-v1.md`, odeljak 5).
 * `_expire_unseen` u deljenoj bazi deaktivira test ponude iz ranijih krugova (ispravno ponasanje).
 * Kursna lista ima hardkodovanu rezervu. Preuzimanje sa NBS postoji (zadatak 071), ali je iskljuceno dok
   vlasnik ne potvrdi uslove koriscenja (`docs/design/search-v2.md`, odeljak 6).
