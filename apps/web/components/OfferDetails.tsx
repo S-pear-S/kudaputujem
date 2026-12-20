@@ -1,25 +1,27 @@
 import { Clock, Star } from 'lucide-react';
 import Link from 'next/link';
 import Clicks from '@/components/Clicks';
+import CompareToggle from '@/components/CompareToggle';
 import SameAccommodation from '@/components/SameAccommodation';
 import SiteLink from '@/components/SiteLink';
 import type { OfferDeparture, OfferDetail, RoomPrice, Surcharge } from '@/lib/types';
+import { compareId } from '@/lib/compare';
 import {
   BASIS_LABEL,
   BOARD_LABEL,
   LAST_PRICE_LABEL,
   SLOT_LABEL,
   STATE_LABEL,
-  SURCHARGE_UNIT_LABEL,
   TRANSPORT_ICON,
   TRANSPORT_LABEL,
   formatDate,
   formatPrice,
   plural,
   relativeTime,
+  surchargeText,
 } from '@/lib/utils';
 
-const NOTICE: Partial<Record<OfferDetail['state'], [string, string]>> = {
+export const NOTICE: Partial<Record<OfferDetail['state'], [string, string]>> = {
   EXPIRED: ['Istekla', 'Termini su prošli ili ih više nema na sajtu agencije. Cene su poslednje koje smo videli.'],
   SOLD_OUT: ['Popunjena', 'Agencija navodi da nema mesta. Cene su poslednje koje smo videli.'],
   GONE: ['Ova ponuda više nije na sajtu agencije', 'Pogledajte šta je trenutno u ponudi.'],
@@ -209,6 +211,10 @@ function Departure({
             departureId={departure.departureId}
             label={`Na sajt: ${offer.agency.name}, termin ${formatDate(departure.startDate)}`}
           />
+          <CompareToggle
+            id={compareId(offer.offerId, departure.departureId)}
+            name={`termin ${formatDate(departure.startDate)} – ${formatDate(departure.endDate)}`}
+          />
         </div>
       </div>
 
@@ -313,15 +319,6 @@ function Surcharges({
       />
     </>
   );
-}
-
-/** Doplata bez iznosa se piše bez iznosa: nepoznato nije nula. */
-function surchargeText({ name, amount, currency, unit, payable }: Surcharge): string {
-  const price =
-    amount === null
-      ? 'iznos nije naveden'
-      : `${currency ? formatPrice(amount, currency) : amount} ${SURCHARGE_UNIT_LABEL[unit]}`;
-  return `${name}: ${price}${payable === 'ON_SITE' ? ', plaća se na licu mesta' : ''}`;
 }
 
 function TextList({

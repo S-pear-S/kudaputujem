@@ -30,7 +30,7 @@ def _slow_down(monkeypatch: pytest.MonkeyPatch, path: str) -> None:
     """Svaka ruta dobija svoj upit, usporen sa `pg_sleep`."""
     if path.startswith("/api/search"):
         monkeypatch.setattr("travelapi.search.service._SHOWABLE", f"{_SLOW} = 1")
-    elif path.startswith("/api/offers"):
+    elif path.startswith(("/api/offers", "/api/compare")):
         monkeypatch.setattr("travelapi.offer.service._OFFER", f"SELECT {_SLOW}")
     elif path.startswith("/api/destinations"):
         monkeypatch.setattr("travelapi.geo.suggest._SUGGEST", f"SELECT {_SLOW}")
@@ -53,7 +53,10 @@ def _slow_queries() -> list[str]:
     return [row["query"] for row in rows]
 
 
-@pytest.mark.parametrize("path", ["/api/search", "/api/offers/1", "/api/destinations?q=a", "/go/1"])
+@pytest.mark.parametrize(
+    "path",
+    ["/api/search", "/api/offers/1", "/api/compare?ids=1", "/api/destinations?q=a", "/go/1"],
+)
 def test_spor_upit_se_prekida_i_daje_503(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, path: str
 ) -> None:

@@ -123,3 +123,30 @@ describe('filteri', () => {
     expect(screen.queryByText(/zvezdic/i)).toBeNull();
   });
 });
+
+describe('izbor za poređenje', () => {
+  // Server je ove parametre dobio pre nego što je izabrana druga ponuda.
+  const stale = { ...FOUND, priceMax: '700', ids: '1-10' } as SearchParams;
+  const choose = (ids: string) => window.history.replaceState(null, '', `/pretraga?ids=${ids}`);
+
+  it('ostaje posle sortiranja', async () => {
+    render(<ResultControls params={stale} />);
+    choose('1-10,2-20');
+    await userEvent.selectOptions(field('Sortiraj po'), 'DATE-DESC');
+    expect(pushed().ids).toBe('1-10,2-20');
+  });
+
+  it('ostaje posle filtera', async () => {
+    await openFilters(stale);
+    choose('1-10,2-20');
+    await apply();
+    expect(pushed().ids).toBe('1-10,2-20');
+  });
+
+  it('ostaje i kad se filteri uklone, a poništen se ne vraća', async () => {
+    await openFilters(stale);
+    window.history.replaceState(null, '', '/pretraga');
+    await userEvent.click(screen.getByRole('button', { name: 'Ukloni filtere' }));
+    expect(pushed()).toEqual(FOUND);
+  });
+});

@@ -71,7 +71,7 @@ prikazuje, a praznina se nikad ne tumači kao "nije uključeno".
 | B1 | Pouzdano prepoznavanje istog smeštaja: popravka približnog poklapanja i pregled parova koji čekaju potvrdu | više izvora (M3) | 4 | 3 | [TEH] |
 | B2 | Stranica smeštaja: ponude svih agencija za isti objekat, po terminu | B1, A1 | 3 | 3 | [VLASNIK] |
 | B3 | U redu rezultata "još N agencija za ovaj smeštaj" | B2 | 1 | 3 | [VLASNIK] |
-| B4 | Izbor do 4 ponude i prikaz jedne pored druge | A1 | 3 | 2 | [0006] |
+| B4 | Izbor do 4 ponude i prikaz jedne pored druge; urađeno | A1 | 3 | 2 | [0006] |
 
 * **B1 je uslov, ne dodatak.** Pogrešno spojen hotel je gori od duplikata. Približno poklapanje danas retko radi, jer
   poredi skraćeno ime sa punim (`docs/ISTORIJA.md`, odeljak 6). Ispod praga se ne spaja; par čeka ručnu potvrdu.
@@ -83,7 +83,9 @@ prikazuje, a praznina se nikad ne tumači kao "nije uključeno".
   razlika mora da piše, naročito doplate koje nisu u ceni.
 * Značenje kapacitetnih kolona (odluka 4 u `docs/PLAN.md`) mora da bude rešeno pre B2, inače dva izvora za isti hotel mogu
   dati različite cene iako su iste.
-* **B4:** izabrane ponude stoje u adresi (`/poredi?ids=12,45`). Link može da se pošalje, a ništa se ne čuva u pregledaču.
+* **B4, urađeno:** izabrane ponude stoje u adresi, svaka sa svojim terminom (`/poredi?ids=12-345,45-678`). Link može da se pošalje, a
+  ništa se ne čuva u pregledaču. Dugme "nazad" zato vraća i raniji izbor, pa detalji imaju link "Na rezultate pretrage" koji čuva nov.
+* Dva termina iste ponude su dva mesta od četiri. Termin koga više nema ne zamenjuje se drugim, nego to piše u koloni.
 
 ## 3. Pretraga
 

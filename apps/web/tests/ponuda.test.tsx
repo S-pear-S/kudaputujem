@@ -4,12 +4,6 @@ import PonudaPage from '@/app/ponuda/[idSlug]/page';
 import type { OfferDetail, Surcharge } from '@/lib/types';
 import { departure, detail, other, roomPrice } from './fixtures';
 
-vi.mock('next/navigation', () => ({
-  notFound: () => {
-    throw new Error('NOT_FOUND');
-  },
-}));
-
 const fetchMock = vi.fn();
 
 beforeEach(() => {

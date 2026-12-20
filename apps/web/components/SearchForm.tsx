@@ -3,6 +3,7 @@
 import { Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { currentIds } from '@/lib/compare';
 import { TRANSPORT_MODES, oneOf, refinementsOf } from '@/lib/refinements';
 import type { SearchParams, TransportMode } from '@/lib/types';
 import DestinationInput, { type DestinationValue } from './DestinationInput';
@@ -59,6 +60,8 @@ export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName 
     if (dateTo) params.set('dateTo', dateTo);
     params.set('adults', String(adults));
     params.set('transportMode', transportMode);
+    const ids = currentIds();
+    if (ids) params.set('ids', ids);
     router.push(`/pretraga?${params.toString()}`);
   }
 

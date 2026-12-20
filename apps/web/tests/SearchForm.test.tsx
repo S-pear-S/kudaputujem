@@ -272,3 +272,10 @@ describe('nova pretraga sa stranice rezultata', () => {
     expect(pushed().get('transportType')).toBeNull();
   });
 });
+
+it('nova pretraga čuva izbor za poređenje kakav je u trenutku klika', async () => {
+  render(<SearchForm apiBaseUrl={API} defaults={{ adults: '2' }} />);
+  window.history.replaceState(null, '', '/pretraga?adults=2&ids=1-10,2-20');
+  await submit();
+  expect(pushed().get('ids')).toBe('1-10,2-20');
+});

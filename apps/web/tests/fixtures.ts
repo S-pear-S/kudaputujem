@@ -1,4 +1,6 @@
 import type {
+  ComparedItem,
+  ComparedOffer,
   OfferCard,
   OfferDeparture,
   OfferDetail,
@@ -122,6 +124,34 @@ export function departure(changes: Partial<OfferDeparture> = {}): OfferDeparture
     prices: [roomPrice()],
     surcharges: [],
     ...changes,
+  };
+}
+
+/** Stavka odgovora `GET /api/compare`, za termin 10 ponude 1. */
+export function compared(
+  changes: Partial<ComparedOffer> = {},
+  asked: Partial<ComparedItem> = {},
+): ComparedItem {
+  const { offerId, title, slug, url, lastSeenAt, agency, accommodation, destination } = offer();
+  const compared: ComparedOffer = {
+    offerId,
+    title,
+    slug,
+    url,
+    lastSeenAt,
+    agency,
+    accommodation,
+    destination,
+    state: 'ACTIVE',
+    surcharges: [],
+    departure: departure(),
+    ...changes,
+  };
+  return {
+    offerId: compared.offerId,
+    departureId: compared.departure?.departureId ?? null,
+    offer: compared,
+    ...asked,
   };
 }
 

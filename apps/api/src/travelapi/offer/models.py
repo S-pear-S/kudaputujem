@@ -1,4 +1,7 @@
-"""Ugovor `GET /api/offers/{id}`. Cene su onakve kako ih piše agencija, po sobi i slotu."""
+"""Ugovor `GET /api/offers/{id}` i `GET /api/compare`.
+
+Cene su onakve kako ih piše agencija, po sobi i slotu.
+"""
 
 from __future__ import annotations
 
@@ -6,7 +9,7 @@ from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
 from travelcore.enums import (
     BoardType,
@@ -29,6 +32,13 @@ from ..search.models import (
     PriceOut,
 )
 
+_MAX_ID = 2**63 - 1
+
+#: Koliko ponuda staje jedna pored druge (funkcije-v1, B4). Isti broj je u `lib/compare.ts`.
+MAX_COMPARED = 4
+_ID = "[1-9][0-9]*"
+_ITEM = f"{_ID}(-{_ID})?"
+
 
 class OfferParams(BaseModel):
     """Nepoznat parametar je greška, iz istog razloga kao u pretrazi."""
@@ -37,7 +47,26 @@ class OfferParams(BaseModel):
 
     adults: int = Field(default=2, ge=1, le=MAX_ADULTS)
     #: Termin prema kome se porede druge agencije. Ako ga ponuda nema, poredi se prvi aktivan.
-    departure_id: int | None = Field(default=None, ge=1, le=2**63 - 1)
+    departure_id: int | None = Field(default=None, ge=1, le=_MAX_ID)
+
+
+class CompareParams(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, extra="forbid", frozen=True)
+
+    #: `ponuda-termin` odvojeno zarezom: `12-345,45-678`. Bez termina se uzima prvi aktivan.
+    ids: str = Field(pattern=f"^{_ITEM}(,{_ITEM}){{0,{MAX_COMPARED - 1}}}$")
+    adults: int = Field(default=2, ge=1, le=MAX_ADULTS)
+
+    @field_validator("ids")
+    @classmethod
+    def _fits_bigint(cls, value: str) -> str:
+        if any(int(number) > _MAX_ID for number in value.replace("-", ",").split(",")):
+            raise ValueError("broj ponude ili termina je prevelik")
+        return value
+
+    def items(self) -> list[tuple[int, int | None]]:
+        pairs = (item.partition("-") for item in self.ids.split(","))
+        return [(int(offer), int(term) if term else None) for offer, _, term in pairs]
 
 
 class OfferState(StrEnum):
@@ -82,13 +111,16 @@ class SurchargeOut(ApiOut):
     payable: Payable
 
 
-class OfferDepartureOut(DepartureOut):
+class ComparedDepartureOut(DepartureOut):
     state: DepartureState
     transport_included: bool
     #: Ista cena kao u pretrazi. `None` kad se za traženi broj odraslih ne može izračunati.
     estimate: PriceOut | None
-    prices: list[RoomPriceOut]
     surcharges: list[SurchargeOut]
+
+
+class OfferDepartureOut(ComparedDepartureOut):
+    prices: list[RoomPriceOut]
 
 
 class OtherOfferOut(ApiOut):
@@ -116,18 +148,25 @@ class SameAccommodationOut(ApiOut):
     offers: list[OtherOfferOut]
 
 
-class OfferDetail(ApiOut):
+class OfferSummaryOut(ApiOut):
+    """Zajedničko za detalje i poređenje."""
+
     offer_id: int
     title: str
     slug: str
     url: str
     last_seen_at: datetime
     state: OfferState
-    #: Odlasci na sajt agencije u poslednjih 30 dana.
-    clicks: int
     agency: AgencyOut
     accommodation: AccommodationOut | None
     destination: DestinationOut | None
+    #: Doplate koje važe za sve termine.
+    surcharges: list[SurchargeOut]
+
+
+class OfferDetail(OfferSummaryOut):
+    #: Odlasci na sajt agencije u poslednjih 30 dana.
+    clicks: int
     description: str | None
     highlights: list[str]
     #: Prazno znači da agencija ne navodi, ne da nešto nije uključeno.
@@ -135,7 +174,24 @@ class OfferDetail(ApiOut):
     not_included: list[str]
     #: Aktivni termini su prvi. Termin kome je istekao rok za prikaz ne izlazi.
     departures: list[OfferDepartureOut]
-    #: Doplate koje važe za sve termine.
-    surcharges: list[SurchargeOut]
     #: `None` kad ponuda nema smeštaj ili nijedan prikazan termin.
     same_accommodation: SameAccommodationOut | None
+
+
+class ComparedOfferOut(OfferSummaryOut):
+    #: `None` kad traženog termina više nema. Ne zamenjuje se drugim, jer bi to bila druga cena.
+    departure: ComparedDepartureOut | None
+
+
+class ComparedItemOut(ApiOut):
+    """`offer_id` i `departure_id` su oni iz zahteva."""
+
+    offer_id: int
+    departure_id: int | None
+    #: `None` kad ponude nema, ili je izvor isključen.
+    offer: ComparedOfferOut | None
+
+
+class CompareResponse(ApiOut):
+    #: Istim redom kao u zahtevu.
+    data: list[ComparedItemOut]

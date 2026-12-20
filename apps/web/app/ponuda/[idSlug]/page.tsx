@@ -1,17 +1,15 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import CompareBar from '@/components/CompareBar';
+import CompareLink from '@/components/CompareLink';
 import OfferDetails from '@/components/OfferDetails';
 import { fetchOffer, type OfferOutcome } from '@/lib/api';
+import { matching } from '@/lib/utils';
 
 type PageProps = {
   params: Promise<{ idSlug: string }>;
   searchParams: Promise<{ adults?: string | string[]; departureId?: string | string[] }>;
 };
-
-/** Neispravan parametar je kao da ga nema. */
-function matching(value: string | string[] | undefined, pattern: RegExp): string | undefined {
-  return typeof value === 'string' && pattern.test(value) ? value : undefined;
-}
 
 function selectedDeparture(value: string | string[] | undefined): string | undefined {
   return matching(value, /^[1-9]\d{0,17}$/);
@@ -41,6 +39,12 @@ export default async function PonudaPage(props: PageProps) {
   const { departureId } = await props.searchParams;
   return (
     <div className="max-w-4xl mx-auto px-4 py-8">
+      {/* Dugme "nazad" u pregledaču vraća i stari izbor za poređenje, a ovaj link čuva nov. */}
+      <p className="mb-4 text-sm">
+        <CompareLink href="/pretraga" className="text-blue-600 font-medium">
+          Na rezultate pretrage
+        </CompareLink>
+      </p>
       {outcome.ok ? (
         <OfferDetails
           offer={outcome.offer}
@@ -55,6 +59,7 @@ export default async function PonudaPage(props: PageProps) {
           <p>Pokušajte ponovo za nekoliko minuta.</p>
         </div>
       )}
+      <CompareBar />
     </div>
   );
 }

@@ -123,6 +123,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Compare */
+        get: operations["compare_api_compare_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -216,6 +233,72 @@ export interface components {
         CheckRunResponse: {
             /** Problems */
             problems: string[];
+        };
+        /** CompareResponse */
+        CompareResponse: {
+            /** Data */
+            data: components["schemas"]["ComparedItemOut"][];
+        };
+        /** ComparedDepartureOut */
+        ComparedDepartureOut: {
+            /** Departureid */
+            departureId: number;
+            /**
+             * Startdate
+             * Format: date
+             */
+            startDate: string;
+            /**
+             * Enddate
+             * Format: date
+             */
+            endDate: string;
+            /** Nights */
+            nights: number;
+            transportType: components["schemas"]["TransportType"];
+            boardType: components["schemas"]["BoardType"];
+            /** Departureplaceraw */
+            departurePlaceRaw: string | null;
+            state: components["schemas"]["DepartureState"];
+            /** Transportincluded */
+            transportIncluded: boolean;
+            estimate: components["schemas"]["PriceOut"] | null;
+            /** Surcharges */
+            surcharges: components["schemas"]["SurchargeOut"][];
+        };
+        /**
+         * ComparedItemOut
+         * @description `offer_id` i `departure_id` su oni iz zahteva.
+         */
+        ComparedItemOut: {
+            /** Offerid */
+            offerId: number;
+            /** Departureid */
+            departureId: number | null;
+            offer: components["schemas"]["ComparedOfferOut"] | null;
+        };
+        /** ComparedOfferOut */
+        ComparedOfferOut: {
+            /** Offerid */
+            offerId: number;
+            /** Title */
+            title: string;
+            /** Slug */
+            slug: string;
+            /** Url */
+            url: string;
+            /**
+             * Lastseenat
+             * Format: date-time
+             */
+            lastSeenAt: string;
+            state: components["schemas"]["OfferState"];
+            agency: components["schemas"]["AgencyOut"];
+            accommodation: components["schemas"]["AccommodationOut"] | null;
+            destination: components["schemas"]["DestinationOut"] | null;
+            /** Surcharges */
+            surcharges: components["schemas"]["SurchargeOut"][];
+            departure: components["schemas"]["ComparedDepartureOut"] | null;
         };
         /** DepartureIn */
         DepartureIn: {
@@ -465,10 +548,10 @@ export interface components {
             /** Transportincluded */
             transportIncluded: boolean;
             estimate: components["schemas"]["PriceOut"] | null;
-            /** Prices */
-            prices: components["schemas"]["RoomPriceOut"][];
             /** Surcharges */
             surcharges: components["schemas"]["SurchargeOut"][];
+            /** Prices */
+            prices: components["schemas"]["RoomPriceOut"][];
         };
         /** OfferDetail */
         OfferDetail: {
@@ -486,11 +569,13 @@ export interface components {
              */
             lastSeenAt: string;
             state: components["schemas"]["OfferState"];
-            /** Clicks */
-            clicks: number;
             agency: components["schemas"]["AgencyOut"];
             accommodation: components["schemas"]["AccommodationOut"] | null;
             destination: components["schemas"]["DestinationOut"] | null;
+            /** Surcharges */
+            surcharges: components["schemas"]["SurchargeOut"][];
+            /** Clicks */
+            clicks: number;
             /** Description */
             description: string | null;
             /** Highlights */
@@ -501,8 +586,6 @@ export interface components {
             notIncluded: string[];
             /** Departures */
             departures: components["schemas"]["OfferDepartureOut"][];
-            /** Surcharges */
-            surcharges: components["schemas"]["SurchargeOut"][];
             sameAccommodation: components["schemas"]["SameAccommodationOut"] | null;
         };
         /**
@@ -1211,6 +1294,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OfferDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compare_api_compare_get: {
+        parameters: {
+            query: {
+                ids: string;
+                adults?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompareResponse"];
                 };
             };
             /** @description Validation Error */

@@ -193,7 +193,12 @@ def test_odgovor_iz_kesa_je_istovetan(
 ) -> None:
     from travelapi.config import settings
 
-    for path in ("/api/search", f"/api/offers/{offer_id}", "/api/destinations?q=ha"):
+    for path in (
+        "/api/search",
+        f"/api/offers/{offer_id}",
+        f"/api/compare?ids={offer_id}",
+        "/api/destinations?q=ha",
+    ):
         first, second = client.get(path), client.get(path)
         monkeypatch.setattr(settings, "response_cache_seconds", 0)
         plain = client.get(path)
@@ -204,7 +209,12 @@ def test_odgovor_iz_kesa_je_istovetan(
 
 @pytest.mark.parametrize("origin", [None, _WEB, "https://zlo.rs"])
 def test_zaglavlja_za_cdn(client: TestClient, offer_id: int, origin: str | None) -> None:
-    for path in ("/api/search", f"/api/offers/{offer_id}", "/api/destinations?q=ha"):
+    for path in (
+        "/api/search",
+        f"/api/offers/{offer_id}",
+        f"/api/compare?ids={offer_id}",
+        "/api/destinations?q=ha",
+    ):
         headers = client.get(path, headers={"Origin": origin} if origin else {}).headers
         assert headers["cache-control"] == "public, max-age=60"
         assert headers["cdn-cache-control"] == "public, max-age=300, stale-while-revalidate=3600"

@@ -91,7 +91,7 @@ export function refinementsOf(params: SearchParams): Record<string, string> {
 /** Adresa rezultata sa izmenama. Ostali parametri ostaju, a prikaz kreće od prve strane. */
 export function resultsHref(
   params: SearchParams,
-  changes: { [K in keyof SearchParams]?: string | null },
+  changes: { [K in keyof SearchParams | 'ids']?: string | null },
 ): string {
   const q = new URLSearchParams();
   const values: Record<string, string | string[] | undefined> = params;

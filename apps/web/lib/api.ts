@@ -1,5 +1,5 @@
 import { headers } from 'next/headers';
-import type { OfferDetail, SearchParams, SearchResponse } from './types';
+import type { ComparedItem, OfferDetail, SearchParams, SearchResponse } from './types';
 
 // Adresa API-ja. Čita se samo na serveru; forma je dobija kao prop, pa nema NEXT_PUBLIC_
 // varijante. Zato adresa mora da bude dostupna i iz pregledača.
@@ -104,5 +104,23 @@ export async function fetchOffer(
   } catch (err) {
     console.error(`Detalji: API nije dostupan na ${API_BASE_URL}`, err);
     return { ok: false, status: null };
+  }
+}
+
+export type CompareOutcome = { ok: true; items: ComparedItem[] } | { ok: false };
+
+/** `ids` su oznake iz `lib/compare.ts`, najviše četiri. Jedan zahtev za sve ponude. */
+export async function fetchComparison(ids: string[], adults: string): Promise<CompareOutcome> {
+  const url = `${API_BASE_URL}/api/compare?${new URLSearchParams({ ids: ids.join(','), adults })}`;
+  try {
+    const res = await fetch(url, { cache: NO_STORE, headers: await visitorHeaders() });
+    if (!res.ok) {
+      console.error(`Poređenje: API je vratio ${res.status} za ${url}`);
+      return { ok: false };
+    }
+    return { ok: true, items: ((await res.json()) as { data: ComparedItem[] }).data };
+  } catch (err) {
+    console.error(`Poređenje: API nije dostupan na ${API_BASE_URL}`, err);
+    return { ok: false };
   }
 }

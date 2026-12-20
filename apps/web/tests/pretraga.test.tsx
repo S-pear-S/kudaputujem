@@ -5,8 +5,6 @@ import PretragaPage from '@/app/pretraga/page';
 import type { SearchParams, SearchResponse } from '@/lib/types';
 import { offer, results } from './fixtures';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
-
 const fetchMock = vi.fn();
 
 beforeEach(() => {

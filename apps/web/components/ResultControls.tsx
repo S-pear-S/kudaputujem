@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { currentIds } from '@/lib/compare';
 import {
   BOARD_TYPES,
   FILTER_KEYS,
@@ -68,7 +69,7 @@ function Sorting({ params }: { params: SearchParams }) {
         value={sortOf(params).value}
         onChange={(e) => {
           const [sortBy, sortDir] = e.target.value.split('-');
-          router.push(resultsHref(params, { sortBy, sortDir }));
+          router.push(resultsHref(params, { sortBy, sortDir, ids: currentIds() }));
         }}
         className={FIELD}
       >
@@ -100,7 +101,7 @@ function Filters({ params }: { params: SearchParams }) {
       return;
     }
     const filters = Object.fromEntries(FILTER_KEYS.map((key) => [key, value(key)]));
-    router.push(resultsHref(params, { ...filters, transportMode: mode }));
+    router.push(resultsHref(params, { ...filters, transportMode: mode, ids: currentIds() }));
   }
 
   return (
@@ -168,7 +169,10 @@ function Filters({ params }: { params: SearchParams }) {
             type="button"
             onClick={() =>
               router.push(
-                resultsHref(params, Object.fromEntries(FILTER_KEYS.map((key) => [key, null]))),
+                resultsHref(params, {
+                  ...Object.fromEntries(FILTER_KEYS.map((key) => [key, null])),
+                  ids: currentIds(),
+                }),
               )
             }
             className="text-sm text-blue-600 font-medium"

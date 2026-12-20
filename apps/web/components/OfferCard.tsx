@@ -1,8 +1,10 @@
 import { Clock, Star } from 'lucide-react';
-import Link from 'next/link';
 import Clicks from '@/components/Clicks';
+import CompareLink from '@/components/CompareLink';
+import CompareToggle from '@/components/CompareToggle';
 import SiteLink from '@/components/SiteLink';
 import type { OfferCard as OfferCardType, TransportMode, TransportOption } from '@/lib/types';
+import { compareId } from '@/lib/compare';
 import {
   BOARD_LABEL,
   LAST_PRICE_LABEL,
@@ -40,12 +42,12 @@ export default function OfferCard({ offer, transportMode }: Props) {
             <div className="flex items-center gap-2">
               <h2 className="font-semibold text-slate-900 leading-snug">
                 {/* `after` širi link na ceo red; linkovi ka agencijama su iznad njega */}
-                <Link
+                <CompareLink
                   href={offerHref(offer, price.adults)}
                   className="after:absolute after:inset-0"
                 >
                   {accommodation?.name ?? offer.title}
-                </Link>
+                </CompareLink>
               </h2>
               {accommodation?.stars != null && (
                 <span className="flex items-center gap-0.5 text-amber-400 shrink-0">
@@ -119,6 +121,10 @@ export default function OfferCard({ offer, transportMode }: Props) {
               primary
             />
             <Clicks count={offer.clicks} />
+            <CompareToggle
+              id={compareId(offer.offerId, departure.departureId)}
+              name={`${accommodation?.name ?? offer.title}, ${agency.name}`}
+            />
           </div>
         </div>
       </div>

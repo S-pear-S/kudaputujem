@@ -97,6 +97,23 @@ export const TRANSPORT_ICON: Record<TransportType, string> = {
   NONE: '',
 };
 
+/** Doplata bez iznosa se piše bez iznosa: nepoznato nije nula. */
+export function surchargeText({ name, amount, currency, unit, payable }: Surcharge): string {
+  const price =
+    amount === null
+      ? 'iznos nije naveden'
+      : `${currency ? formatPrice(amount, currency) : amount} ${SURCHARGE_UNIT_LABEL[unit]}`;
+  return `${name}: ${price}${payable === 'ON_SITE' ? ', plaća se na licu mesta' : ''}`;
+}
+
+/** Vrednost parametra iz adrese. Neispravna je kao da je nema. */
+export function matching(
+  value: string | string[] | undefined,
+  pattern: RegExp,
+): string | undefined {
+  return typeof value === 'string' && pattern.test(value) ? value : undefined;
+}
+
 /** Srpska množina: 1 ponuda, 2 ponude, 5 ponuda, 21 ponuda. */
 export function plural(n: number, one: string, few: string, many: string): string {
   const lastTwo = n % 100;

@@ -1,4 +1,4 @@
-"""`GET /api/offers/{id}`."""
+"""`GET /api/offers/{id}` i `GET /api/compare`."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Path, Query, Response
 from ..response_cache import cache
 from ..search.router import today_in_belgrade
 from . import service
-from .models import OfferDetail, OfferParams
+from .models import CompareParams, CompareResponse, OfferDetail, OfferParams
 
 router = APIRouter(prefix="/api", tags=["offer"])
 
@@ -24,4 +24,14 @@ def offer(
     return cache.get_or_make(
         (offer_id, params, today),
         lambda: service.get_offer(offer_id, params.adults, today, params.departure_id),
+    )
+
+
+@router.get("/compare", response_model=CompareResponse)
+def compare(
+    params: Annotated[CompareParams, Query()],
+    today: Annotated[date, Depends(today_in_belgrade)],
+) -> Response:
+    return cache.get_or_make(
+        (params, today), lambda: service.compare(params.items(), params.adults, today)
     )

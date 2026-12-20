@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import CompareLink from '@/components/CompareLink';
 import SiteLink from '@/components/SiteLink';
 import type { OfferDeparture, OtherOffer, SameAccommodation as Comparison } from '@/lib/types';
 import {
@@ -47,9 +47,9 @@ function Other({ offer, compared }: { offer: OtherOffer; compared: OfferDepartur
     <li className="border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:justify-between gap-2">
       <div>
         <h3 className="font-semibold text-slate-900">
-          <Link href={offerHref(offer, compared.estimate?.adults ?? price?.adults ?? 2)}>
+          <CompareLink href={offerHref(offer, compared.estimate?.adults ?? price?.adults ?? 2)}>
             {agency.name}
-          </Link>
+          </CompareLink>
         </h3>
         <p>
           {formatDate(departure.startDate)} – {formatDate(departure.endDate)} · {departure.nights}{' '}

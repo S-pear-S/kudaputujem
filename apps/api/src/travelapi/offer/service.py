@@ -1,8 +1,10 @@
-"""Detalji ponude i stanje svakog termina (docs/design/funkcije-v1.md, 1 i 1.1)."""
+"""Detalji ponude, stanje svakog termina i poređenje (docs/design/funkcije-v1.md, 1, 1.1 i B4)."""
 
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import date
 from typing import Any
 
@@ -26,6 +28,10 @@ from ..search.service import (
     price_out,
 )
 from .models import (
+    ComparedDepartureOut,
+    ComparedItemOut,
+    ComparedOfferOut,
+    CompareResponse,
     OfferDepartureOut,
     OfferDetail,
     OfferState,
@@ -94,29 +100,11 @@ def get_offer(
     offer_id: int, adults: int, today: date, selected_id: int | None = None
 ) -> OfferDetail:
     """`today` zadaje pozivalac, kao u pretrazi. `selected_id` je termin na koji je kliknuto."""
-    with db.public_transaction() as conn:
-        # Termini i cene moraju da budu iz istog stanja i kad ingest upisuje između upita.
-        conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
-        offer = conn.execute(
-            _OFFER,
-            {
-                "offer_id": offer_id,
-                "max_staleness_hours": settings.search_max_staleness_hours,
-            },
-        ).fetchone()
+    with _snapshot() as conn:
+        offer = _find_offer(conn, offer_id)
         if offer is None:
             raise NotFoundError("Ponuda", code="offer_not_found")
-        rows = conn.execute(
-            _DEPARTURES,
-            {
-                "offer_id": offer_id,
-                "adults": adults,
-                "today": today,
-                "expired_days": settings.expired_shown_days,
-                "sold_out_days": settings.sold_out_shown_days,
-                "is_current": offer["is_active"] and offer["is_fresh"],
-            },
-        ).fetchall()
+        rows = _shown_departures(conn, offer, adults, today)
         shown = [row["departure_id"] for row in rows]
         prices: defaultdict[int, list[RoomPriceOut]] = defaultdict(list)
         for row in conn.execute(
@@ -124,17 +112,7 @@ def get_offer(
             {"ids": shown},
         ):
             prices[row["departure_id"]].append(_room_price(row))
-        surcharges: defaultdict[int | None, list[SurchargeOut]] = defaultdict(list)
-        for row in conn.execute(
-            """
-            SELECT * FROM surcharge
-            WHERE offer_id = %(offer_id)s
-              AND (departure_id IS NULL OR departure_id = ANY(%(ids)s))
-            ORDER BY kind, id
-            """,
-            {"offer_id": offer_id, "ids": shown},
-        ):
-            surcharges[row["departure_id"]].append(_surcharge(row))
+        surcharges = _surcharges(conn, offer_id, shown)
         same_accommodation = None
         if rows and offer["accommodation_id"] is not None:
             # Bez izabranog prvi u `rows`, a tu su aktivni termini ispred ostalih.
@@ -143,36 +121,135 @@ def get_offer(
 
     departures = [
         OfferDepartureOut(
-            **departure_out(row).model_dump(),
-            state=row["state"],
-            transport_included=row["transport_included"],
-            estimate=None if row["total_amount"] is None else price_out(row, adults),
+            **_departure_fields(row, adults, surcharges),
             prices=prices[row["departure_id"]],
-            surcharges=surcharges[row["departure_id"]],
         )
         for row in rows
     ]
-    state = _offer_state(offer, {departure.state for departure in departures})
-    is_shown = state not in (OfferState.GONE, OfferState.STALE)
     return OfferDetail(
-        offer_id=offer["id"],
-        title=offer["title"],
-        slug=offer["slug"],
-        url=offer["url"],
-        last_seen_at=offer["last_seen_at"],
-        state=state,
+        **_summary_fields(offer, rows),
         clicks=offer["clicks"],
-        agency=AgencyOut(name=offer["agency_name"], slug=offer["agency_slug"]),
-        accommodation=accommodation_out(offer),
-        destination=destination_out({**offer, "country_code": offer["destination_country"]}),
         description=offer["description"],
         highlights=offer["highlights"],
         included=offer["included"],
         not_included=offer["not_included"],
         departures=departures,
-        surcharges=surcharges[None] if is_shown else [],
+        surcharges=surcharges[None] if rows else [],
         same_accommodation=same_accommodation,
     )
+
+
+def compare(items: list[tuple[int, int | None]], adults: int, today: date) -> CompareResponse:
+    """`items` su parovi ponuda i termin, najviše `MAX_COMPARED`. Sve ponude su iz istog stanja."""
+    with _snapshot() as conn:
+        return CompareResponse(
+            data=[
+                ComparedItemOut(
+                    offer_id=offer_id,
+                    departure_id=departure_id,
+                    offer=_compared_offer(conn, offer_id, departure_id, adults, today),
+                )
+                for offer_id, departure_id in items
+            ]
+        )
+
+
+def _compared_offer(
+    conn: psycopg.Connection[db.Row],
+    offer_id: int,
+    departure_id: int | None,
+    adults: int,
+    today: date,
+) -> ComparedOfferOut | None:
+    offer = _find_offer(conn, offer_id)
+    if offer is None:
+        return None
+    rows = _shown_departures(conn, offer, adults, today)
+    # Bez izabranog prvi u `rows`, a tu su aktivni termini ispred ostalih.
+    wanted = (row for row in rows if departure_id in (None, row["departure_id"]))
+    row = next(wanted, None)
+    if row is None:
+        return ComparedOfferOut(**_summary_fields(offer, rows), departure=None, surcharges=[])
+    surcharges = _surcharges(conn, offer_id, [row["departure_id"]])
+    return ComparedOfferOut(
+        **_summary_fields(offer, rows),
+        departure=ComparedDepartureOut(**_departure_fields(row, adults, surcharges)),
+        surcharges=surcharges[None],
+    )
+
+
+@contextmanager
+def _snapshot() -> Iterator[psycopg.Connection[db.Row]]:
+    """Termini i cene moraju da budu iz istog stanja i kad ingest upisuje između upita."""
+    with db.public_transaction() as conn:
+        conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        yield conn
+
+
+def _find_offer(conn: psycopg.Connection[db.Row], offer_id: int) -> db.Row | None:
+    args = {"offer_id": offer_id, "max_staleness_hours": settings.search_max_staleness_hours}
+    return conn.execute(_OFFER, args).fetchone()
+
+
+def _shown_departures(
+    conn: psycopg.Connection[db.Row], offer: db.Row, adults: int, today: date
+) -> list[db.Row]:
+    return conn.execute(
+        _DEPARTURES,
+        {
+            "offer_id": offer["id"],
+            "adults": adults,
+            "today": today,
+            "expired_days": settings.expired_shown_days,
+            "sold_out_days": settings.sold_out_shown_days,
+            "is_current": offer["is_active"] and offer["is_fresh"],
+        },
+    ).fetchall()
+
+
+def _surcharges(
+    conn: psycopg.Connection[db.Row], offer_id: int, departure_ids: list[int]
+) -> defaultdict[int | None, list[SurchargeOut]]:
+    """Po terminu; pod `None` su doplate koje važe za sve termine."""
+    surcharges: defaultdict[int | None, list[SurchargeOut]] = defaultdict(list)
+    for row in conn.execute(
+        """
+        SELECT * FROM surcharge
+        WHERE offer_id = %(offer_id)s
+          AND (departure_id IS NULL OR departure_id = ANY(%(ids)s))
+        ORDER BY kind, id
+        """,
+        {"offer_id": offer_id, "ids": departure_ids},
+    ):
+        surcharges[row["departure_id"]].append(_surcharge(row))
+    return surcharges
+
+
+def _summary_fields(offer: db.Row, rows: list[db.Row]) -> dict[str, Any]:
+    """Polja iz `OfferSummaryOut`, osim doplata."""
+    return {
+        "offer_id": offer["id"],
+        "title": offer["title"],
+        "slug": offer["slug"],
+        "url": offer["url"],
+        "last_seen_at": offer["last_seen_at"],
+        "state": _offer_state(offer, {row["state"] for row in rows}),
+        "agency": AgencyOut(name=offer["agency_name"], slug=offer["agency_slug"]),
+        "accommodation": accommodation_out(offer),
+        "destination": destination_out({**offer, "country_code": offer["destination_country"]}),
+    }
+
+
+def _departure_fields(
+    row: db.Row, adults: int, surcharges: defaultdict[int | None, list[SurchargeOut]]
+) -> dict[str, Any]:
+    return {
+        **departure_out(row).model_dump(),
+        "state": row["state"],
+        "transport_included": row["transport_included"],
+        "estimate": None if row["total_amount"] is None else price_out(row, adults),
+        "surcharges": surcharges[row["departure_id"]],
+    }
 
 
 def _same_accommodation(

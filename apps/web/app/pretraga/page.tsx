@@ -1,3 +1,5 @@
+import CompareBar from '@/components/CompareBar';
+import CompareLink from '@/components/CompareLink';
 import OfferCard from '@/components/OfferCard';
 import ResultControls from '@/components/ResultControls';
 import SearchError from '@/components/SearchError';
@@ -50,6 +52,7 @@ export default async function PretragaPage({ searchParams }: PageProps) {
       ) : (
         <SearchError failure={outcome.failure} />
       )}
+      <CompareBar />
     </div>
   );
 }
@@ -78,9 +81,9 @@ function Results({
         {listed === 0 ? (
           <p>{unpriced || 'Probajte druge datume, širu destinaciju, drugi način prevoza ili manje filtera.'}</p>
         ) : (
-          <a href={pageHref(params, 1)} className="text-blue-600 font-medium">
+          <CompareLink href={pageHref(params, 1)} className="text-blue-600 font-medium">
             Nazad na prvu stranu
-          </a>
+          </CompareLink>
         )}
       </div>
     );
@@ -146,15 +149,15 @@ function Pagination({
   return (
     <>
       {current > 1 && (
-        <a
+        <CompareLink
           href={pageHref(params, current - 1)}
           className="px-3 py-2 rounded border border-slate-200 text-sm hover:bg-slate-50"
         >
           ‹ Prethodna
-        </a>
+        </CompareLink>
       )}
       {pages.map((p) => (
-        <a
+        <CompareLink
           key={p}
           href={pageHref(params, p)}
           aria-current={p === current ? 'page' : undefined}
@@ -165,15 +168,15 @@ function Pagination({
           }`}
         >
           {p}
-        </a>
+        </CompareLink>
       ))}
       {current < total && (
-        <a
+        <CompareLink
           href={pageHref(params, current + 1)}
           className="px-3 py-2 rounded border border-slate-200 text-sm hover:bg-slate-50"
         >
           Sledeća ›
-        </a>
+        </CompareLink>
       )}
     </>
   );
