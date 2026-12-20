@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
-from typing import Self
+from typing import Literal, Self
 from urllib.parse import urlsplit
 
 from psycopg.conninfo import conninfo_to_dict
@@ -80,6 +80,12 @@ class Settings(BaseSettings):
     check_departures_drop: float = 0.5
     check_price_change: float = 0.5
     history_window: int = 5
+    # Stanje izvora (crawl/health.py). Blaže od pragova za SUSPECT: krug je prošao, ali slabije.
+    health_failed_pages_ratio: float = 0.1
+    health_offers_drop: float = 0.25
+    health_max_hours_without_success: int = 48
+    # Kanal za uzbune (alerts.py). Mejl se dodaje kad bude domen i adresa za slanje.
+    alert_channel: Literal["log"] = "log"
     max_offers_per_batch: int = 500
 
     # Najveće telo zahteva. Telo šalje samo skreper, u serijama.

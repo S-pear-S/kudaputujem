@@ -12,28 +12,22 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 import psycopg
 from psycopg.types.json import Jsonb
-from travelcore.enums import CrawlStatus, SourceHealth
+from travelcore.enums import CrawlStatus
 
-from .. import db
+from .. import alerts, db
 from ..common.from_db import from_db
 from ..config import settings
 from ..errors import BadRequestError, ConflictError, NotFoundError
 from ..response_cache import data_changed
+from .health import source_state
 from .models import FinishRunRequest, FinishRunResponse, StartRunRequest, StartRunResponse
 
 log = logging.getLogger(__name__)
-
-_HEALTH_BY_STATUS: dict[CrawlStatus, SourceHealth] = {
-    CrawlStatus.OK: SourceHealth.OK,
-    CrawlStatus.SUSPECT: SourceHealth.DEGRADED,
-    CrawlStatus.FAILED: SourceHealth.FAILING,
-}
-
 
 # Viđena je i ponuda čiji se sadržaj nije promenio.
 _ITEMS_SEEN = "items_created + items_updated + items_unchanged"
@@ -119,6 +113,7 @@ def start(request: StartRunRequest) -> StartRunResponse:
 
     if interrupted:
         log.warning("Izvor %s: zatvorene prekinute runde %s", source.slug, interrupted)
+        alerts.notify(source.id)
     log.info("Runda %d pokrenuta za izvor %s", run_id, source.slug)
 
     return StartRunResponse(
@@ -229,6 +224,7 @@ def finish(run_id: int, request: FinishRunRequest) -> FinishRunResponse:
         if final_status is CrawlStatus.OK:
             data_changed(conn)
 
+    alerts.notify(source_id)
     message = _finish_message(final_status, expired, items_seen, len(request.failed_pages))
     log.info("Runda %d završena: %s (%s)", run_id, final_status.value, message)
     return FinishRunResponse(
@@ -307,7 +303,7 @@ def _expire_unseen(
 def _update_source_health(
     conn: psycopg.Connection[db.Row], source_id: int, status: CrawlStatus
 ) -> None:
-    health = _HEALTH_BY_STATUS.get(status, SourceHealth.UNKNOWN)
+    health = source_state(conn, source_id, datetime.now(UTC)).health
     conn.execute(
         """
         UPDATE source SET
