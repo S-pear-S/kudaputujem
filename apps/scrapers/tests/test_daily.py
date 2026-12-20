@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import AsyncIterator, Callable
-from types import SimpleNamespace
 from typing import Any, ClassVar
 
 import httpx
@@ -13,7 +13,7 @@ from travelcore.models import OfferIn
 from typer.testing import CliRunner
 
 from travelscrape import cli
-from travelscrape.core import contact, fetch, registry
+from travelscrape.core import contact, registry
 from travelscrape.core.adapter import BaseAdapter
 from travelscrape.core.daily import _LOCK
 from travelscrape.core.fetch import HttpFetcher
@@ -147,8 +147,8 @@ def test_razmak_vazi_i_izmedju_dva_izvora_na_istom_sajtu(
         nonlocal now
         now += seconds
 
-    monkeypatch.setattr(fetch, "time", SimpleNamespace(monotonic=lambda: now))
-    monkeypatch.setattr(fetch.asyncio, "sleep", sleep)
+    monkeypatch.setattr(asyncio.BaseEventLoop, "time", lambda _: now)
+    monkeypatch.setattr(asyncio, "sleep", sleep)
     world.clock = lambda: now
     world.robots += robots
     assert _daily(monkeypatch, delay=2)[0] == 0

@@ -10,7 +10,6 @@ import asyncio
 import ipaddress
 import logging
 import socket
-import time
 from collections.abc import AsyncGenerator, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -117,14 +116,16 @@ class _DomainLimiter:
     async def wait_turn(self) -> None:
         """Ceka da od pocetka prethodnog zahteva prodje razmak."""
         pace = self._pace
+        # Sat petlje je `time.monotonic`, pa vreme vazi i u petlji sledeceg kruga.
+        loop = asyncio.get_running_loop()
         async with self._lock:
             # Petlja, jer `Crawl-delay` moze da se procita i podigne razmak tokom cekanja.
             while pace.last_start is not None:
-                wait = pace.last_start + pace.min_delay - time.monotonic()
+                wait = pace.last_start + pace.min_delay - loop.time()
                 if wait <= 0:
                     break
                 await asyncio.sleep(wait)
-            pace.last_start = time.monotonic()
+            pace.last_start = loop.time()
 
 
 # ---------------------------------------------------------------------------
