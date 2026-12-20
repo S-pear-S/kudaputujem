@@ -10,10 +10,11 @@ import asyncio
 import ipaddress
 import logging
 import socket
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Iterable
 from contextlib import asynccontextmanager
 from urllib.robotparser import RobotFileParser
 
+import httpcore
 import httpx
 from tenacity import (
     retry,
@@ -58,6 +59,10 @@ class RobotsDisallowedError(FetchError):
 
 class SiteDownError(FetchError):
     """Previše stranica zaredom je palo."""
+
+
+class ResponseTooLargeError(FetchError):
+    """Odgovor je veci od `max_response_bytes`."""
 
 
 class RateLimitedError(FetchError):
@@ -255,13 +260,18 @@ def _is_forbidden_ip(ip_str: str) -> bool:
     return not addr.is_global or addr.is_multicast
 
 
-def _validate_ssrf(host: str, allowed_domains: set[str] | None) -> None:
-    """Baca SsrfError ako je host u zabranjenom opsegu ili izvan allowliste."""
+def _check_domain(host: str, allowed_domains: set[str] | None) -> None:
+    """Baca SsrfError ako je host izvan allowliste."""
     if allowed_domains is not None and host not in allowed_domains:
         raise SsrfError(
             f"Domen {host!r} nije u allowlistu za ovaj izvor. "
             f"Dozvoljeni: {sorted(allowed_domains)}"
         )
+
+
+def _public_addresses(host: str) -> list[str]:
+    """Adrese na koje sme da se poveze. Baca SsrfError ako je ijedna u zabranjenom opsegu."""
+    addresses: list[str] = []
     try:
         infos = socket.getaddrinfo(host, None)
     except socket.gaierror as exc:
@@ -275,6 +285,79 @@ def _validate_ssrf(host: str, allowed_domains: set[str] | None) -> None:
             raise SsrfError(
                 f"IP {ip!r} za {host!r} je u zabranjenom opsegu (SSRF zastita)"
             )
+        if ip not in addresses:  # ista adresa dodje po jednom za svaku vrstu uticnice
+            addresses.append(ip)
+    if not addresses:
+        raise SsrfError(f"{host!r} nema nijednu adresu")
+    return addresses
+
+
+class _PublicNetwork(httpcore.AsyncNetworkBackend):
+    """Povezuje se bas na adresu koja je proverena.
+
+    Da se ime proverava odvojeno od veze, DNS bi izmedju ta dva koraka mogao da vrati
+    unutrasnju adresu. TLS i dalje proverava sertifikat za ime, ne za adresu.
+    """
+
+    def __init__(self) -> None:
+        self._network = httpcore.AnyIOBackend()
+
+    async def connect_tcp(
+        self,
+        host: str,
+        port: int,
+        timeout: float | None = None,
+        local_address: str | None = None,
+        socket_options: Iterable[httpcore.SOCKET_OPTION] | None = None,
+    ) -> httpcore.AsyncNetworkStream:
+        *others, last = await asyncio.to_thread(_public_addresses, host)
+        for address in others:
+            try:
+                return await self._network.connect_tcp(
+                    address, port, timeout, local_address, socket_options
+                )
+            except (httpcore.ConnectError, httpcore.ConnectTimeout) as exc:
+                log.debug("Adresa %s za %s ne odgovara: %r", address, host, exc)
+        return await self._network.connect_tcp(last, port, timeout, local_address, socket_options)
+
+    async def sleep(self, seconds: float) -> None:
+        await self._network.sleep(seconds)
+
+
+class _SafeTransport(httpx.AsyncHTTPTransport):
+    """Kroz njega prolazi svaki odgovor: stranice, `robots.txt` i tela preusmeravanja."""
+
+    def __init__(self, max_bytes: int) -> None:
+        super().__init__()
+        # httpx ovo ne nudi kao parametar. Da i dalje vazi posle nove verzije, cuva
+        # test_veza_ide_na_proverenu_adresu.
+        self._pool._network_backend = _PublicNetwork()
+        self._max_bytes = max_bytes
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        response = await super().handle_async_request(request)
+        try:
+            body = await self._read(response, str(request.url))
+        finally:
+            await response.aclose()
+        # Telo je vec raspakovano, pa ova zaglavlja vise ne vaze.
+        packed = ("content-encoding", "content-length", "transfer-encoding")
+        headers = [(k, v) for k, v in response.headers.multi_items() if k not in packed]
+        return httpx.Response(
+            response.status_code, headers=headers, content=body, extensions=response.extensions
+        )
+
+    async def _read(self, response: httpx.Response, url: str) -> bytes:
+        # Meri se raspakovano, jer 10 KB moze da se raspakuje u 10 MB. Jedan procitan deo se
+        # raspakuje ceo pre merenja, najvise oko hiljadu puta; dvostruko pakovanje bi to kvadriralo.
+        if "," in response.headers.get("content-encoding", ""):
+            raise ResponseTooLargeError(f"Odgovor je vise puta pakovan: {url}")
+        body = bytearray()
+        async for chunk in response.aiter_bytes():
+            body += chunk
+            if len(body) > self._max_bytes:
+                raise ResponseTooLargeError(f"Odgovor je veci od {self._max_bytes} bajtova: {url}")
+        return bytes(body)
 
 
 # ---------------------------------------------------------------------------
@@ -316,7 +399,8 @@ class HttpFetcher:
             headers={"User-Agent": build_user_agent(contact)},
             follow_redirects=True,
             timeout=self._cfg.request_timeout_s,
-            verify=True,
+            # Uz svoj transport httpx ne gleda ni HTTP_PROXY iz okruzenja.
+            transport=_SafeTransport(self._cfg.max_response_bytes),
             event_hooks={"request": [self._on_request]},
         )
         return self
@@ -361,9 +445,10 @@ class HttpFetcher:
     async def get_page(self, url: str) -> httpx.Response | None:
         """Jedna od mnogo stranica sa ponudama. `None` znači da je preskočiti.
 
-        Greška servera i prekid veze ne obaraju krug: adresa ide u `failed_pages`, a API
-        ne gasi ponude čiji je `url` u tom spisku. Zato `url` ponude mora da bude adresa
-        stranice sa koje je pročitana. 404 i 410 nisu pad, stranica je uklonjena.
+        Greška servera, prekid veze i prevelik odgovor ne obaraju krug: adresa ide u
+        `failed_pages`, a API ne gasi ponude čiji je `url` u tom spisku. Zato `url`
+        ponude mora da bude adresa stranice sa koje je pročitana. 404 i 410 nisu pad,
+        stranica je uklonjena.
 
         Sve ostalo (403, 429, `robots.txt`) je zabrana i prekida krug, kao i `get`.
         """
@@ -379,7 +464,7 @@ class HttpFetcher:
                 raise
             self._count_failed(url, exc)
             return None
-        except httpx.TransportError as exc:
+        except (httpx.TransportError, ResponseTooLargeError) as exc:
             self._count_failed(url, exc)
             return None
         self._count_answered()
@@ -415,7 +500,7 @@ class HttpFetcher:
         Razmak je ovde jer kroz ovu tacku prolazi sve: `robots.txt`, sitemap, stranice,
         preusmeravanja i ponovljeni pokusaji.
         """
-        _validate_ssrf(request.url.host, self._allowed)
+        _check_domain(request.url.host, self._allowed)
         await self._get_limiter(request.url.host).wait_turn()
 
     def _get_limiter(self, host: str) -> _DomainLimiter:

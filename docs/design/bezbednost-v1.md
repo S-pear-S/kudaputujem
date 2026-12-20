@@ -19,7 +19,7 @@
 | Javni API | Bilo ko, masovni zahtevi | Zagušenje skupom pretragom, kopiranje baze ponuda | Broj zahteva po adresi, najviše 4 veze za pretragu, rok upita, keš |
 | `/internal/*` | Ko sazna ili pogodi ključ | Upis lažnih ponuda i cena | Ključ od bar 32 znaka, poređenje u konstantnom vremenu, odvojen admin ključ |
 | Tuđ HTML | Agencija, ili neko ko joj provali u sajt | Skripta u nazivu, link ka prevari, prelom reda u logu, ogroman odgovor | Ispis i CSP, čišćenje loga. **Link i veličina odgovora još nisu pokriveni** (odeljak 5) |
-| Fetcher | Sajt koji nas preusmeri | Čitanje naše unutrašnje mreže (SSRF) | Spisak domena po izvoru, zabrana privatnih adresa i posle svakog preusmerenja |
+| Fetcher | Sajt koji nas preusmeri | Čitanje naše unutrašnje mreže (SSRF) | Spisak domena po izvoru, zabrana privatnih adresa i posle svakog preusmerenja, veza baš na proverenu adresu |
 | Baza | Ko je na istoj mreži | Čitanje i izmena svega | Sluša samo na ovom računaru |
 | Zavisnosti | Autor ili otimač paketa | Izvršavanje koda kod nas | Zaključane verzije sa heševima, OSV-Scanner |
 | Budući admin i review | Ko dođe do strane | Pogrešno spajanje hotela, brisanje agencija | Danas je to komanda na računaru, bez javne adrese |
@@ -37,7 +37,7 @@ Stanje: **OK** pokriveno i testirano, **DELOM** radi ali nešto ostaje, **NE** n
 
 | Stavka | Stanje | Kod nas | Ostaje |
 |---|---|---|---|
-| A01 Kontrola pristupa | DELOM | Svaka `/internal/*` i `/admin/*` putanja traži ključ: `apps/api/src/travelapi/app.py`. CORS pušta samo naše adrese i samo GET. SSRF: `apps/scrapers/src/travelscrape/core/fetch.py`. `/go` prima samo broj termina, ne adresu. Link ponude vodi samo na domen agencije, pri upisu i u `/go`: `apps/api/src/travelapi/common/offer_link.py` | DNS se proverava pa ponovo traži (5) |
+| A01 Kontrola pristupa | OK | Svaka `/internal/*` i `/admin/*` putanja traži ključ: `apps/api/src/travelapi/app.py`. CORS pušta samo naše adrese i samo GET. SSRF: `apps/scrapers/src/travelscrape/core/fetch.py`. `/go` prima samo broj termina, ne adresu. Link ponude vodi samo na domen agencije, pri upisu i u `/go`: `apps/api/src/travelapi/common/offer_link.py`. Skreper se povezuje baš na IP adresu koju je proverio | |
 | A02 Pogrešna podešavanja | DELOM | Zaglavlja: `apps/web/middleware.ts`, `apps/web/next.config.ts`, `apps/api/src/travelapi/http_security.py`. Javni API nema `/docs` ni `/openapi.json`. Baze slušaju samo lokalno: `docker-compose.yml`. API radi pod korisnikom baze koji ne može da menja šemu, a javni se pod vlasnikom ne pokreće: migracija V21 | Podešavanja servera, uz hosting (7) |
 | A03 Lanac nabavke | OK | `requirements.lock` i `package-lock.json`, `scripts/security.sh` | Pokretanje je ručno, nema CI-ja |
 | A04 Kriptografija | DELOM | HSTS, ključevi samo iz okruženja, TLS provera u fetcheru uključena | HTTPS se podešava na hostingu (7) |
@@ -58,10 +58,10 @@ Stanje: **OK** pokriveno i testirano, **DELOM** radi ali nešto ostaje, **NE** n
 | API4 Potrošnja resursa | DELOM | 120 zahteva u minuti po adresi (IPv6 po mreži /64), telo do 20 MB, rok upita 5 s, do 100 redova. Brojač je u memoriji jednog procesa (8) |
 | API5 Pristup funkcijama | OK | Ključ se traži po početku putanje, pa nova unutrašnja putanja ne može da ga zaboravi |
 | API6 Osetljivi tokovi | DELOM | Broj klikova može da se naduva sa mnogo adresa. Jedan posetilac se po ponudi broji jednom dnevno. Broj ne utiče na redosled |
-| API7 SSRF | DELOM | Kao A01. Javni API ne preuzima nikakvu adresu |
+| API7 SSRF | OK | Kao A01. Javni API ne preuzima nikakvu adresu |
 | API8 Podešavanja | DELOM | Kao A02 |
 | API9 Popis putanja | OK | Jedna verzija; na javnom sajtu nema šeme koja nabraja `/internal/*` |
-| API10 Tuđi podaci | DELOM | Skrepovan tekst i cena se proveravaju pri upisu. Link ponude vodi samo na domen agencije. Ostaje veličina odgovora (5) |
+| API10 Tuđi podaci | OK | Skrepovan tekst i cena se proveravaju pri upisu. Link ponude vodi samo na domen agencije. Odgovor sajta je ograničen na 10 MB |
 
 ## 4. Šta je ispravljeno
 
@@ -86,6 +86,8 @@ Svaka ispravka u kodu ima test koji pada na starom kodu.
 
 **Link ponude:** dozvoljen je domen iz `source.base_url`, sa `www.` ili bez, i domeni koje vlasnik upiše u `source.link_domains`. Drugi poddomeni nisu dozvoljeni, jer napušten poddomen može neko da preuzme. Ponuda sa tuđim linkom se ne upisuje, a upozorenje stoji u logu i u odgovoru skreperu.
 
+**Fetcher:** granica od 10 MB (`max_response_bytes`) važi za raspakovan odgovor, i za `robots.txt` i za tela preusmeravanja. Prevelika stranica se preskače i broji kao pala, pa se njene ponude ne gase. Ime se razrešava jednom i veza ide na tu adresu; sertifikat se i dalje proverava za ime. `HTTP_PROXY` iz okruženja se ne koristi, jer bi ime tada razrešavao proxy.
+
 **Cena CSP-a:** `nonce` se menja po zahtevu, pa se i početna strana pravi pri svakom zahtevu. Ako zatreba da CDN čuva cele strane, CSP mora da pređe na heševe.
 
 ## 5. Šta ostaje
@@ -98,7 +100,7 @@ Veličina: mala je do pola dana, srednja jedan do dva dana.
 | 2 | Link ponude mora da bude na domenu agencije, pri upisu i u `/go` | Danas prolazi svaki `http(s)` link iz tuđeg HTML-a, pa naš sajt može da odvede na prevaru | mala do srednja | **urađeno 20.12.2026** (V22) |
 | 3 | Dnevna kopija baze van servera, i **probano vraćanje** | Kopija koja nije vraćana nije kopija. Istorija cena ne može ponovo da se skrepuje | srednja | pre objave |
 | 4 | Praćenje grešaka i uzbuna mejlom (Sentry ili slično), bez IP adresa | Danas se kvar vidi samo u logu | mala | pre objave |
-| 5 | Fetcher: najveća veličina odgovora i veza baš ka proverenoj IP adresi | Ogroman odgovor puni memoriju; DNS može da se promeni između provere i veze | srednja | pre živog skrepovanja |
+| 5 | Fetcher: najveća veličina odgovora i veza baš ka proverenoj IP adresi | Ogroman odgovor puni memoriju; DNS može da se promeni između provere i veze | srednja | **urađeno 20.12.2026** |
 | 6 | Dva važeća ključa u isto vreme | Zamena ključa bez prekida | mala | posle objave |
 | 7 | HTTPS i tačna adresa posetioca iza proxy-ja (`FORWARDED_ALLOW_IPS` samo za naš web i proxy), `--no-server-header` | Bez toga ograničenje broji proxy kao jednog posetioca, ili veruje lažnom zaglavlju | mala | pre objave, uz hosting |
 | 8 | Zajednički brojač zahteva | Tek ako API radi u više procesa | srednja | po potrebi |

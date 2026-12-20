@@ -14,7 +14,7 @@ import socket
 
 import pytest
 
-from travelscrape.core.fetch import SsrfError, _validate_ssrf
+from travelscrape.core.fetch import SsrfError, _public_addresses
 
 
 def test_neparsirana_int_adresa_se_odbija(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -33,7 +33,7 @@ def test_neparsirana_int_adresa_se_odbija(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
 
     with pytest.raises(SsrfError):
-        _validate_ssrf("primer.rs", allowed_domains=None)
+        _public_addresses("primer.rs")
 
 
 def test_normalna_privatna_ip_se_i_dalje_odbija(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -45,7 +45,7 @@ def test_normalna_privatna_ip_se_i_dalje_odbija(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
 
     with pytest.raises(SsrfError):
-        _validate_ssrf("primer.rs", allowed_domains=None)
+        _public_addresses("primer.rs")
 
 
 def test_normalna_javna_ip_prolazi(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -54,7 +54,7 @@ def test_normalna_javna_ip_prolazi(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
 
-    _validate_ssrf("primer.rs", allowed_domains=None)
+    _public_addresses("primer.rs")
 
 
 @pytest.mark.parametrize(
@@ -81,7 +81,7 @@ def test_unutrasnje_i_posebne_adrese_se_odbijaju(monkeypatch: pytest.MonkeyPatch
         socket, "getaddrinfo", lambda host, port: [(socket.AF_INET, 1, 6, "", (ip, 0))]
     )
     with pytest.raises(SsrfError):
-        _validate_ssrf("primer.rs", allowed_domains=None)
+        _public_addresses("primer.rs")
 
 
 @pytest.mark.parametrize("ip", ["93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946"])
@@ -89,4 +89,4 @@ def test_javne_adrese_prolaze(monkeypatch: pytest.MonkeyPatch, ip: str) -> None:
     monkeypatch.setattr(
         socket, "getaddrinfo", lambda host, port: [(socket.AF_INET, 1, 6, "", (ip, 0))]
     )
-    _validate_ssrf("primer.rs", allowed_domains=None)
+    _public_addresses("primer.rs")

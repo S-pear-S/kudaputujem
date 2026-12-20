@@ -15,7 +15,7 @@ import httpx
 import pytest
 
 from travelscrape import cli
-from travelscrape.core import contact, fetch
+from travelscrape.core import contact
 from travelscrape.core.fetch import HttpFetcher
 from travelscrape.core.settings import Settings
 
@@ -87,7 +87,6 @@ def site(monkeypatch: pytest.MonkeyPatch) -> _Site:
         return await site.handle(transport, request)
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
-    monkeypatch.setattr(fetch, "_validate_ssrf", lambda host, allowed: None)
     monkeypatch.setattr(contact, "PROJECT_DOMAIN_CONFIRMED", True)
     return site
 

@@ -13,7 +13,7 @@ from tenacity import wait_none
 from travelcore.models import RunSummary
 
 from travelscrape.adapters.oktopod import OktopodAdapter
-from travelscrape.core import contact, fetch
+from travelscrape.core import contact
 from travelscrape.core.fetch import HttpFetcher
 from travelscrape.core.pipeline import PipelineRunner
 from travelscrape.core.settings import Settings
@@ -92,7 +92,6 @@ def world(monkeypatch: pytest.MonkeyPatch) -> _World:
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", site)
     monkeypatch.setattr(httpx.HTTPTransport, "handle_request", lambda _, r: world.api(r))
-    monkeypatch.setattr(fetch, "_validate_ssrf", lambda host, allowed: None)
     monkeypatch.setattr(contact, "PROJECT_DOMAIN_CONFIRMED", True)
     monkeypatch.setattr(HttpFetcher._do_get.retry, "wait", wait_none())  # type: ignore[attr-defined]
     return world
