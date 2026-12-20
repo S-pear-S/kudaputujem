@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import CompareBar from '@/components/CompareBar';
 import CompareLink from '@/components/CompareLink';
 import OfferCard from '@/components/OfferCard';
@@ -7,6 +8,7 @@ import SearchForm from '@/components/SearchForm';
 import { fetchOffers } from '@/lib/api';
 import { API_BASE_URL } from '@/lib/config';
 import { resultsHref } from '@/lib/refinements';
+import { NO_INDEX, canonical } from '@/lib/seo';
 import type { SearchParams, SearchResponse, TransportMode } from '@/lib/types';
 import { plural } from '@/lib/utils';
 
@@ -15,9 +17,32 @@ type PageProps = {
   searchParams: Promise<SearchParams>;
 };
 
-export const metadata = {
-  title: 'Rezultati pretrage',
-};
+/** Mesto, smeštaj i strana daju različit spisak. Filteri, datumi i sortiranje su samo drugačiji
+ * pogled na isti, pa u pretraživač ne idu kao posebne strane. */
+function canonicalPath(params: SearchParams): string {
+  const kept = new URLSearchParams();
+  if (params.accommodationId) kept.set('accommodationId', params.accommodationId);
+  else if (params.destinationSlug) kept.set('destinationSlug', params.destinationSlug);
+  if (params.page && params.page !== '1') kept.set('page', params.page);
+  return `/pretraga${kept.size > 0 ? `?${kept}` : ''}`;
+}
+
+export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
+  const params = await searchParams;
+  // Next spaja isti zahtev odavde i iz stranice u jedan.
+  const outcome = await fetchOffers(params);
+  if (!outcome.ok) return { title: 'Rezultati pretrage', robots: NO_INDEX };
+  const { total, page, destination, accommodation } = outcome.result;
+  const name = accommodation?.name ?? destination?.nameSr;
+  return {
+    title: `${name ? `${name}: ponude agencija` : 'Ponude svih agencija'}${page > 1 ? `, strana ${page}` : ''}`,
+    description: name
+      ? `${name}: termini i cene iz ponuda srpskih turističkih agencija na jednom mestu.`
+      : 'Termini i cene iz ponuda srpskih turističkih agencija na jednom mestu.',
+    alternates: canonical(canonicalPath(params)),
+    ...(total === 0 && { robots: NO_INDEX }),
+  };
+}
 
 export default async function PretragaPage({ searchParams }: PageProps) {
   const params = await searchParams;

@@ -1,5 +1,10 @@
+import type { Metadata } from 'next';
 import SearchForm from '@/components/SearchForm';
 import { API_BASE_URL } from '@/lib/config';
+import { canonical } from '@/lib/seo';
+
+// Naslov i opis su opšti, iz `layout.tsx`.
+export const metadata: Metadata = { alternates: canonical('/') };
 
 export default function HomePage() {
   return (

@@ -1,5 +1,6 @@
 import { format, parseISO } from 'date-fns';
 import { srLatn } from 'date-fns/locale';
+import { offerPath } from './seo';
 import type { BoardType, DepartureState, RoomPrice, Surcharge, TransportType } from './types';
 
 export function formatDate(iso: string): string {
@@ -148,6 +149,5 @@ export function offerHref(
   offer: { offerId: number; slug: string; departure: { departureId: number } },
   adults: number,
 ): string {
-  const path = [offer.offerId, offer.slug].filter(Boolean).join('-');
-  return `/ponuda/${path}?adults=${adults}&departureId=${offer.departure.departureId}`;
+  return `${offerPath(offer)}?adults=${adults}&departureId=${offer.departure.departureId}`;
 }

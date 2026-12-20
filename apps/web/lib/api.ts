@@ -1,6 +1,6 @@
 import { headers } from 'next/headers';
 import { API_BASE_URL } from './config';
-import type { ComparedItem, OfferDetail, SearchParams, SearchResponse } from './types';
+import type { ComparedItem, OfferDetail, SearchParams, SearchResponse, Sitemap } from './types';
 
 const QUERY_KEYS: Record<keyof SearchParams, true> = {
   destinationId: true,
@@ -102,6 +102,16 @@ export async function fetchOffer(
     console.error(`Detalji: API nije dostupan na ${API_BASE_URL}`, err);
     return { ok: false, status: null };
   }
+}
+
+/** Diže izuzetak kad API ne odgovori. */
+export async function fetchSitemap(): Promise<Sitemap> {
+  const res = await fetch(`${API_BASE_URL}/api/sitemap`, {
+    cache: NO_STORE,
+    headers: await visitorHeaders(),
+  });
+  if (!res.ok) throw new Error(`Mapa sajta: API je vratio ${res.status}`);
+  return (await res.json()) as Sitemap;
 }
 
 export type CompareOutcome = { ok: true; items: ComparedItem[] } | { ok: false };

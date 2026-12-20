@@ -25,7 +25,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="sr">
+    <html lang="sr-Latn">
       <body className={`${geist.variable} min-h-screen flex flex-col bg-white`}>
         <header className="border-b border-slate-200 bg-white sticky top-0 z-40">
           <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between">

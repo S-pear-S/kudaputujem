@@ -3,13 +3,18 @@ import CompareLink from '@/components/CompareLink';
 import Comparison from '@/components/Comparison';
 import { fetchComparison } from '@/lib/api';
 import { MAX_COMPARED, idsIn } from '@/lib/compare';
+import { NO_INDEX } from '@/lib/seo';
 import { matching } from '@/lib/utils';
 
 type PageProps = {
   searchParams: Promise<{ ids?: string | string[]; adults?: string | string[] }>;
 };
 
-export const metadata: Metadata = { title: 'Poređenje ponuda' };
+export const metadata: Metadata = {
+  title: 'Poređenje ponuda',
+  description: 'Izabrane ponude jedna pored druge: cena, termin, prevoz, usluga i doplate.',
+  robots: NO_INDEX, // sadržaj je lični izbor iz adrese
+};
 
 export default async function PorediPage({ searchParams }: PageProps) {
   const params = await searchParams;

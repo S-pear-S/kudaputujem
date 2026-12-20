@@ -4,6 +4,7 @@ import CompareBar from '@/components/CompareBar';
 import CompareLink from '@/components/CompareLink';
 import OfferDetails from '@/components/OfferDetails';
 import { fetchOffer, type OfferOutcome } from '@/lib/api';
+import { NO_INDEX, canonical, offerPath } from '@/lib/seo';
 import { matching } from '@/lib/utils';
 
 type PageProps = {
@@ -31,7 +32,18 @@ async function load({ params, searchParams }: PageProps): Promise<OfferOutcome> 
 
 export async function generateMetadata(props: PageProps): Promise<Metadata> {
   const outcome = await load(props);
-  return { title: outcome.ok ? outcome.offer.title : 'Ponuda' };
+  if (!outcome.ok) return { title: 'Ponuda', robots: NO_INDEX };
+  const { offer } = outcome;
+  const place = offer.destination?.nameSr;
+  const title = place && !offer.title.includes(place) ? `${offer.title}, ${place}` : offer.title;
+  return {
+    title,
+    // Bez cene: opis u pretraživaču može da bude star nedeljama.
+    description: `${title}. Termini, cene, prevoz i doplate iz ponude agencije ${offer.agency.name}.`,
+    // Termin i broj putnika iz adrese menjaju prikaz, ali ne i ponudu.
+    alternates: canonical(offerPath(offer)),
+    ...(offer.state !== 'ACTIVE' && { robots: NO_INDEX }),
+  };
 }
 
 export default async function PonudaPage(props: PageProps) {

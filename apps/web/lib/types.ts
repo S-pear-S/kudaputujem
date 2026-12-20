@@ -31,3 +31,4 @@ type SearchQuery = NonNullable<operations['search_api_search_get']['parameters']
 
 /** Parametri pretrage kako stoje u adresi stranice: imena iz API-ja, vrednosti još nisu proverene. */
 export type SearchParams = { [K in keyof SearchQuery]?: string };
+export type Sitemap = Schemas['SitemapResponse'];
