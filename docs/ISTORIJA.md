@@ -161,7 +161,8 @@ gore.
 * Ime ClaudeBot u `docs/recon/` je dozvoljeno: to je podatak iz tudjeg robots.txt, ne trag alata.
 * Projekat koristi CLAUDE.md, ne AGENTS.md.
 * Folder montiran sa druge masine prikazuje laznu izmenu moda na oko 190 fajlova;
-  core.fileMode se ne dira.
+  na Windows-u je zato `git config core.fileMode false`, inace i hookovi sa modom 100755 stoje
+  kao izmenjeni. Izvrsni bit se menja sa `git update-index --chmod=+x`.
 * Merena vrednost (broj testova, linija) ne ide u kontekstne fajlove, nego komanda koja je daje.
 
 **Izvori i adapteri**
