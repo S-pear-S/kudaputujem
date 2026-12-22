@@ -164,3 +164,7 @@ Najviše 10 opcija, po datumu pa po ceni. Zbir se ne računa, jer se svaki deo k
 * Cena prevoza ide kroz isti solver: sedište se upisuje sa kapacitetom 1. Solver dozvoljava
   najviše 6 jedinica, pa za 7 i 8 odraslih prevoz nema cenu (`price: null`).
 * Nijedan adapter danas ne daje ponude tipa `TRANSPORT`, pa je spisak u praksi prazan.
+
+Isti spisak nosi i svaki aktivan termin bez prevoza na stranici detalja (`GET /api/offers/{id}`,
+zadatak 087). Tamo nema filtera zahteva, pa se ne sklanja ni termin bez prevoza kad ista agencija
+ima i verziju sa prevozom: detalji prikazuju sve termine ponude.

@@ -8,7 +8,9 @@ Status: predlog, čeka pregled. Nastavak `docs/PLAN.md` (M2 do M5). Izgled nije 
 ## 1. Stranica detalja ponude
 
 **A1, A2 i A3 su urađeni** (`apps/api/src/travelapi/offer/`, `apps/web/app/ponuda/`). Klik na red vodi na ovu stranicu, a dugme
-"Na sajt" ostaje u redu. **A5** je urađen i u rezultatima i na detaljima (zadatak 054).
+"Na sajt" ostaje u redu. **A5** je urađen i u rezultatima i na detaljima (zadatak 054). **A4** je urađen (zadatak 087):
+svaki termin na detaljima nosi `transportOptions`, po istom pravilu i istim upitom kao u pretrazi. Puni se samo uz aktivan
+termin bez prevoza; popunjen, istekao i termin sa prevozom ga imaju praznog. Poređenje ga ne nosi.
 
 | # | Funkcija | Zavisi od | Veličina | Talas | |
 |---|---|---|---|---|---|
