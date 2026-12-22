@@ -207,7 +207,7 @@ Uklanja se istog dana.
 |---|---|---|---|---|---|
 | I1 | Analitika sa kolačićima, tek posle pristanka | I4, pravnik | 2 | 4 | [0006] |
 | I2 | Broj odlazaka na sajt agencije po ponudi, bez oznake posetioca (urađeno: `/go/{departure_id}` u API-ju) | A2 | 1 | 4 | [0006] |
-| I3 | Broj pretraga bez rezultata, po odredištu | ništa | 1 | 2 | [TEH] |
+| I3 | Broj pretraga bez rezultata, po odredištu (urađeno: tabela `search_miss`, zbir po danu i odredištu, broji i odgovor iz keša) | ništa | 1 | 2 | [TEH] |
 | I4 | Baner za pristanak: prihvatanje, odbijanje i kasnija promena izbora | pravnik | 2 | 4 | [0006] |
 
 **Pre pristanka nema praćenja:** skripta analitike se ne učitava i ne postavlja kolačić. Odbijanje je jednako lako kao prihvatanje, a sajt bez pristanka

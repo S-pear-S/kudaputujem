@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Query, Response
 
 from ..config import settings
 from ..response_cache import cache
-from . import service
+from . import misses, service
 from .models import SearchParams, SearchResponse
 
 router = APIRouter(prefix="/api", tags=["search"])
@@ -26,4 +26,6 @@ def search(
     params: Annotated[SearchParams, Query()],
     today: Annotated[date, Depends(today_in_belgrade)],
 ) -> Response:
-    return cache.get_or_make((params, today), lambda: service.search(params, today))
+    response = cache.get_or_make((params, today), lambda: service.search(params, today))
+    misses.record(params, response, today)
+    return response
