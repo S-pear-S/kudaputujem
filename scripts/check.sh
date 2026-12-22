@@ -7,7 +7,7 @@
 # Trazi pokrenutu test bazu (docker compose --profile test up -d postgres-test) i Docker.
 # Ispis je OK ili PAO po koraku, uz kraj izlaza koraka koji je pao; izlazni kod je 1 ako ista padne.
 
-STEPS="pytest ruff_scrapers ruff_api mypy lint_imports vitest eslint tsc build budget security"
+STEPS="pytest api_types ruff_scrapers ruff_api mypy lint_imports vitest eslint tsc build budget security"
 
 cd "$(dirname "$0")/.." || exit 1
 root=$(pwd)
@@ -17,6 +17,14 @@ work=$(mktemp -d) || exit 1
 trap 'rm -rf "$work"' EXIT
 
 pytest_() { python -m pytest -q; }
+# Tipovi weba prema semi API-ja. Test je i u pytest koraku, ali tamo se preskace bez node-a ili
+# `npm install`; ovde preskok znaci da nista nije provereno, pa je PAO.
+api_types() {
+    python -m pytest -q -rs apps/api/tests/test_web_types.py > "$work/api_types.out" 2>&1
+    code=$?
+    cat "$work/api_types.out"
+    [ $code = 0 ] && ! grep -qi skipped "$work/api_types.out"
+}
 ruff_scrapers() { (cd apps/scrapers && ruff check .); }
 ruff_api() { (cd apps/api && ruff check migrations src/travelapi tests); }
 mypy_() {
