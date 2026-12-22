@@ -339,6 +339,8 @@ export interface components {
             exchangeRate: components["schemas"]["ExchangeRateOut"];
             /** Data */
             data: components["schemas"]["ComparedItemOut"][];
+            /** Estimatesincomplete */
+            estimatesIncomplete: boolean;
         };
         /** ComparedDepartureOut */
         ComparedDepartureOut: {
@@ -726,6 +728,8 @@ export interface components {
             /** Departures */
             departures: components["schemas"]["OfferDepartureOut"][];
             sameAccommodation: components["schemas"]["SameAccommodationOut"] | null;
+            /** Estimatesincomplete */
+            estimatesIncomplete: boolean;
         };
         /**
          * OfferIn

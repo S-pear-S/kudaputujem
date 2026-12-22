@@ -212,6 +212,7 @@ export function detail(changes: Partial<OfferDetail> = {}): OfferDetail {
     departures: [departure()],
     surcharges: [],
     sameAccommodation: { departureId: 10, offers: [] },
+    estimatesIncomplete: false,
     ...changes,
   };
 }

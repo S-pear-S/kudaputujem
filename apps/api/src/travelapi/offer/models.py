@@ -180,6 +180,9 @@ class OfferDetail(OfferSummaryOut):
     departures: list[OfferDepartureOut]
     #: `None` kad ponuda nema smeštaj ili nijedan prikazan termin.
     same_accommodation: SameAccommodationOut | None
+    #: Solver nije stigao sve termine u roku (sa decom ili brojem soba): neki termini, i ponude
+    #: drugih agencija, nemaju procenu iako bi je možda imali (ZADATAK 107).
+    estimates_incomplete: bool
 
 
 class ComparedOfferOut(OfferSummaryOut):
@@ -200,3 +203,5 @@ class CompareResponse(ApiOut):
     exchange_rate: ExchangeRateOut
     #: Istim redom kao u zahtevu.
     data: list[ComparedItemOut]
+    #: Kao `OfferDetail.estimates_incomplete`.
+    estimates_incomplete: bool

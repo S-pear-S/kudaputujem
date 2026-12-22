@@ -192,32 +192,25 @@ def test_prevoz_druge_agencije_placa_svaki_putnik(client: TestClient) -> None:
     assert option["price"]["childPricing"] == "AS_ADULT"
 
 
-def test_termini_sa_istim_cenama_racunaju_se_jednom(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Tri termina sa istim cenovnikom i jedan sa drugim: solver radi dva puta (ZADATAK 106),
-    a svaki termin ima svoju cenu, istu kao bez keša."""
-    from travelapi.search import service
-
-    _age_on(_MINE, "DEPARTURE")
-    starts = [_START + timedelta(days=7 * week) for week in range(4)]
+def _ingest_weeks(client: TestClient, title: str, child_prices: list[int]) -> int:
+    """Ponuda sa jednim terminom nedeljno, po jedna dečja cena za svaki."""
     offer = OfferIn(
         source_slug=_MINE,
-        external_id="sastav-termini",
+        external_id=f"sastav-{title}",
         product_kind=ProductKind.PACKAGE,
-        title="Vila Termini",
-        url="https://soleazur.rs/vila-termini",
+        title=title,
+        url=f"https://soleazur.rs/{title.lower().replace(' ', '-')}",
         destination_raw="Hanioti",
         accommodation=AccommodationIn(name="Vila Sastav Plava", kind=AccommodationKind.VILLA),
         transport_type=TransportType.BUS,
         departures=[
             DepartureIn(
-                start_date=start,
-                end_date=start + timedelta(days=10),
+                start_date=_START + timedelta(days=7 * week),
+                end_date=_START + timedelta(days=7 * week + 10),
                 transport_type=TransportType.BUS,
-                prices=_rooms(child=60) if start == starts[-1] else _rooms(),
+                prices=_rooms(child=child),
             )
-            for start in starts
+            for week, child in enumerate(child_prices)
         ],
     )
     run_id = client.post("/internal/runs", json={"source_slug": _MINE}).json()["run_id"]
@@ -226,17 +219,72 @@ def test_termini_sa_istim_cenama_racunaju_se_jednom(
         client.post("/internal/ingest/offers", json=batch.model_dump(mode="json")).json()["failed"]
         == 0
     )
-    (row,) = _execute("SELECT id FROM offer WHERE title = 'Vila Termini'")
+    (row,) = _execute("SELECT id FROM offer WHERE title = %(t)s", t=title)
+    offer_id: int = row["id"]
+    return offer_id
+
+
+def _count_solves(monkeypatch: pytest.MonkeyPatch, pause: float = 0) -> list[object]:
+    import time
+
+    from travelapi.search import service
 
     calls: list[object] = []
     solve = service._solver.solve
 
     def counted(*args: Any) -> Any:
         calls.append(args)
+        time.sleep(pause)
         return solve(*args)
 
     monkeypatch.setattr(service._solver, "solve", counted)
-    departures = _detail(client, row["id"], childAges=5)["departures"]
+    return calls
+
+
+def test_termini_sa_istim_cenama_racunaju_se_jednom(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Tri termina sa istim cenovnikom i jedan sa drugim: solver radi dva puta (ZADATAK 106),
+    a svaki termin ima svoju cenu, istu kao bez keša."""
+    _age_on(_MINE, "DEPARTURE")
+    offer_id = _ingest_weeks(client, "Vila Termini", [40, 40, 40, 60])
+    calls = _count_solves(monkeypatch)
+    departures = _detail(client, offer_id, childAges=5)["departures"]
     totals = [d["estimate"]["totalAmount"] for d in departures]
     assert sorted(totals) == ["240.00", "240.00", "240.00", "260.00"]
     assert len(calls) == 2
+
+
+def test_posle_roka_solvera_termini_ostaju_bez_procene(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Rok solvera na detaljima i u poređenju (ZADATAK 107, PORUKA 087): strana radi dalje, termin
+    do koga se nije stiglo nema procenu, a odgovor kaže da procena nije izračunata za sve."""
+    from travelapi.config import settings
+
+    _age_on(_MINE, "DEPARTURE")
+    offer_id = _ingest_weeks(client, "Vila Rok", [40, 41, 42, 43])
+    monkeypatch.setattr(settings, "offer_party_max_solver_seconds", 0.05)
+    calls = _count_solves(monkeypatch, pause=0.1)
+
+    detail = _detail(client, offer_id, childAges=5)
+    estimates = [d["estimate"] for d in detail["departures"]]
+    assert len(calls) == 1
+    assert estimates[0]["totalAmount"] == "240.00"
+    assert estimates[1:] == [None, None, None]
+    assert detail["estimatesIncomplete"] is True
+
+    ids = ",".join(f"{offer_id}-{d['departureId']}" for d in detail["departures"][:2])
+    response = client.get("/api/compare", params={"ids": ids, "childAges": 5})
+    assert response.status_code == 200, response.text
+    compared = response.json()
+    assert compared["estimatesIncomplete"] is True
+    assert [item["offer"]["departure"]["estimate"] is None for item in compared["data"]] == [
+        False,
+        True,
+    ]
+
+    # Kad solver stigne sve, nema napomene; bez dece solver i ne radi.
+    monkeypatch.setattr(settings, "offer_party_max_solver_seconds", 2)
+    assert _detail(client, offer_id, childAges=5)["estimatesIncomplete"] is False
+    assert _detail(client, offer_id)["estimatesIncomplete"] is False

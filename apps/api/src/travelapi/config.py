@@ -111,6 +111,9 @@ class Settings(BaseSettings):
     # Granica računanja za pretragu sa decom ili brojem soba (search-v2.md, 3.2). Preko nje 422.
     search_party_max_candidates: int = 5000
     search_party_max_solver_seconds: float = 2
+    # Isto za detalje ponude i poređenje; preko roka termin ostaje bez procene, ne 422
+    # (ZADATAK 107).
+    offer_party_max_solver_seconds: float = 2
 
     # Koliko dana se istekao i popunjen termin još prikazuje (docs/decisions/0006, tačka 5).
     expired_shown_days: int = 7
