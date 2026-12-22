@@ -55,7 +55,7 @@ prikazuje, a praznina se nikad ne tumači kao "nije uključeno".
 | `sold_out_at TIMESTAMPTZ NULL` | kad agencija prvi put napiše da je popunjen | kad ponovo ima mesta |
 
 * **Nema kolone za status.** Iz dva datuma i `start_date` stanje je uvek jednoznačno, a zapisan status bi svakog dana mogao da zastari.
-  Postojeće `is_available` znači isto što i prazan `sold_out_at`, pa se uklanja kad ga pretraga više ne čita.
+  Postojeće `is_available` znači isto što i prazan `sold_out_at`, pa se uklanja kad ga pretraga više ne čita. **Urađeno (zadatak 103):** pretraga, predlozi i mapa sajta čitaju samo `sold_out_at`, kolona je obrisana migracijom 0028, a ugovor sa adapterom (`DepartureIn.is_available`) ostaje i upisuje se u `sold_out_at`.
 * **Ako važi više stanja:** prošao termin je uvek istekla. Inače popunjena ima prednost nad nestalom, jer agencije popunjen termin često posle sklone.
 * **Termin se ne briše pri izmeni ponude** (urađeno 19.12.2026, migracija V14). Termini se uparuju po datumima i mestu polaska
   (`apps/api/src/travelapi/ingest/writer.py`), a nestao ostaje u bazi sa poslednjom cenom.
