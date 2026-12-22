@@ -344,7 +344,20 @@ def test_nepoznata_ponuda_je_404(client: TestClient) -> None:
 
 
 @pytest.mark.parametrize(
-    "path", ["abc", "0", str(2**63), "1?adults=0", "1?adults=9", "1?childAges=5"]
+    "path",
+    [
+        "abc",
+        "0",
+        str(2**63),
+        "1?adults=0",
+        "1?adults=9",
+        # Sastav ima ista pravila kao u pretrazi.
+        "1?childAges=18",
+        "1?childAges=-1",
+        "1?childAges=1&childAges=2&childAges=3&childAges=4&childAges=5",
+        "1?adults=1&rooms=2",
+        "1?rooms=0",
+    ],
 )
 def test_neispravan_ulaz_je_422(client: TestClient, path: str) -> None:
     response = client.get(f"/api/offers/{path}")

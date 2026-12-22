@@ -197,7 +197,8 @@ def test_iskljucen_izvor_nestaje_iz_poredjenja(client: TestClient) -> None:
         f"ids={2**63}",
         f"ids=1-{2**63}",
         "ids=1&adults=9",
-        "ids=1&childAges=5",
+        "ids=1&childAges=18",
+        "ids=1&adults=2&rooms=3",
     ],
 )
 def test_neispravan_ulaz_je_422(client: TestClient, query: str) -> None:

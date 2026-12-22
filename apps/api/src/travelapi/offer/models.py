@@ -10,8 +10,7 @@ from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
-from pydantic.alias_generators import to_camel
+from pydantic import Field, field_validator
 from travelcore.enums import (
     BoardType,
     Payable,
@@ -22,7 +21,6 @@ from travelcore.enums import (
 )
 
 from ..pricing.display import DisplayCurrency
-from ..pricing.occupancy import MAX_ADULTS
 from ..search.models import (
     AccommodationOut,
     AgencyOut,
@@ -32,6 +30,7 @@ from ..search.models import (
     DepartureState,
     DestinationOut,
     ExchangeRateOut,
+    PartyParams,
     PriceOut,
     TransportOptionOut,
 )
@@ -44,23 +43,17 @@ _ID = "[1-9][0-9]*"
 _ITEM = f"{_ID}(-{_ID})?"
 
 
-class OfferParams(BaseModel):
-    """Nepoznat parametar je greška, iz istog razloga kao u pretrazi."""
+class OfferParams(PartyParams):
+    """Nepoznat parametar je greška, iz istog razloga kao u pretrazi. Sastav je isti kao u njoj."""
 
-    model_config = ConfigDict(alias_generator=to_camel, extra="forbid", frozen=True)
-
-    adults: int = Field(default=2, ge=1, le=MAX_ADULTS)
     currency: DisplayCurrency = DisplayCurrency.EUR
     #: Termin prema kome se porede druge agencije. Ako ga ponuda nema, poredi se prvi aktivan.
     departure_id: int | None = Field(default=None, ge=1, le=_MAX_ID)
 
 
-class CompareParams(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, extra="forbid", frozen=True)
-
+class CompareParams(PartyParams):
     #: `ponuda-termin` odvojeno zarezom: `12-345,45-678`. Bez termina se uzima prvi aktivan.
     ids: str = Field(pattern=f"^{_ITEM}(,{_ITEM}){{0,{MAX_COMPARED - 1}}}$")
-    adults: int = Field(default=2, ge=1, le=MAX_ADULTS)
     currency: DisplayCurrency = DisplayCurrency.EUR
 
     @field_validator("ids")

@@ -57,8 +57,8 @@ class TransportMode(StrEnum):
     OWN = "OWN"  # samostalan prevoz, cena bez prevoza
 
 
-class SearchParams(BaseModel):
-    """Nepoznat parametar je greška: cena bi bila za pogrešan sastav putnika.
+class PartyParams(BaseModel):
+    """Sastav putnika, isti u pretrazi, na detaljima i u poređenju.
 
     Sa decom ili zadatim brojem soba cena se računa solverom za svaki termin
     (docs/design/search-v2.md, odeljak 4), a bez njih čita se indeks.
@@ -66,16 +66,38 @@ class SearchParams(BaseModel):
 
     model_config = ConfigDict(alias_generator=to_camel, extra="forbid", frozen=True)
 
-    destination_id: int | None = Field(default=None, ge=1, le=2**63 - 1)
-    destination_slug: str | None = Field(default=None, pattern=r"^[a-z0-9-]+$", max_length=200)
-    accommodation_id: int | None = Field(default=None, ge=1, le=2**63 - 1)
-    date_from: date | None = None
-    date_to: date | None = None
     adults: int = Field(default=2, ge=1, le=MAX_ADULTS)
     #: Uzrast svakog deteta na dan polaska. Torka, jer parametri čine ključ keša.
     child_ages: tuple[int, ...] = Field(default=(), max_length=MAX_CHILDREN)
     #: Tačno toliko soba; `None` je "nije bitno".
     rooms: int | None = Field(default=None, ge=1, le=MAX_ROOMS)
+
+    @model_validator(mode="after")
+    def _possible_party(self) -> Self:
+        if not all(0 <= age <= 17 for age in self.child_ages):
+            raise ValueError("uzrast deteta je od 0 do 17")
+        if self.rooms is not None and self.rooms > self.adults:
+            raise ValueError("svaka soba traži odraslog, pa soba ne može biti više od odraslih")
+        return self
+
+    @property
+    def has_party(self) -> bool:
+        """Sastav za koji indeks nema cenu: sa decom ili sa zadatim brojem soba."""
+        return bool(self.child_ages) or self.rooms is not None
+
+    @property
+    def party_size(self) -> int:
+        return self.adults + len(self.child_ages)
+
+
+class SearchParams(PartyParams):
+    """Nepoznat parametar je greška: cena bi bila za pogrešan sastav putnika."""
+
+    destination_id: int | None = Field(default=None, ge=1, le=2**63 - 1)
+    destination_slug: str | None = Field(default=None, pattern=r"^[a-z0-9-]+$", max_length=200)
+    accommodation_id: int | None = Field(default=None, ge=1, le=2**63 - 1)
+    date_from: date | None = None
+    date_to: date | None = None
     #: Valuta u kojoj su cene, granice filtera cene i napomena o kursu.
     currency: DisplayCurrency = DisplayCurrency.EUR
     transport_mode: TransportMode = TransportMode.AGENCY
@@ -106,20 +128,7 @@ class SearchParams(BaseModel):
             raise ValueError("priceMin je veće od priceMax")
         if _is_reversed(self.nights_min, self.nights_max):
             raise ValueError("nightsMin je veće od nightsMax")
-        if not all(0 <= age <= 17 for age in self.child_ages):
-            raise ValueError("uzrast deteta je od 0 do 17")
-        if self.rooms is not None and self.rooms > self.adults:
-            raise ValueError("svaka soba traži odraslog, pa soba ne može biti više od odraslih")
         return self
-
-    @property
-    def has_party(self) -> bool:
-        """Sastav za koji indeks nema cenu: sa decom ili sa zadatim brojem soba."""
-        return bool(self.child_ages) or self.rooms is not None
-
-    @property
-    def party_size(self) -> int:
-        return self.adults + len(self.child_ages)
 
     @property
     def has_destination(self) -> bool:

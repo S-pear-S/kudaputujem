@@ -1467,14 +1467,14 @@ export interface operations {
     search_api_search_get: {
         parameters: {
             query?: {
+                adults?: number;
+                childAges?: number[];
+                rooms?: number | null;
                 destinationId?: number | null;
                 destinationSlug?: string | null;
                 accommodationId?: number | null;
                 dateFrom?: string | null;
                 dateTo?: string | null;
-                adults?: number;
-                childAges?: number[];
-                rooms?: number | null;
                 currency?: components["schemas"]["DisplayCurrency"];
                 transportMode?: components["schemas"]["TransportMode"];
                 transportType?: components["schemas"]["TransportType"] | null;
@@ -1549,6 +1549,8 @@ export interface operations {
         parameters: {
             query?: {
                 adults?: number;
+                childAges?: number[];
+                rooms?: number | null;
                 currency?: components["schemas"]["DisplayCurrency"];
                 departureId?: number | null;
             };
@@ -1583,8 +1585,10 @@ export interface operations {
     compare_api_compare_get: {
         parameters: {
             query: {
-                ids: string;
                 adults?: number;
+                childAges?: number[];
+                rooms?: number | null;
+                ids: string;
                 currency?: components["schemas"]["DisplayCurrency"];
             };
             header?: never;

@@ -12,6 +12,7 @@ from threading import BoundedSemaphore
 from typing import Any
 
 import psycopg
+from travelcore.enums import ChildAgeOn
 
 from .. import db
 from ..click.service import CLICKS
@@ -19,7 +20,7 @@ from ..config import settings
 from ..errors import NotFoundError, QueryTimeoutError, SearchTooBroadError
 from ..pricing.display import Display, display_for
 from ..pricing.exchange import Rate
-from ..pricing.occupancy import ChildPricing, OccupancySolver, Party
+from ..pricing.occupancy import ChildPricing, OccupancySolver, Party, PriceOption, Solution
 from ..pricing.price_index import PRICE_OPTION_COLUMNS, current_rate, plan, price_option
 from . import party
 from .models import (
@@ -30,6 +31,7 @@ from .models import (
     DestinationOut,
     ExchangeRateOut,
     OfferCard,
+    PartyParams,
     PriceOut,
     RequestedAccommodationOut,
     RoomOut,
@@ -379,45 +381,66 @@ def _priced(
 ) -> list[party.Candidate]:
     """Cena svakog termina za traženi sastav, u RSD po kursu iz indeksa. Rad solvera ima
     granicu: preko nje odgovor je 422, nikad deo rezultata."""
+    by_departure = price_options(conn, [c.departure_id for c in candidates])
+    rates: dict[str, Rate | None] = {}
+    deadline = time.monotonic() + settings.search_party_max_solver_seconds
+    priced = []
+    for candidate in candidates:
+        prices = by_departure.get(candidate.departure_id, [])
+        found = party_price(conn, rates, prices, candidate.child_age_on, params, candidate.nights)
+        if time.monotonic() >= deadline:
+            raise SearchTooBroadError
+        if found is not None:
+            candidate = candidate.priced(*found)
+        priced.append(candidate)
+    return priced
+
+
+def price_options(
+    conn: psycopg.Connection[db.Row], departure_ids: list[int]
+) -> dict[int, list[PriceOption]]:
+    """Cene termina za solver, po `departure_id`."""
     options = conn.execute(
         f"""
         SELECT p.departure_id, {PRICE_OPTION_COLUMNS}
         FROM price_option p WHERE p.departure_id = ANY(%(ids)s)
         ORDER BY p.departure_id, p.id
         """,  # nosec B608  # umeće se samo konstanta
-        {"ids": [c.departure_id for c in candidates]},
+        {"ids": departure_ids},
     ).fetchall()
-    by_departure = {
+    return {
         departure_id: [price_option(row) for row in group]
         for departure_id, group in groupby(options, key=lambda row: row["departure_id"])
     }
 
-    rates: dict[str, Rate | None] = {}
-    deadline = time.monotonic() + settings.search_party_max_solver_seconds
-    priced = []
-    for candidate in candidates:
-        prices = by_departure.get(candidate.departure_id, [])
-        adults, ages = party.ages_for(candidate.child_age_on, params.adults, params.child_ages)
-        solution = _solver.solve(
-            prices,
-            Party(
-                adults=adults,
-                child_ages=party.compress_ages(prices, ages),
-                rooms=params.rooms,
-            ),
-            candidate.nights,
-        )
-        if time.monotonic() >= deadline:
-            raise SearchTooBroadError
-        if solution is not None:
-            if solution.currency not in rates:
-                rates[solution.currency] = current_rate(conn, solution.currency)
-            rate = rates[solution.currency]
-            if rate is not None:
-                total_rsd = (solution.total * rate.rsd).quantize(_CENTS, rounding=ROUND_HALF_UP)
-                candidate = candidate.priced(solution, total_rsd)
-        priced.append(candidate)
-    return priced
+
+def party_price(
+    conn: psycopg.Connection[db.Row],
+    rates: dict[str, Rate | None],
+    prices: list[PriceOption],
+    child_age_on: ChildAgeOn,
+    params: PartyParams,
+    nights: int,
+) -> tuple[Solution, Decimal] | None:
+    """Cena termina za traženi sastav i njen iznos u RSD po kursu iz indeksa.
+
+    `None` kad sastav ne staje u sobe ili za valutu nema kursa. `rates` čuva kurs po valuti
+    između poziva istog zahteva.
+    """
+    adults, ages = party.ages_for(child_age_on, params.adults, params.child_ages)
+    solution = _solver.solve(
+        prices,
+        Party(adults=adults, child_ages=party.compress_ages(prices, ages), rooms=params.rooms),
+        nights,
+    )
+    if solution is None:
+        return None
+    if solution.currency not in rates:
+        rates[solution.currency] = current_rate(conn, solution.currency)
+    rate = rates[solution.currency]
+    if rate is None:
+        return None
+    return solution, (solution.total * rate.rsd).quantize(_CENTS, rounding=ROUND_HALF_UP)
 
 
 def _card_details(
@@ -583,7 +606,7 @@ def transport_options(
     conn: psycopg.Connection[db.Row],
     departure_ids: list[int],
     args: dict[str, Any],
-    params: SearchParams,
+    params: PartyParams,
     display: Display,
 ) -> dict[int, list[TransportOptionOut]]:
     """Prevoz drugih agencija za date termine, po `departure_id`.

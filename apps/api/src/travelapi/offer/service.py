@@ -15,7 +15,9 @@ from ..click.service import CLICKS
 from ..config import settings
 from ..errors import NotFoundError
 from ..pricing.display import Display, DisplayCurrency, display_for
-from ..search.models import AgencyOut, BasePriceOut, DepartureState, SearchParams
+from ..pricing.exchange import Rate
+from ..pricing.price_index import plan
+from ..search.models import AgencyOut, BasePriceOut, DepartureState, PartyParams, PriceOut
 from ..search.service import (
     DEPARTURE_STATE,
     FROM,
@@ -26,7 +28,9 @@ from ..search.service import (
     departure_out,
     destination_out,
     exchange_rate_out,
+    party_price,
     price_fields,
+    price_options,
     price_out,
     transport_options,
 )
@@ -64,10 +68,11 @@ _DEPARTURES = f"""
     SELECT d.id AS departure_id, d.start_date, d.end_date, d.nights, d.transport_type,
            COALESCE(d.board_type, o.board_type) AS board_type, d.departure_place_raw, st.state,
            NOT {WITHOUT_TRANSPORT} AS transport_included,
-           i.total_amount, i.total_rsd, i.currency, i.plan,
+           i.total_amount, i.total_rsd, i.currency, i.plan, s.child_age_on,
            {HAS_MANDATORY_SURCHARGES.format(offer="o.id", departure="d.id")}
     FROM departure d
     JOIN offer o ON o.id = d.offer_id
+    JOIN source s ON s.id = o.source_id
     {DEPARTURE_STATE}
     LEFT JOIN departure_price_index i ON i.departure_id = d.id AND i.pax = %(adults)s
     WHERE o.id = %(offer_id)s AND st.in_time AND (st.state <> 'ACTIVE' OR %(is_current)s)
@@ -75,11 +80,8 @@ _DEPARTURES = f"""
 """
 
 
-# Iz svake ponude uzima se jedan termin: sa cenom pre onog bez cene, pa najbliži po datumu
-# polaska, pa po broju noćenja.
-_OTHER_AGENCIES = f"""
-    SELECT * FROM (
-        SELECT DISTINCT ON (o.id)
+# Termini drugih agencija za isti smeštaj.
+_OTHER_DEPARTURES = f"""
                o.id, o.title, o.slug, o.url, o.last_seen_at,
                a.name AS agency_name, a.slug AS agency_slug,
                d.id AS departure_id, d.start_date, d.end_date, d.nights, d.transport_type,
@@ -87,12 +89,19 @@ _OTHER_AGENCIES = f"""
                NOT {WITHOUT_TRANSPORT} AS transport_included,
                i.total_rsd, i.total_amount, i.currency,
                abs(d.start_date - %(start_date)s) AS days_apart,
-               abs(d.nights - %(nights)s) AS nights_apart,
+               abs(d.nights - %(nights)s) AS nights_apart, s.child_age_on,
                {HAS_MANDATORY_SURCHARGES.format(offer="o.id", departure="d.id")}
         {FROM}
         WHERE {VISIBLE}
           AND o.accommodation_id = %(accommodation_id)s AND o.agency_id <> %(agency_id)s
           AND o.product_kind <> 'TRANSPORT' AND d.start_date >= %(today)s
+"""
+
+# Iz svake ponude uzima se jedan termin: sa cenom pre onog bez cene, pa najbliži po datumu
+# polaska, pa po broju noćenja. Isti izbor za sastav sa decom radi `_nearest_for_party`.
+_OTHER_AGENCIES = f"""
+    SELECT * FROM (
+        SELECT DISTINCT ON (o.id) {_OTHER_DEPARTURES}
         ORDER BY o.id, i.total_rsd IS NULL, days_apart, nights_apart, i.total_rsd, d.id
     ) nearest
     ORDER BY total_rsd IS NULL, days_apart, nights_apart, total_rsd, id
@@ -101,7 +110,7 @@ _OTHER_AGENCIES = f"""
 
 def get_offer(
     offer_id: int,
-    adults: int,
+    party: PartyParams,
     today: date,
     selected_id: int | None = None,
     currency: DisplayCurrency = DisplayCurrency.EUR,
@@ -112,7 +121,7 @@ def get_offer(
         offer = _find_offer(conn, offer_id)
         if offer is None:
             raise NotFoundError("Ponuda", code="offer_not_found")
-        rows = _shown_departures(conn, offer, adults, today)
+        rows = _shown_departures(conn, offer, party, today)
         shown = [row["departure_id"] for row in rows]
         prices: defaultdict[int, list[RoomPriceOut]] = defaultdict(list)
         for row in conn.execute(
@@ -129,22 +138,22 @@ def get_offer(
                 if row["state"] == DepartureState.ACTIVE and not row["transport_included"]
             ],
             {
-                "adults": adults,
+                "adults": party.adults,
                 "today": today,
                 "max_staleness_hours": settings.search_max_staleness_hours,
             },
-            SearchParams(adults=adults, currency=currency),
+            party,
             display,
         )
         same_accommodation = None
         if rows and offer["accommodation_id"] is not None:
             # Bez izabranog prvi u `rows`, a tu su aktivni termini ispred ostalih.
             compared = next((r for r in rows if r["departure_id"] == selected_id), rows[0])
-            same_accommodation = _same_accommodation(conn, offer, compared, adults, today, display)
+            same_accommodation = _same_accommodation(conn, offer, compared, party, today, display)
 
     departures = [
         OfferDepartureOut(
-            **_departure_fields(row, adults, display, surcharges),
+            **_departure_fields(row, party, display, surcharges),
             prices=prices[row["departure_id"]],
             transport_options=options.get(row["departure_id"], []),
         )
@@ -166,7 +175,7 @@ def get_offer(
 
 def compare(
     items: list[tuple[int, int | None]],
-    adults: int,
+    party: PartyParams,
     today: date,
     currency: DisplayCurrency = DisplayCurrency.EUR,
 ) -> CompareResponse:
@@ -179,7 +188,7 @@ def compare(
                 ComparedItemOut(
                     offer_id=offer_id,
                     departure_id=departure_id,
-                    offer=_compared_offer(conn, offer_id, departure_id, adults, today, display),
+                    offer=_compared_offer(conn, offer_id, departure_id, party, today, display),
                 )
                 for offer_id, departure_id in items
             ],
@@ -190,14 +199,14 @@ def _compared_offer(
     conn: psycopg.Connection[db.Row],
     offer_id: int,
     departure_id: int | None,
-    adults: int,
+    party: PartyParams,
     today: date,
     display: Display,
 ) -> ComparedOfferOut | None:
     offer = _find_offer(conn, offer_id)
     if offer is None:
         return None
-    rows = _shown_departures(conn, offer, adults, today)
+    rows = _shown_departures(conn, offer, party, today)
     # Bez izabranog prvi u `rows`, a tu su aktivni termini ispred ostalih.
     wanted = (row for row in rows if departure_id in (None, row["departure_id"]))
     row = next(wanted, None)
@@ -206,7 +215,7 @@ def _compared_offer(
     surcharges = _surcharges(conn, offer_id, [row["departure_id"]])
     return ComparedOfferOut(
         **_summary_fields(offer, rows),
-        departure=ComparedDepartureOut(**_departure_fields(row, adults, display, surcharges)),
+        departure=ComparedDepartureOut(**_departure_fields(row, party, display, surcharges)),
         surcharges=surcharges[None],
     )
 
@@ -225,19 +234,47 @@ def _find_offer(conn: psycopg.Connection[db.Row], offer_id: int) -> db.Row | Non
 
 
 def _shown_departures(
-    conn: psycopg.Connection[db.Row], offer: db.Row, adults: int, today: date
+    conn: psycopg.Connection[db.Row], offer: db.Row, party: PartyParams, today: date
 ) -> list[db.Row]:
-    return conn.execute(
+    rows = conn.execute(
         _DEPARTURES,
         {
             "offer_id": offer["id"],
-            "adults": adults,
+            "adults": party.adults,
             "today": today,
             "expired_days": settings.expired_shown_days,
             "sold_out_days": settings.sold_out_shown_days,
             "is_current": offer["is_active"] and offer["is_fresh"],
         },
     ).fetchall()
+    return _priced_for(conn, rows, party)
+
+
+def _priced_for(
+    conn: psycopg.Connection[db.Row], rows: list[db.Row], party: PartyParams
+) -> list[db.Row]:
+    """Za odrasle red već nosi cenu iz indeksa. Sa decom ili brojem soba cenu daje solver, za
+    svaki termin, kao u pretrazi (search-v2.md, odeljak 4); termin bez rešenja ostaje bez cene."""
+    if not party.has_party:
+        return rows
+    options = price_options(conn, [row["departure_id"] for row in rows])
+    rates: dict[str, Rate | None] = {}
+    priced = []
+    for row in rows:
+        prices = options.get(row["departure_id"], [])
+        found = party_price(conn, rates, prices, row["child_age_on"], party, row["nights"])
+        solution, total_rsd = found if found is not None else (None, None)
+        priced.append(
+            {
+                **row,
+                "total_amount": solution.total if solution else None,
+                "total_rsd": total_rsd,
+                "currency": solution.currency if solution else None,
+                "plan": plan(solution) if solution else None,
+                "child_pricing": solution.child_pricing if solution else None,
+            }
+        )
+    return priced
 
 
 def _surcharges(
@@ -275,7 +312,7 @@ def _summary_fields(offer: db.Row, rows: list[db.Row]) -> dict[str, Any]:
 
 def _departure_fields(
     row: db.Row,
-    adults: int,
+    party: PartyParams,
     display: Display,
     surcharges: defaultdict[int | None, list[SurchargeOut]],
 ) -> dict[str, Any]:
@@ -283,7 +320,7 @@ def _departure_fields(
         **departure_out(row).model_dump(),
         "state": row["state"],
         "transport_included": row["transport_included"],
-        "estimate": None if row["total_amount"] is None else price_out(row, adults, display),
+        "estimate": None if row["total_amount"] is None else _estimate(row, party, display),
         "surcharges": surcharges[row["departure_id"]],
     }
 
@@ -292,7 +329,7 @@ def _same_accommodation(
     conn: psycopg.Connection[db.Row],
     offer: db.Row,
     compared: db.Row,
-    adults: int,
+    party: PartyParams,
     today: date,
     display: Display,
 ) -> SameAccommodationOut:
@@ -301,24 +338,54 @@ def _same_accommodation(
         "agency_id": offer["agency_id"],
         "start_date": compared["start_date"],
         "nights": compared["nights"],
-        "adults": adults,
+        "adults": party.adults,
         "today": today,
         "max_staleness_hours": settings.search_max_staleness_hours,
     }
     return SameAccommodationOut(
         departure_id=compared["departure_id"],
         offers=[
-            _other_offer(row, compared, adults, display)
-            for row in conn.execute(_OTHER_AGENCIES, args)
+            _other_offer(row, compared, party, display)
+            for row in (
+                _nearest_for_party(conn, args, party)
+                if party.has_party
+                else conn.execute(_OTHER_AGENCIES, args).fetchall()
+            )
         ],
     )
 
 
-def _other_offer(row: db.Row, compared: db.Row, adults: int, display: Display) -> OtherOfferOut:
+def _nearest_for_party(
+    conn: psycopg.Connection[db.Row], args: dict[str, Any], party: PartyParams
+) -> list[db.Row]:
+    """Isti izbor i redosled kao `_OTHER_AGENCIES`, sa cenom iz solvera umesto iz indeksa."""
+    rows = conn.execute(f"SELECT {_OTHER_DEPARTURES}", args).fetchall()  # nosec B608  # konstanta
+
+    def rank(row: db.Row) -> tuple[Any, ...]:
+        price = row["total_rsd"]
+        return (price is None, row["days_apart"], row["nights_apart"], price or 0)
+
+    nearest: dict[int, db.Row] = {}
+    for row in _priced_for(conn, rows, party):
+        best = nearest.get(row["id"])
+        if best is None or (*rank(row), row["departure_id"]) < (*rank(best), best["departure_id"]):
+            nearest[row["id"]] = row
+    return sorted(nearest.values(), key=lambda row: (*rank(row), row["id"]))
+
+
+def _estimate(row: db.Row, party: PartyParams, display: Display) -> PriceOut:
+    return price_out(row, party.adults, display, party.child_ages, row.get("child_pricing"))
+
+
+def _other_offer(
+    row: db.Row, compared: db.Row, party: PartyParams, display: Display
+) -> OtherOfferOut:
     price = None
     difference = None
     if row["total_amount"] is not None:
-        price = BasePriceOut(**price_fields(row, adults, display))
+        price = BasePriceOut(
+            **price_fields(row, party.adults, display, party.child_ages, row.get("child_pricing"))
+        )
         # Samo kad obe agencije pišu u istoj valuti, pa je razlika ista kao kod njih, i bez cene
         # koja više ne važi. Oduzimaju se prikazani iznosi, da se razlika slaže sa njima.
         if (
