@@ -71,7 +71,7 @@ prikazuje, a praznina se nikad ne tumači kao "nije uključeno".
 | # | Funkcija | Zavisi od | Veličina | Talas | |
 |---|---|---|---|---|---|
 | B1 | Pouzdano prepoznavanje istog smeštaja: popravka približnog poklapanja i pregled parova koji čekaju potvrdu | više izvora (M3) | 4 | 3 | [TEH] |
-| B2 | Stranica smeštaja: ponude svih agencija za isti objekat, po terminu | B1, A1 | 3 | 3 | [VLASNIK] |
+| B2 | Stranica smeštaja: ponude svih agencija za isti objekat, po terminu; odbijeno kao posebna stranica, ADR 0006 tačka 33 (isti smeštaj je odeljak na detaljima, zadatak 059) | B1, A1 | 3 | 3 | [VLASNIK] |
 | B3 | U redu rezultata "još N agencija za ovaj smeštaj" | B2 | 1 | 3 | [VLASNIK] |
 | B4 | Izbor do 4 ponude i prikaz jedne pored druge; urađeno | A1 | 3 | 2 | [0006] |
 
@@ -188,7 +188,7 @@ Tekstovi ovde **nisu napisani** i ne smeju da se izmisle. Navedeno je samo šta 
 | # | Stranica | Zavisi od | Veličina | Talas | |
 |---|---|---|---|---|---|
 | H1 | O nama | tekst vlasnika | 1 | 4 | [0006] |
-| H2 | Kako radimo: odakle su ponude, koliko su sveže, šta znači procena, da se kupuje kod agencije | ništa | 1 | 2 | [VLASNIK] |
+| H2 | Kako radimo: odakle su ponude, koliko su sveže, šta znači procena, da se kupuje kod agencije; odbijeno, ADR 0006 tačka 33 | ništa | 1 | 2 | [VLASNIK] |
 | H3 | Politika privatnosti | pravnik, D3, I1, hosting | 1 | 4 | [0006] |
 | H4 | Uslovi korišćenja | pravnik | 1 | 4 | [0006] |
 | H5 | Za agencije: kako se traži uklanjanje | domen i mejl (odluka 2 u `docs/PLAN.md`) | 1 | 4 | [0006] |
