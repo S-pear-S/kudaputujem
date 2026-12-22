@@ -68,6 +68,9 @@ Puni uzrasti 0 do 17 daju 7.315 sastava dece, odnosno 409.640 kombinacija po ter
 | 20.000 | 463 ms | 2.000 ms | oko 2,5 s |
 
 Solver je meren, pa pomnožen brojem termina. **Izmereno 22.12.2026 nad celom putanjom** (`brzina-v1.md`, 3.3): solver po terminu košta oko 1,1 ms, ne 0,1 ms, pa mesto i mesec sa decom na 100 izvora imaju p95 oko 2 s, a mesto sa više od oko 1.500 termina udara u granicu solvera od 2 s.
+Posle keša rešenja po zahtevu (isti termin po cenama i sastavu računa se jednom, ZADATAK 104) p95 je 1,39 s, a Hanioti oko 1,4 s umesto 1,9 s.
+Ispod 1 s se ne ide za sada (odluka (d), PORUKA 082): takvih mesta na 100 izvora ima dva, odgovor već ima keš i CDN, a više procesa ili
+preuređenje solvera dodaju složenost za slučaj koji još ne postoji. Ponovo se meri u M3 sa pravim izvorima.
 
 * **Sažimanje uzrasta [TEH].** Deca koja za dati termin padaju u iste dečje cene računaju se kao isti
   uzrast. U 320 proba cena je uvek ostala ista, a ceo skup proba je bio 4 do 6 puta brži. Solver se ne

@@ -201,7 +201,20 @@ Budva (347) 66 i 636 ms, Krf (46) 48 i 115 ms.
   **Indeks ne nedostaje.**
 * **Solver po terminu košta oko 1,1 ms, ne 0,1 ms** kako je procenjeno u `search-v2.md`, 3.2. Zato mesto sa više od oko 1.500 termina u mesecu
   udara u `search_party_max_solver_seconds` (2 s) i dobija 422, a na 100 izvora je Hanioti tik ispod.
-* Granica za ponovno merenje je u `apps/api/scripts/party_bench_limits.json`: p95 iz ovog merenja + 50 % (odluka planera). Skripta pada iznad nje,
+* **Keš rešenja po zahtevu (ZADATAK 104).** Isti ulaz solvera (sve cene termina redom, sastav, noćenja) računa se jednom u zahtevu;
+  solver i redosled pretrage se ne menjaju. Na Haniotima je oko 40 % termina istih cena (oko 1.550 različitih ulaza od 2.565 do 2.703 kandidata).
+  `apps/api/tests/test_occupancy_same.py` čuva rešenja 600 slučajnih ulaza zapisana pre ubrzanja (cena i raspored soba).
+
+  | Stavka (p50 / p95 / najviše, ms) | Pre | Posle |
+  |---|---|---|
+  | Mesto i mesec dana | 245 / 2.274 / 2.302 (jedan 422) | 216 / 1.387 / 1.391 |
+  | Hanioti, mesec, 3 zahteva | 1.944, 1.754, 1.967 | 1.338, 1.289, 1.524 |
+
+  Faza solvera posle keša oko 800 ms, čitanje cena oko 200 ms. Ispod 1 s se ne ide za sada (odluka (d), PORUKA 082): mesta te veličine na
+  100 izvora ima dva, odgovor ima keš 25 min i CDN do 90 min, a rad u više procesa ili preuređenje solvera dodaju složenost i memoriju malom
+  serveru. Ponovo se meri u M3 sa pravim izvorima.
+* Granica za ponovno merenje je u `apps/api/scripts/party_bench_limits.json`: p95 iz ovog merenja + 50 % (odluka planera).
+  Izuzetak je `cela_grcka`: 150 ms, jer odgovara 422 pre solvera, pa p95 zavisi samo od šuma (izmereno 64 do 123 ms uz granicu 106). Skripta pada iznad nje,
   i kad je neki odgovor 500. Pokreće se ručno pre objave, uz isto punjenje:
 
 ```powershell
