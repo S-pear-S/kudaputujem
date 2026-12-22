@@ -37,9 +37,10 @@ const params = () => Object.fromEntries(new URLSearchParams(window.location.sear
 const queryOf = (href: string | null) => new URL(String(href), 'http://x').searchParams;
 
 describe('napomena o kursu', () => {
-  it('okvirni kurs kaže da je okvirni i od kog je dana', () => {
+  it('okvirni kurs kaže da je okvirni i da nije dnevni kurs, bez datuma', () => {
+    // Rezervni kurs je broj unet 19.12, a ne kurs tog dana, pa datum ne sme da stoji uz njega.
     expect(rateNote(RATE)).toBe(
-      'Preračunato po okvirnom kursu 1 EUR = 117,20 RSD, od 19. dec 2026..',
+      'Preračunato po okvirnom kursu 1 EUR = 117,20 RSD (nije dnevni kurs NBS).',
     );
   });
 

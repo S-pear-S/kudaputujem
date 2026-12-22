@@ -51,5 +51,6 @@ export function rateNote(rate: ExchangeRate): string {
   if (rate.source === 'NBS') {
     return `Preračunato po srednjem kursu Narodne banke Srbije na dan ${formatDate(rate.published)}: ${pair}.`;
   }
-  return `Preračunato po okvirnom kursu ${pair}, od ${formatDate(rate.published)}.`;
+  // Rezervni kurs je broj iz podešavanja, ne kurs nekog dana, pa bez datuma.
+  return `Preračunato po okvirnom kursu ${pair} (nije dnevni kurs NBS).`;
 }

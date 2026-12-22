@@ -84,7 +84,7 @@ Odgovori na pitanja iz `docs/design/brzina-v1.md`, odeljak 10.
 31. **Cene se podrazumevano prikazuju u EUR; u podnozju svake strane bira se EUR ili RSD.** API prima `currency` (EUR ili RSD) i iznos racuna
     iz indeksa i kursa koji je u indeksu, pa se prikaz, sortiranje i filter cene slazu. Cena agencije u njenoj valuti ostaje uz preracunatu
     (`agencyTotalAmount`, `agencyCurrency`) i vidi se na detaljima. Uz cene stoji napomena o kursu: dok je NBS iskljucen (tacka 30)
-    "po okvirnom kursu ..., od <datum>", a sa NBS "po srednjem kursu Narodne banke Srbije na dan <datum>".
+    "po okvirnom kursu ... (nije dnevni kurs NBS)", bez datuma jer je to broj unet rucno, a sa NBS "po srednjem kursu Narodne banke Srbije na dan <datum>".
     Izbor se pamti u adresi (`currency=RSD`), bez kolacica i bez localStorage: strane pravi server, koji localStorage ne vidi, pa bi
     prvo stigle cene u evrima; link poslat drugome nosi i valutu. Evro se u adresi ne pise.
 
