@@ -3,8 +3,10 @@
     python apps/api/scripts/load_seed.py 100     # broj izvora
 
 Skup prati pretpostavke iz docs/design/osvezavanje-v1.md: 350 ponuda po izvoru, 12 termina po
-ponudi i 3 cene po terminu. Cene idu pravo u indeks, bez solvera: meri se čitanje, a upis je
-izmeren u osvezavanje-v1.md. Isti broj izvora daje isti skup, osim dana od kog teku termini.
+ponudi i 3 cene po terminu. Uz to svaki termin ima sobu 1/2+2 sa cenom za odraslog, dve dečje
+cene po uzrastu i bebinu, kao u cenovnicima agencija, da pretraga sa decom ima šta da računa.
+Cene za odrasle idu pravo u indeks, bez solvera: meri se čitanje, a upis je izmeren u
+osvezavanje-v1.md. Isti broj izvora daje isti skup, osim dana od kog teku termini.
 
 Radi samo nad `postgres-load` (port 5436); svaku drugu bazu odbija pre povezivanja. Pre punjenja
 briše sve ponude u njoj.
@@ -144,6 +146,21 @@ _STEPS: list[tuple[str, str]] = [
                150 + (d.offer_id * 97 + d.id * 13) % 900 + 20 * (3 - k)
         FROM departure d, generate_series(1, 3) k
         ORDER BY d.id, k;
+        """,
+    ),
+    (
+        "decje cene",
+        """
+        INSERT INTO price_option (departure_id, offer_id, room_code, room_name, capacity_adults,
+                                  capacity_extra, capacity_total, slot, child_age_from,
+                                  child_age_to, amount)
+        SELECT d.id, d.offer_id, '1/2+2', 'Porodicna soba', 2, 2, 4, c.slot, c.age_from,
+               c.age_to, round((150 + (d.offer_id * 97 + d.id * 13) % 900) * c.share)
+        FROM departure d,
+             (VALUES ('ADULT', NULL, NULL, 0.95), ('CHILD', 2, 6, 0.4),
+                     ('CHILD', 7, 13, 0.6), ('INFANT', 0, 1, 0.05))
+                 AS c(slot, age_from, age_to, share)
+        ORDER BY d.id;
         """,
     ),
     (
