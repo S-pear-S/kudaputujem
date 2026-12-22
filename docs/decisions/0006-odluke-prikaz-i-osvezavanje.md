@@ -88,6 +88,15 @@ Odgovori na pitanja iz `docs/design/brzina-v1.md`, odeljak 10.
     Izbor se pamti u adresi (`currency=RSD`), bez kolacica i bez localStorage: strane pravi server, koji localStorage ne vidi, pa bi
     prvo stigle cene u evrima; link poslat drugome nosi i valutu. Evro se u adresi ne pise.
 
+## Dopuna o uzrastu deteta, 22.12.2026
+
+32. **"do N" i "2-N" znace najvise N-1**: dete koje je navrsilo N nije dete. "N-1,99" je doslovno N-1. Izuzetak je pravilo izvora u bazi, ne u
+    adapteru: `source.child_age_upper` (EXCLUSIVE podrazumevano, INCLUSIVE kad izvor izricito pise da je N jos dete) i `source.child_age_on`
+    (DEPARTURE podrazumevano, RETURN kad izvor racuna uzrast na dan povratka). Adapter salje napisanu granicu (`child_age_to_written`), a najveci
+    uzrast racuna upis u API-ju. Uzrast iz pretrage vazi na dan polaska (tacka 3); kod RETURN izvora dete se racuna kao godinu starije, pa dete
+    na granici placa kao odrasli, uz napomenu da moze napuniti godine tokom boravka. Bez novog polja u formi i bez datuma rodjenja.
+    Istrazivanje cenovnika: `docs/recon/uzrast-deteta.md`.
+
 ## Prihvaceno po predlogu
 
 Ostali predlozi iz tabela odluka u ta tri dokumenta, medju njima:

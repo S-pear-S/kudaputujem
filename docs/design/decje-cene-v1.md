@@ -81,10 +81,12 @@ postoji nepregledana stranica sa spiska, "ne navodi" se ne upisuje.
 | `Deca do navršenih 12 godina` | ništa | 0 do 11 |
 | `Prvo dete 2.00-9.99` | ništa | 2 do 9 |
 | `Dete na pomoćnom ležaju do 12 godina` | ništa | 0 do 11 |
-| `Deca 0-2 besplatno, deca 2-12 50%` | samo 0 do 2 | 0 do 1 i 2 do 12 |
-| `Beba besplatno, dete 2-11 199€` | samo 2 do 11 | 0 do 1 i 2 do 11 |
+| `Deca 0-2 besplatno, deca 2-12 50%` | samo 0 do 2 | 0 do 1 i 2 do 11 (od 22.12.2026) |
+| `Beba besplatno, dete 2-11 199€` | samo 2 do 11 | 0 do 1 i 2 do 10 (od 22.12.2026) |
 
-* Opseg sa crticom (`2-12`) i dalje uključuje gornju granicu, jer se tako pišu i opsezi tipa `2-11`.
+* Od 22.12.2026 i opseg sa crticom (`2-12`) znači "do 12", dakle najviše 11 (ADR 0006, tačka 32; `docs/recon/uzrast-deteta.md`). `11,99` je doslovno 11.
+  Uz pravilo ide i napisana granica (`written_to`, u ceni `child_age_to_written`), pa izvor koji izričito piše da je 12 još dete (`source.child_age_upper = INCLUSIVE`)
+  dobija 12; to odlučuje upis u API-ju, ne adapter.
 * "Prvo" i "drugo dete" su dva pravila sa istim uzrastom; redni broj ostaje u tekstu, a adapter mora da ga pročita.
 * Datum, procenat, cena i broj noći se ne čitaju kao uzrast.
 
