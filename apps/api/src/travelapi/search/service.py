@@ -383,11 +383,14 @@ def _priced(
     granicu: preko nje odgovor je 422, nikad deo rezultata."""
     by_departure = price_options(conn, [c.departure_id for c in candidates])
     rates: dict[str, Rate | None] = {}
+    solved: SolvedPrices = {}
     deadline = time.monotonic() + settings.search_party_max_solver_seconds
     priced = []
     for candidate in candidates:
         prices = by_departure.get(candidate.departure_id, [])
-        found = party_price(conn, rates, prices, candidate.child_age_on, params, candidate.nights)
+        found = party_price(
+            conn, rates, prices, candidate.child_age_on, params, candidate.nights, solved
+        )
         if time.monotonic() >= deadline:
             raise SearchTooBroadError
         if found is not None:
@@ -414,6 +417,39 @@ def price_options(
     }
 
 
+#: Rešenja solvera u jednom zahtevu, po tačnom ulazu (`_solve_key`).
+SolvedPrices = dict[tuple[object, ...], Solution | None]
+
+
+def _solve_key(prices: list[PriceOption], who: Party, nights: int) -> tuple[object, ...]:
+    """Ceo ulaz solvera, sa redosledom cena: isti ključ znači isti poziv `solve()`, pa i isto
+    rešenje (solver je čista funkcija ulaza). Iznos ide kao tekst, jer `Decimal ==` ne vidi
+    skalu."""
+    return (
+        nights,
+        who.adults,
+        who.child_ages,
+        who.rooms,
+        tuple(
+            (
+                o.room_code,
+                o.room_name,
+                o.capacity_adults,
+                o.capacity_extra,
+                o.capacity_total,
+                o.slot,
+                o.pricing_basis,
+                str(o.amount),
+                o.currency,
+                o.child_age_from,
+                o.child_age_to,
+                o.min_paying,
+            )
+            for o in prices
+        ),
+    )
+
+
 def party_price(
     conn: psycopg.Connection[db.Row],
     rates: dict[str, Rate | None],
@@ -421,18 +457,25 @@ def party_price(
     child_age_on: ChildAgeOn,
     params: PartyParams,
     nights: int,
+    solved: SolvedPrices | None = None,
 ) -> tuple[Solution, Decimal] | None:
     """Cena termina za traženi sastav i njen iznos u RSD po kursu iz indeksa.
 
     `None` kad sastav ne staje u sobe ili za valutu nema kursa. `rates` čuva kurs po valuti
-    između poziva istog zahteva.
+    između poziva istog zahteva. `solved` čuva rešenja istog zahteva: termini sa istim cenama
+    i istim sastavom ne računaju se ponovo (brzina-v1.md, 3.3); redosled pretrage u solveru
+    se ne menja.
     """
     adults, ages = party.ages_for(child_age_on, params.adults, params.child_ages)
-    solution = _solver.solve(
-        prices,
-        Party(adults=adults, child_ages=party.compress_ages(prices, ages), rooms=params.rooms),
-        nights,
-    )
+    who = Party(adults=adults, child_ages=party.compress_ages(prices, ages), rooms=params.rooms)
+    if solved is None:
+        solution = _solver.solve(prices, who, nights)
+    else:
+        key = _solve_key(prices, who, nights)
+        if key in solved:
+            solution = solved[key]
+        else:
+            solution = solved[key] = _solver.solve(prices, who, nights)
     if solution is None:
         return None
     if solution.currency not in rates:
