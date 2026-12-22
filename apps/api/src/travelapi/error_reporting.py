@@ -40,7 +40,8 @@ def install(config: Settings = settings) -> None:
     sentry_sdk.init(
         dsn=config.sentry_dsn,
         environment="production" if config.is_public else "development",
-        send_default_pii=False,
+        # Lične podatke biblioteka ne šalje ni bez `send_default_pii`, koji je u sentry-sdk 2.78
+        # zastareo; `data_collection` se ne zadaje, jer bi uključio prikupljanje po kategorijama.
         include_local_variables=False,
         include_source_context=False,
         max_request_body_size="never",

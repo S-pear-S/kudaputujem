@@ -196,6 +196,20 @@ def test_pokretanje_api_ja_ukljucuje_slanje(sink: _Sink) -> None:
     assert [event["logentry"]["formatted"] for event in sink.events()] == ["sa servera"]
 
 
+def test_pokretanje_bez_zastarelih_podesavanja_i_bez_licnih_podataka(sink: _Sink) -> None:
+    """`send_default_pii` je u sentry-sdk zastareo; bez njega biblioteka i dalje ne šalje lične
+    podatke, a čistač događaja ostaje uključen."""
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        error_reporting.install(_config(sink.dsn))
+    client = sentry_sdk.get_client()
+    assert client.should_send_default_pii() is False
+    assert client.options["data_collection"]["user_info"] is False
+    assert client.options["event_scrubber"] is not None
+
+
 def test_neispravan_dsn_obara_pokretanje() -> None:
     with pytest.raises(ValueError):
         error_reporting.install(_config("nije-adresa"))
