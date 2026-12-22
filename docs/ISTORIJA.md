@@ -124,6 +124,7 @@ lint-imports                                         # ocekivano: 3 kept, 0 brok
 cd apps/api && alembic upgrade head                  # jedina staza do baze
 cd apps/api && uvicorn travelapi.app:app --reload --port 8080   # na javnom sajtu pod kudaputujem_api (README)
 cd apps/api && python -m travelapi.review              # potvrda nejasnih mesta i smestaja; --list samo ispisuje
+cd apps/api && python -m travelapi.removal <izvor>   # agencija trazi uklanjanje: iskljucen izvor, uslovi DENY sa datumom
 cd apps/api && python -m travelapi.pricing.nbs           # kurs NBS, jednom dnevno; iskljuceno bez NBS_RATES_ENABLED
 cd apps/web && npm run dev
 (cd apps/web && npm test && npm run lint && npx tsc --noEmit)

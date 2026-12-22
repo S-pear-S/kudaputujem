@@ -190,7 +190,7 @@ Tekstovi ovde **nisu napisani** i ne smeju da se izmisle. Navedeno je samo šta 
 | H3 | Politika privatnosti | pravnik, D3, I1, hosting | 1 | 4 | [0006] |
 | H4 | Uslovi korišćenja | pravnik | 1 | 4 | [0006] |
 | H5 | Za agencije: kako se traži uklanjanje | domen i mejl (odluka 2 u `docs/PLAN.md`) | 1 | 4 | [0006] |
-| H6 | Postupak uklanjanja: isključivanje izvora i trajan zapis da se ne uključi ponovo | ništa | 1 | 2 | [TEH] |
+| H6 | Postupak uklanjanja: isključivanje izvora i trajan zapis da se ne uključi ponovo (urađeno: `python -m travelapi.removal <izvor>`) | ništa | 1 | 2 | [TEH] |
 
 **H3, činjenice za pravnika:** nema naloga, lead forme ni plaćanja. Sajt danas ne postavlja kolačiće, a analitika će ih postavljati posle pristanka. U logu API-ja ostaje adresa
 stranice, bez IP adrese, a u njoj i parametri pretrage, kasnije i uzrast dece. Tabela `search_log` postoji, ali se
