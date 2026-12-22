@@ -1,4 +1,5 @@
 import CompareLink from '@/components/CompareLink';
+import PriceNotes from '@/components/PriceNotes';
 import SiteLink from '@/components/SiteLink';
 import type { OfferDeparture, OtherOffer, SameAccommodation as Comparison } from '@/lib/types';
 import {
@@ -72,6 +73,7 @@ function Other({ offer, compared }: { offer: OtherOffer; compared: OfferDepartur
               )}
             </p>
             <p>{formatPrice(price.perPersonAmount, price.currency)} po osobi</p>
+            <PriceNotes price={price} />
             {offer.priceDifference !== null && (
               <p className="text-xs font-medium">
                 {differenceText(offer.priceDifference, price.currency)}
@@ -79,7 +81,7 @@ function Other({ offer, compared }: { offer: OtherOffer; compared: OfferDepartur
             )}
           </>
         ) : (
-          <p className="text-xs text-slate-500">Nema cene za traženi broj odraslih</p>
+          <p className="text-xs text-slate-500">Nema cene za traženi sastav putnika</p>
         )}
         <SiteLink
           url={offer.url}

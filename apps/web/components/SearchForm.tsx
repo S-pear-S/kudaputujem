@@ -5,22 +5,15 @@ import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
 import { currentIds } from '@/lib/compare';
 import { requestedCurrency } from '@/lib/currency';
+import { type Party, partyOf, partySearch } from '@/lib/party';
 import { TRANSPORT_MODES, oneOf, refinementsOf } from '@/lib/refinements';
 import type { SearchParams, TransportMode } from '@/lib/types';
 import DestinationInput, { type DestinationValue } from './DestinationInput';
 import PaxSelector from './PaxSelector';
 
-// Deca i broj soba dolaze u M2: API v1 ih ne prima. Sortiranje i filteri su na stranici
-// rezultata (components/ResultControls.tsx).
+// Sortiranje i filteri su na stranici rezultata (components/ResultControls.tsx).
 
-const MAX_ADULTS = 8;
 const LABEL = 'block text-xs font-medium text-slate-500 mb-1';
-
-/** Vrednost dolazi iz adrese stranice, pa može da bude bilo šta. */
-function adultsOf(value: string | undefined): number {
-  const n = Number(value);
-  return Number.isInteger(n) && n >= 1 && n <= MAX_ADULTS ? n : 2;
-}
 
 function chosenIn({ destinationSlug, accommodationId }: SearchParams): DestinationValue['chosen'] {
   if (accommodationId) return { accommodationId };
@@ -44,7 +37,13 @@ export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName 
   const [destinationError, setDestinationError] = useState(false);
   const [dateFrom, setDateFrom] = useState(defaults.dateFrom ?? '');
   const [dateTo, setDateTo] = useState(defaults.dateTo ?? '');
-  const [adults, setAdults] = useState(adultsOf(defaults.adults));
+  // Adresa može da nosi i više uzrasta, iako je tip parametra jedan string.
+  const [party, setParty] = useState<Party>(() =>
+    partyOf(defaults as { adults?: string; childAges?: string | string[]; rooms?: string }),
+  );
+  // Koliko puta je forma poslata bez uzrasta; svaki pokušaj ponovo otvara izbor putnika.
+  const [ageTries, setAgeTries] = useState(0);
+  const missingAge = ageTries > 0 && party.childAges.includes(null);
   const [transportMode, setTransportMode] = useState(
     oneOf(TRANSPORT_MODES, defaults.transportMode, 'AGENCY'),
   );
@@ -57,12 +56,17 @@ export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName 
       e.currentTarget.querySelector<HTMLInputElement>('[role=combobox]')?.focus();
       return;
     }
+    if (party.childAges.includes(null)) {
+      // Uzrast nema podrazumevanu vrednost: bez njega cena bi bila za drugo dete.
+      setAgeTries((n) => n + 1);
+      return;
+    }
     // Nova pretraga ne briše sortiranje i filtere izabrane na stranici rezultata.
     const params = new URLSearchParams(refinementsOf({ ...defaults, transportMode }));
     for (const [key, value] of Object.entries(destination.chosen ?? {})) params.set(key, value);
     if (dateFrom) params.set('dateFrom', dateFrom);
     if (dateTo) params.set('dateTo', dateTo);
-    params.set('adults', String(adults));
+    for (const [key, value] of partySearch(party)) params.append(key, value);
     params.set('transportMode', transportMode);
     const ids = currentIds();
     if (ids) params.set('ids', ids);
@@ -130,7 +134,17 @@ export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName 
           <label id={`${id}-pax-label`} htmlFor={`${id}-pax`} className={LABEL}>
             Putnici
           </label>
-          <PaxSelector id={`${id}-pax`} value={adults} onChange={setAdults} />
+          <PaxSelector
+            id={`${id}-pax`}
+            value={party}
+            missingAge={missingAge ? ageTries : 0}
+            onChange={setParty}
+          />
+          {missingAge && (
+            <p role="alert" className="mt-1 text-xs text-red-600">
+              Izaberite uzrast za svako dete.
+            </p>
+          )}
         </div>
         <div>
           <label htmlFor={`${id}-transport`} className={LABEL}>

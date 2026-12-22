@@ -51,7 +51,8 @@ describe('forma', () => {
     const less = screen.getByRole('button', { name: 'Manje odraslih' });
     less.focus();
     await userEvent.keyboard('{Enter}{Enter}{Enter}');
-    expect(screen.getByRole('status').textContent).toBe('1');
+    // Prvi brojač su odrasli, drugi deca.
+    expect(screen.getAllByRole('status')[0].textContent).toBe('1');
     expect(document.activeElement).toBe(less); // i na granici
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('button', { name: 'Manje odraslih' })).toBeNull();

@@ -109,7 +109,7 @@ describe('aktivna ponuda', () => {
 
   it('termin bez procene to i kaže', async () => {
     await open(detail({ departures: [departure({ estimate: null })] }));
-    expect(term().textContent).toContain('Nema procene za traženi broj odraslih');
+    expect(term().textContent).toContain('Nema procene za traženi sastav putnika');
   });
 
   it('link koji nije http se ne prikazuje', async () => {
@@ -245,7 +245,7 @@ describe('isti smeštaj kod drugih agencija', () => {
 
   it('bez cene ili razlike ništa ne izmišlja', async () => {
     await compare(other({ price: null, priceDifference: null }));
-    expect(section().textContent).toContain('Nema cene za traženi broj odraslih');
+    expect(section().textContent).toContain('Nema cene za traženi sastav putnika');
     expect(section().textContent).not.toMatch(/€|jeftinije|skuplje|Ista cena/);
   });
 

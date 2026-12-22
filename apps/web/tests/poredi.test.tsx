@@ -249,7 +249,7 @@ describe('strana poređenja', () => {
     expect(screen.getAllByRole('columnheader')[1].textContent).toContain('Istekla');
     expect(row('Ukupna cena')).toEqual([
       'Poslednja cena pre isteka400 €',
-      'Nema cene za traženi broj odraslih',
+      'Nema cene za traženi sastav putnika',
     ]);
   });
 
@@ -267,7 +267,9 @@ describe('strana poređenja', () => {
 
   it('neispravan broj odraslih je kao da ga nema', async () => {
     await open('/poredi?ids=1-10&adults=99', [compared()]);
-    expect(sent().searchParams.get('adults')).toBe('2');
+    // API tada uzima podrazumevana dva odrasla, isto što piše i iznad tabele.
+    expect(sent().searchParams.get('adults')).toBeNull();
+    expect(screen.getByText(/Procena za 2 odraslih,/)).toBeTruthy();
   });
 
   it('greška API-ja nije prazno poređenje', async () => {

@@ -2,11 +2,13 @@ import { Clock, Star } from 'lucide-react';
 import CurrencyLink from '@/components/CurrencyLink';
 import Clicks from '@/components/Clicks';
 import CompareToggle from '@/components/CompareToggle';
+import PriceNotes from '@/components/PriceNotes';
 import SameAccommodation from '@/components/SameAccommodation';
 import SiteLink from '@/components/SiteLink';
 import TransportOptions from '@/components/TransportOptions';
 import type { OfferDeparture, OfferDetail, RoomPrice, Surcharge } from '@/lib/types';
 import { compareId } from '@/lib/compare';
+import { partyText } from '@/lib/party';
 import {
   BASIS_LABEL,
   BOARD_LABEL,
@@ -206,11 +208,12 @@ function Departure({
                 </p>
               )}
               <p className="text-xs text-slate-500">
-                Procena za {estimate.adults} {estimate.adults === 1 ? 'odraslog' : 'odraslih'}
+                Procena za {partyText(estimate.adults, estimate.childAges.length)}
               </p>
+              <PriceNotes price={estimate} />
             </>
           ) : (
-            <p className="text-xs text-slate-500">Nema procene za traženi broj odraslih</p>
+            <p className="text-xs text-slate-500">Nema procene za traženi sastav putnika</p>
           )}
           <SiteLink
             url={offer.url}

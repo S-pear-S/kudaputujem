@@ -18,8 +18,8 @@ const QUERY_KEYS: Record<keyof SearchParams, true> = {
   dateFrom: true,
   dateTo: true,
   adults: true,
-  // Forma decu i sobe još ne šalje, ali link može da ih nosi. Prosleđuju se, jer bi bez njih
-  // stigla cena za pogrešan sastav putnika, bez ikakvog upozorenja.
+  // Prosleđuju se i kad su neispravni: bez njih bi stigla cena za pogrešan sastav putnika, bez
+  // ikakvog upozorenja, a ovako API vraća 422.
   childAges: true,
   rooms: true,
   currency: true,
@@ -91,21 +91,21 @@ export async function fetchOffers(params: SearchParams): Promise<SearchOutcome> 
 
 export type OfferOutcome = { ok: true; offer: OfferDetail } | { ok: false; status: number | null };
 
-/** Šta nije zadato izostaje; tada API uzima podrazumevani broj odraslih, prvi aktivan termin i
- * cene u evrima. */
+/** Šta nije zadato izostaje; tada API uzima podrazumevani sastav (2 odrasla), prvi aktivan termin i
+ * cene u evrima. `party` je iz `partyParams` (`lib/party.ts`). */
 export async function fetchOffer(
   id: string,
   {
-    adults,
+    party = [],
     departureId,
     currency,
-  }: { adults?: string; departureId?: string; currency?: DisplayCurrency } = {},
+  }: { party?: [string, string][]; departureId?: string; currency?: DisplayCurrency } = {},
 ): Promise<OfferOutcome> {
-  const query = new URLSearchParams({
-    ...(adults && { adults }),
-    ...(departureId && { departureId }),
-    ...(currency && { currency }),
-  }).toString();
+  const query = new URLSearchParams([
+    ...party,
+    ...(departureId ? [['departureId', departureId]] : []),
+    ...(currency ? [['currency', currency]] : []),
+  ]).toString();
   const url = `${API_BASE_URL}/api/offers/${id}${query && `?${query}`}`;
   try {
     const res = await fetch(url, { cache: NO_STORE, headers: await visitorHeaders() });
@@ -138,10 +138,14 @@ export type CompareOutcome =
 /** `ids` su oznake iz `lib/compare.ts`, najviše četiri. Jedan zahtev za sve ponude. */
 export async function fetchComparison(
   ids: string[],
-  adults: string,
+  party: [string, string][],
   currency?: DisplayCurrency,
 ): Promise<CompareOutcome> {
-  const query = new URLSearchParams({ ids: ids.join(','), adults, ...(currency && { currency }) });
+  const query = new URLSearchParams([
+    ['ids', ids.join(',')],
+    ...party,
+    ...(currency ? [['currency', currency]] : []),
+  ]);
   const url = `${API_BASE_URL}/api/compare?${query}`;
   try {
     const res = await fetch(url, { cache: NO_STORE, headers: await visitorHeaders() });

@@ -5,13 +5,15 @@ import RateNote from '@/components/RateNote';
 import { fetchComparison } from '@/lib/api';
 import { MAX_COMPARED, idsIn } from '@/lib/compare';
 import { requestedCurrency } from '@/lib/currency';
+import { partyOf, partyParams } from '@/lib/party';
 import { NO_INDEX } from '@/lib/seo';
-import { matching } from '@/lib/utils';
 
 type PageProps = {
   searchParams: Promise<{
     ids?: string | string[];
     adults?: string | string[];
+    childAges?: string | string[];
+    rooms?: string | string[];
     currency?: string | string[];
   }>;
 };
@@ -25,10 +27,13 @@ export const metadata: Metadata = {
 export default async function PorediPage({ searchParams }: PageProps) {
   const params = await searchParams;
   const ids = idsIn(params.ids);
-  const adults = matching(params.adults, /^[1-8]$/) ?? '2';
   const outcome =
     ids.length > 0
-      ? await fetchComparison(ids.slice(0, MAX_COMPARED), adults, requestedCurrency(params.currency))
+      ? await fetchComparison(
+          ids.slice(0, MAX_COMPARED),
+          partyParams(params),
+          requestedCurrency(params.currency),
+        )
       : null;
 
   return (
@@ -60,7 +65,7 @@ export default async function PorediPage({ searchParams }: PageProps) {
       )}
       {outcome?.ok && (
         <>
-          <Comparison items={outcome.items} adults={Number(adults)} />
+          <Comparison items={outcome.items} party={partyOf(params)} />
           {outcome.items.some((item) => item.offer?.departure?.estimate) && (
             <div className="mt-4">
               <RateNote rate={outcome.exchangeRate} />

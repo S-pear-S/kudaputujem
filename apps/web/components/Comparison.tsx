@@ -1,6 +1,8 @@
 import CompareLink from '@/components/CompareLink';
 import { NOTICE } from '@/components/OfferDetails';
+import PriceNotes from '@/components/PriceNotes';
 import SiteLink from '@/components/SiteLink';
+import { type Party, partyText } from '@/lib/party';
 import type { ComparedDeparture, ComparedItem, ComparedOffer, Surcharge } from '@/lib/types';
 import {
   BOARD_LABEL,
@@ -40,15 +42,16 @@ const ROWS: [string, (offer: Shown) => React.ReactNode][] = [
 
 const CELL = 'py-3 pr-4 text-left align-top font-normal';
 
-export default function Comparison({ items, adults }: { items: ComparedItem[]; adults: number }) {
+export default function Comparison({ items, party }: { items: ComparedItem[]; party: Party }) {
+  const { adults } = party;
   const shown = items.flatMap(({ offer }) => (offer && isShown(offer) ? [offer] : []));
   const different = differences(shown);
 
   return (
     <>
       <p className="text-sm text-slate-600 mb-4">
-        Procena za {adults} {adults === 1 ? 'odraslog' : 'odraslih'}, bez doplata. Konačnu cenu
-        potvrđuje agencija.
+        Procena za {partyText(adults, party.childAges.length)}, bez doplata. Konačnu cenu potvrđuje
+        agencija.
         {shown.length > 1 && (
           <span className="block">
             {different.length > 0
@@ -150,7 +153,7 @@ function Heading({ item, adults }: { item: ComparedItem; adults: number }) {
 }
 
 function TotalPrice({ departure: { estimate, state } }: Shown) {
-  if (!estimate) return 'Nema cene za traženi broj odraslih';
+  if (!estimate) return 'Nema cene za traženi sastav putnika';
   return (
     <>
       {LAST_PRICE_LABEL[state] && (
@@ -160,6 +163,7 @@ function TotalPrice({ departure: { estimate, state } }: Shown) {
         {formatPrice(estimate.totalAmount, estimate.currency)}
       </span>
       {estimate.hasMandatorySurcharges && ' + doplate'}
+      <PriceNotes price={estimate} />
     </>
   );
 }

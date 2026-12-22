@@ -2,10 +2,12 @@ import { Clock, Star } from 'lucide-react';
 import Clicks from '@/components/Clicks';
 import CompareLink from '@/components/CompareLink';
 import CompareToggle from '@/components/CompareToggle';
+import PriceNotes from '@/components/PriceNotes';
 import SiteLink from '@/components/SiteLink';
 import TransportOptions from '@/components/TransportOptions';
 import type { OfferCard as OfferCardType, TransportMode } from '@/lib/types';
 import { compareId } from '@/lib/compare';
+import { partyText } from '@/lib/party';
 import {
   BOARD_LABEL,
   LAST_PRICE_LABEL,
@@ -19,12 +21,6 @@ import {
   relativeTime,
 } from '@/lib/utils';
 
-// Tekst je odluka vlasnika (docs/design/search-v2.md, odeljak 9, tačka 2).
-const CHILD_AS_ADULT = 'Dete računato po ceni za odraslog; kod agencije može biti niža';
-// Uzrast iz pretrage važi na dan polaska (ADR 0006, tačke 3 i 32).
-const AGE_ON_RETURN =
-  'Agencija računa uzrast na dan povratka: dete koje tokom boravka puni godine računato je kao starije';
-
 interface Props {
   offer: OfferCardType;
   transportMode: TransportMode;
@@ -34,7 +30,6 @@ interface Props {
  * detalje, a kupuje se na sajtu agencije. */
 export default function OfferCard({ offer, transportMode }: Props) {
   const { accommodation, destination, departure, price, agency } = offer;
-  const children = price.childAges.length;
   const board = BOARD_LABEL[departure.boardType];
   const stateLabel = STATE_LABEL[offer.state];
 
@@ -118,16 +113,10 @@ export default function OfferCard({ offer, transportMode }: Props) {
             {formatPrice(price.perPersonAmount, price.currency)} po osobi
           </p>
           <p className="text-xs text-slate-400">
-            Procena za {price.adults} {price.adults === 1 ? 'odraslog' : 'odraslih'}
-            {children > 0 && ` i ${children} ${plural(children, 'dete', 'deteta', 'dece')}`}
+            Procena za {partyText(price.adults, price.childAges.length)}
             {!stateLabel && ', konačnu cenu potvrđuje agencija'}
           </p>
-          {price.childPricing === 'AS_ADULT' && (
-            <p className="text-xs text-slate-500">{CHILD_AS_ADULT}</p>
-          )}
-          {price.childAgeOn === 'RETURN' && (
-            <p className="text-xs text-slate-500">{AGE_ON_RETURN}</p>
-          )}
+          <PriceNotes price={price} />
           <div className="pt-2">
             <SiteLink
               url={offer.url}

@@ -6,6 +6,7 @@ import OfferDetails from '@/components/OfferDetails';
 import RateNote from '@/components/RateNote';
 import { fetchOffer, type OfferOutcome } from '@/lib/api';
 import { requestedCurrency } from '@/lib/currency';
+import { partyParams } from '@/lib/party';
 import { NO_INDEX, canonical, offerPath } from '@/lib/seo';
 import type { OfferDetail } from '@/lib/types';
 import { matching } from '@/lib/utils';
@@ -14,6 +15,8 @@ type PageProps = {
   params: Promise<{ idSlug: string }>;
   searchParams: Promise<{
     adults?: string | string[];
+    childAges?: string | string[];
+    rooms?: string | string[];
     departureId?: string | string[];
     currency?: string | string[];
   }>;
@@ -30,7 +33,7 @@ async function load({ params, searchParams }: PageProps): Promise<OfferOutcome> 
   const query = await searchParams;
   // Next spaja isti zahtev iz `generateMetadata` i stranice u jedan.
   const outcome = await fetchOffer(id, {
-    adults: matching(query.adults, /^[1-8]$/),
+    party: partyParams(query),
     departureId: selectedDeparture(query.departureId),
     currency: requestedCurrency(query.currency),
   });

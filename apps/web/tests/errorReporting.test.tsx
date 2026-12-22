@@ -83,7 +83,7 @@ describe('praćenje grešaka', () => {
     requestHeaders.set('X-Forwarded-For', IP);
     const api = await import('@/lib/api');
     if (name === 'fetchOffers') await api.fetchOffers({ destinationSlug: 'upit-posetioca' });
-    if (name === 'fetchComparison') await api.fetchComparison(['5'], '2');
+    if (name === 'fetchComparison') await api.fetchComparison(['5'], [['adults', '2']]);
     if (name === 'fetchOffer') await api.fetchOffer('5');
     await vi.waitFor(() => expect(sent()).toHaveLength(1));
     const [event] = events();
