@@ -2,6 +2,9 @@
 
 Stanje: **33 sajta profilisana.** Metod i format su u veštini `site-recon`.
 
+Od zadatka 087 izveštaj (`travelscrape recon`) ima i obavezan odeljak **Pravilo uzrasta deteta**: kako agencija piše
+granicu, primer, `child_age_upper` i `child_age_on` ([uzrast-deteta.md](uzrast-deteta.md)). Popunjava se pre adaptera.
+
 Osnovno pravilo: prijavljeno je samo ono što je agent stvarno video u dohvaćenom sadržaju.
 Prazno polje znači "nije provereno", **ne** "ne postoji". Nijedan CSS selektor nije potvrđen —
 alat za dohvatanje vraća konvertovan markdown i selektori se gube. To se zatvara tek lokalno.

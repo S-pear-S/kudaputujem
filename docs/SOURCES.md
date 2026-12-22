@@ -117,6 +117,10 @@ putnika i rasporedu po sobama.** To je slobodan prostor.
 1. `travelscrape recon <url>` → `docs/recon/<slug>.md`
 2. Ručno pročitati `robots.txt` i Uslove korišćenja; upisati datum provere u ovu tabelu
 3. Ako ToS zabranjuje automatizovan pristup → poslati mejl za dozvolu/feed, izvor ostaje isključen
+   * Obavezno upisati **pravilo uzrasta deteta** u izveštaj recona: kako agencija piše granicu, primer sa stranice,
+     `child_age_upper` (`EXCLUSIVE` ili `INCLUSIVE`) i `child_age_on` (`DEPARTURE` ili `RETURN`). Ta dva se unose u
+     `source` pri uključivanju; olympic.rs ("2 - 11" uz "12+") dobija `INCLUSIVE` već uz prvi adapter
+     (`docs/recon/uzrast-deteta.md`).
 4. Napisati adapter (vidi `travel-scraping` veštinu)
 5. Fixture test
 6. `travelscrape run <slug> --limit 20 --dry-run --explain`
