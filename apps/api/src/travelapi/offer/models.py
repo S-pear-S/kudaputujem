@@ -33,6 +33,7 @@ from ..search.models import (
     DestinationOut,
     ExchangeRateOut,
     PriceOut,
+    TransportOptionOut,
 )
 
 _MAX_ID = 2**63 - 1
@@ -126,6 +127,9 @@ class ComparedDepartureOut(DepartureOut):
 
 class OfferDepartureOut(ComparedDepartureOut):
     prices: list[RoomPriceOut]
+    #: Prevoz drugih agencija uz aktivan termin bez prevoza, po pravilu iz pretrage
+    #: (search-v1, odeljak 8). Inače prazno.
+    transport_options: list[TransportOptionOut]
 
 
 class OtherOfferOut(ApiOut):

@@ -688,6 +688,8 @@ export interface components {
             surcharges: components["schemas"]["SurchargeOut"][];
             /** Prices */
             prices: components["schemas"]["RoomPriceOut"][];
+            /** Transportoptions */
+            transportOptions: components["schemas"]["TransportOptionOut"][];
         };
         /** OfferDetail */
         OfferDetail: {

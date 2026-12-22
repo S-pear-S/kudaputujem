@@ -15,7 +15,7 @@ from ..click.service import CLICKS
 from ..config import settings
 from ..errors import NotFoundError
 from ..pricing.display import Display, DisplayCurrency, display_for
-from ..search.models import AgencyOut, BasePriceOut, DepartureState
+from ..search.models import AgencyOut, BasePriceOut, DepartureState, SearchParams
 from ..search.service import (
     DEPARTURE_STATE,
     FROM,
@@ -28,6 +28,7 @@ from ..search.service import (
     exchange_rate_out,
     price_fields,
     price_out,
+    transport_options,
 )
 from .models import (
     ComparedDepartureOut,
@@ -120,6 +121,21 @@ def get_offer(
         ):
             prices[row["departure_id"]].append(_room_price(row))
         surcharges = _surcharges(conn, offer_id, shown)
+        options = transport_options(
+            conn,
+            [
+                row["departure_id"]
+                for row in rows
+                if row["state"] == DepartureState.ACTIVE and not row["transport_included"]
+            ],
+            {
+                "adults": adults,
+                "today": today,
+                "max_staleness_hours": settings.search_max_staleness_hours,
+            },
+            SearchParams(adults=adults, currency=currency),
+            display,
+        )
         same_accommodation = None
         if rows and offer["accommodation_id"] is not None:
             # Bez izabranog prvi u `rows`, a tu su aktivni termini ispred ostalih.
@@ -130,6 +146,7 @@ def get_offer(
         OfferDepartureOut(
             **_departure_fields(row, adults, display, surcharges),
             prices=prices[row["departure_id"]],
+            transport_options=options.get(row["departure_id"], []),
         )
         for row in rows
     ]

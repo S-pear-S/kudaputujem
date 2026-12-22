@@ -331,3 +331,65 @@ def test_bez_smestaja_ili_termina_nema_poredjenja(client: TestClient) -> None:
     mine = _ingest(client, _MINE, "Moja", _departure())
     _execute("UPDATE offer SET is_active = FALSE WHERE title = 'Moja'")
     assert _same(client, mine) is None
+
+
+def _bus(client: TestClient, slug: str, title: str, start: date, *, price: int = 60) -> int:
+    """Ponuda samo prevoza: sedište se upisuje sa kapacitetom 1 (search-v1, odeljak 8)."""
+    seat = PriceIn(room_code="sedište", capacity_adults=1, amount=Decimal(price))
+    return _ingest(
+        client,
+        slug,
+        title,
+        _departure(start, None, nights=10, departure_place_raw="Beograd", prices=[seat]),
+        product_kind=ProductKind.TRANSPORT,
+        accommodation=None,
+    )
+
+
+def _options(client: TestClient, offer_id: int, **params: Any) -> list[list[str]]:
+    response = client.get(f"/api/offers/{offer_id}", params=params)
+    assert response.status_code == 200, response.text
+    return [
+        [option["title"] for option in departure["transportOptions"]]
+        for departure in response.json()["departures"]
+    ]
+
+
+def test_uz_termin_bez_prevoza_je_prevoz_drugih_agencija(client: TestClient) -> None:
+    mine = _ingest(
+        client,
+        _MINE,
+        "Samo smestaj",
+        _departure(_JULY),
+        _departure(_JULY + timedelta(days=20)),
+        product_kind=ProductKind.ACCOMMODATION,
+    )
+    bus = _bus(client, _OTHER, "Autobus", _JULY - timedelta(days=1))
+    _bus(client, _OTHER, "Kasni autobus", _JULY + timedelta(days=11))
+    _bus(client, _MINE, "Autobus iste agencije", _JULY)
+
+    response = client.get(f"/api/offers/{mine}", params={"adults": 3})
+    first, later = response.json()["departures"]
+    (option,) = first["transportOptions"]
+    assert option["offerId"] == bus
+    assert option["agency"]["slug"] == "oktopod-travel"
+    assert option["url"] == "https://oktopod.rs/autobus"
+    assert option["departure"]["startDate"] == "2097-06-30"
+    assert option["departure"]["departurePlaceRaw"] == "Beograd"
+    # Sedište po odraslom, bez zbira sa smeštajem: svaki deo se kupuje posebno.
+    assert option["price"]["totalAmount"] == "180.00"
+    assert option["price"]["adults"] == 3
+    assert later["transportOptions"] == []
+
+
+def test_uz_termin_sa_prevozom_ili_neaktivan_nema_ponuda_prevoza(client: TestClient) -> None:
+    package = _ingest(client, _MINE, "Aranzman", _departure(_JULY))
+    alone = _ingest(
+        client, _MINE, "Samo smestaj", _departure(_JULY), product_kind=ProductKind.ACCOMMODATION
+    )
+    _bus(client, _OTHER, "Autobus", _JULY)
+    assert _options(client, package) == [[]]
+    assert _options(client, alone) == [["Autobus"]]
+    # Popunjen termin se još prikazuje, ali se uz njega ništa ne nudi.
+    _execute("UPDATE departure SET sold_out_at = now() WHERE offer_id = %(id)s", id=alone)
+    assert _options(client, alone) == [[]]

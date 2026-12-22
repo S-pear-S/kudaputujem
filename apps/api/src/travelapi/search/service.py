@@ -280,7 +280,7 @@ def search(params: SearchParams, today: date, *, timeout: float | None = None) -
 
         options: dict[int, list[TransportOptionOut]] = {}
         if params.transport_mode is TransportMode.AGENCY:
-            options = _transport_options(
+            options = transport_options(
                 conn,
                 [
                     r["departure_id"]
@@ -346,7 +346,7 @@ def _party_search(
     cards = [_party_row(c, details[c.candidate.departure_id]) for c in totals.page]
     options: dict[int, list[TransportOptionOut]] = {}
     if params.transport_mode is TransportMode.AGENCY:
-        options = _transport_options(
+        options = transport_options(
             conn,
             [
                 r["departure_id"]
@@ -579,7 +579,7 @@ def _destination_subtree(conn: psycopg.Connection[db.Row], root_id: int) -> list
     return [row["id"] for row in rows]
 
 
-def _transport_options(
+def transport_options(
     conn: psycopg.Connection[db.Row],
     departure_ids: list[int],
     args: dict[str, Any],
