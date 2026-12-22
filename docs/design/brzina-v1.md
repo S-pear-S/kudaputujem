@@ -180,6 +180,39 @@ Jedno zagrevanje je 64 pretrage i trajalo je 54 s bez drugih zahteva.
 | Mesto i mesec dana, 1 korisnik | 1.247 / 2.586 | 134 / 325 |
 | `/api/offers/{id}`, 1 korisnik | 36 / 151 | 22 / 95 |
 
+## 3.3 Pretraga sa decom
+
+22.12.2026, 100 izvora (`load_seed.py 100`, sada i soba 1/2+2 sa cenom za odraslog, dve dečje cene po uzrastu i bebinom; 2,94 miliona cena,
+baza 1,6 GB), dvoje odraslih i dvoje dece (5 i 9 godina), jedan korisnik, bez keša. Meri `apps/api/scripts/party_bench.py`, aplikacija u istom
+procesu, bez mreže. **p50 / p95 / najviše, u ms:**
+
+| Stavka | Sa decom | Odgovor |
+|---|---|---|
+| Mesto i mesec dana | 185 / 2.063 / 2.226 | 200 |
+| Cela Grčka | 51 / 71 / 188 | 422 `search_too_broad` (preko 5.000 kandidata) |
+| Bez mesta | 43 / 49 / 179 | 422 `search_too_broad` |
+| `/api/offers/{id}` | 56 / 97 / 107 | 200 |
+
+Isto mesto, mesec dana, dvoje odraslih bez dece pa sa decom: Hanioti (1.085 ponuda) 166 i 2.067 ms, Pefkohori (498) 67 i 918 ms,
+Budva (347) 66 i 636 ms, Krf (46) 48 i 115 ms.
+
+* **Vreme nosi solver, ne baza.** Za Haniote 1.487 termina; solver oko 1,8 s, čitanje i slaganje cena 0,34 s, svi upiti zajedno oko 0,12 s
+  (profil kroz `cProfile`). `EXPLAIN ANALYZE` svih upita te pretrage: najduži su izbor termina (23 ms) i cene termina (25 ms, `idx_price_option_departure`).
+  **Indeks ne nedostaje.**
+* **Solver po terminu košta oko 1,1 ms, ne 0,1 ms** kako je procenjeno u `search-v2.md`, 3.2. Zato mesto sa više od oko 1.500 termina u mesecu
+  udara u `search_party_max_solver_seconds` (2 s) i dobija 422, a na 100 izvora je Hanioti tik ispod.
+* Granica za ponovno merenje je u `apps/api/scripts/party_bench_limits.json`: p95 iz ovog merenja + 50 % (odluka planera). Skripta pada iznad nje,
+  i kad je neki odgovor 500. Pokreće se ručno pre objave, uz isto punjenje:
+
+```powershell
+docker compose --profile load up -d --wait postgres-load
+$env:DATABASE_URL = "postgresql://kudaputujem_load:kudaputujem_load@localhost:5436/kudaputujem_load"
+Push-Location apps\api; ..\..\.venv\Scripts\python.exe -m alembic upgrade head; Pop-Location
+.venv\Scripts\python.exe apps\api\scripts\load_seed.py 100      # oko 11 minuta
+.venv\Scripts\python.exe apps\api\scripts\party_bench.py         # izlaz 1 iznad granice
+docker compose --profile load rm -sf postgres-load
+```
+
 ## 4. Najsporiji upiti
 
 **Ispravljeno (commit "perf(api): sklanjanje smestaja uz prevoz jednim spajanjem").** Pravilo koje sklanja smeštaj kad ista agencija nudi i prevoz bilo je

@@ -67,7 +67,7 @@ Puni uzrasti 0 do 17 daju 7.315 sastava dece, odnosno 409.640 kombinacija po ter
 | 5.000 | 145 ms | 500 ms | oko 0,65 s |
 | 20.000 | 463 ms | 2.000 ms | oko 2,5 s |
 
-Solver je meren, pa pomnožen brojem termina; cela putanja još ne postoji.
+Solver je meren, pa pomnožen brojem termina. **Izmereno 22.12.2026 nad celom putanjom** (`brzina-v1.md`, 3.3): solver po terminu košta oko 1,1 ms, ne 0,1 ms, pa mesto i mesec sa decom na 100 izvora imaju p95 oko 2 s, a mesto sa više od oko 1.500 termina udara u granicu solvera od 2 s.
 
 * **Sažimanje uzrasta [TEH].** Deca koja za dati termin padaju u iste dečje cene računaju se kao isti
   uzrast. U 320 proba cena je uvek ostala ista, a ceo skup proba je bio 4 do 6 puta brži. Solver se ne
