@@ -23,7 +23,9 @@ def offer(
 ) -> Response:
     return cache.get_or_make(
         (offer_id, params, today),
-        lambda: service.get_offer(offer_id, params.adults, today, params.departure_id),
+        lambda: service.get_offer(
+            offer_id, params.adults, today, params.departure_id, params.currency
+        ),
     )
 
 
@@ -33,5 +35,6 @@ def compare(
     today: Annotated[date, Depends(today_in_belgrade)],
 ) -> Response:
     return cache.get_or_make(
-        (params, today), lambda: service.compare(params.items(), params.adults, today)
+        (params, today),
+        lambda: service.compare(params.items(), params.adults, today, params.currency),
     )

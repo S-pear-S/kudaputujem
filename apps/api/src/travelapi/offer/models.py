@@ -1,6 +1,7 @@
 """Ugovor `GET /api/offers/{id}` i `GET /api/compare`.
 
-Cene su onakve kako ih piše agencija, po sobi i slotu.
+Cene po sobi i slotu su onakve kako ih piše agencija. Procena je u izabranoj valuti, uz iznos
+agencije.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from travelcore.enums import (
     SurchargeUnit,
 )
 
+from ..pricing.display import DisplayCurrency
 from ..pricing.occupancy import MAX_ADULTS
 from ..search.models import (
     AccommodationOut,
@@ -29,6 +31,7 @@ from ..search.models import (
     DepartureOut,
     DepartureState,
     DestinationOut,
+    ExchangeRateOut,
     PriceOut,
 )
 
@@ -46,6 +49,7 @@ class OfferParams(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, extra="forbid", frozen=True)
 
     adults: int = Field(default=2, ge=1, le=MAX_ADULTS)
+    currency: DisplayCurrency = DisplayCurrency.EUR
     #: Termin prema kome se porede druge agencije. Ako ga ponuda nema, poredi se prvi aktivan.
     departure_id: int | None = Field(default=None, ge=1, le=_MAX_ID)
 
@@ -56,6 +60,7 @@ class CompareParams(BaseModel):
     #: `ponuda-termin` odvojeno zarezom: `12-345,45-678`. Bez termina se uzima prvi aktivan.
     ids: str = Field(pattern=f"^{_ITEM}(,{_ITEM}){{0,{MAX_COMPARED - 1}}}$")
     adults: int = Field(default=2, ge=1, le=MAX_ADULTS)
+    currency: DisplayCurrency = DisplayCurrency.EUR
 
     @field_validator("ids")
     @classmethod
@@ -136,8 +141,9 @@ class OtherOfferOut(ApiOut):
     transport_included: bool
     #: `None` kad nema cene za traženi broj odraslih.
     price: BasePriceOut | None
-    #: Koliko je skuplja (ili jeftinija, sa minusom) od poređenog termina. `None` kad nema
-    #: šta da se poredi: nema cene, valute su različite, ili poređeni termin više ne važi.
+    #: Koliko je skuplja (ili jeftinija, sa minusom) od poređenog termina, u izabranoj valuti.
+    #: `None` kad nema šta da se poredi: nema cene, agencije pišu u različitim valutama, ili
+    #: poređeni termin više ne važi.
     price_difference: Decimal | None
 
 
@@ -165,6 +171,7 @@ class OfferSummaryOut(ApiOut):
 
 
 class OfferDetail(OfferSummaryOut):
+    exchange_rate: ExchangeRateOut
     #: Odlasci na sajt agencije u poslednjih 30 dana.
     clicks: int
     description: str | None
@@ -193,5 +200,6 @@ class ComparedItemOut(ApiOut):
 
 
 class CompareResponse(ApiOut):
+    exchange_rate: ExchangeRateOut
     #: Istim redom kao u zahtevu.
     data: list[ComparedItemOut]

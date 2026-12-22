@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 from collections.abc import Iterator
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 import psycopg
@@ -133,6 +133,8 @@ def test_ponuda_druge_agencije_sa_razlikom_u_ceni(client: TestClient) -> None:
         "totalAmount": "170.00",
         "perPersonAmount": "85.00",
         "currency": "EUR",
+        "agencyTotalAmount": "170.00",
+        "agencyCurrency": "EUR",
         "adults": 2,
         "childAges": [],
         "childPricing": None,
@@ -221,7 +223,30 @@ def test_druga_valuta_nema_razliku(client: TestClient) -> None:
     mine = _ingest(client, _MINE, "Moja", _departure())
     _ingest(client, _OTHER, "Druga", _departure(price=11000, currency="RSD"))
     (found,) = _same(client, mine)["offers"]
-    assert (found["price"]["currency"], found["priceDifference"]) == ("RSD", None)
+    price = found["price"]
+    assert (price["agencyCurrency"], price["currency"], found["priceDifference"]) == (
+        "RSD",
+        "EUR",
+        None,
+    )
+
+
+def test_razlika_u_dinarima_je_razlika_prikazanih_iznosa(client: TestClient) -> None:
+    mine = _ingest(client, _MINE, "Moja", _departure(price=100))
+    _ingest(client, _OTHER, "Druga", _departure(price=85))
+    detail = client.get(f"/api/offers/{mine}", params={"currency": "RSD"}).json()
+    rate = Decimal(detail["exchangeRate"]["eurRsd"])
+    (found,) = detail["sameAccommodation"]["offers"]
+    other = (Decimal("170.00") * rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    own = (Decimal("200.00") * rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    assert (found["price"]["totalAmount"], found["price"]["currency"]) == (str(other), "RSD")
+    assert (found["price"]["agencyTotalAmount"], found["price"]["agencyCurrency"]) == (
+        "170.00",
+        "EUR",
+    )
+    assert found["priceDifference"] == str(other - own)
+    (departure,) = detail["departures"]
+    assert departure["estimate"]["totalAmount"] == str(own)
 
 
 def test_bez_cene_je_na_kraju_i_bez_izmisljene_cene(client: TestClient) -> None:

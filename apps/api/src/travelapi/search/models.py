@@ -13,9 +13,10 @@ from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
-from travelcore.enums import BoardType, TransportType
+from travelcore.enums import BoardType, FxSource, TransportType
 
 from ..config import settings
+from ..pricing.display import DisplayCurrency
 from ..pricing.occupancy import MAX_ADULTS, MAX_CHILDREN, MAX_ROOMS, ChildPricing
 
 
@@ -75,10 +76,12 @@ class SearchParams(BaseModel):
     child_ages: tuple[int, ...] = Field(default=(), max_length=MAX_CHILDREN)
     #: Tačno toliko soba; `None` je "nije bitno".
     rooms: int | None = Field(default=None, ge=1, le=MAX_ROOMS)
+    #: Valuta u kojoj su cene, granice filtera cene i napomena o kursu.
+    currency: DisplayCurrency = DisplayCurrency.EUR
     transport_mode: TransportMode = TransportMode.AGENCY
     transport_type: TransportType | None = None
     board_type: BoardType | None = None
-    #: Ukupna cena za sve putnike, u evrima.
+    #: Ukupna cena za sve putnike, u izabranoj valuti.
     price_min: Decimal | None = Field(default=None, ge=0, le=1_000_000, decimal_places=2)
     price_max: Decimal | None = Field(default=None, ge=0, le=1_000_000, decimal_places=2)
     nights_min: int | None = Field(default=None, ge=1, le=365)
@@ -170,12 +173,27 @@ class RoomOut(ApiOut):
     count: int
 
 
+class ExchangeRateOut(ApiOut):
+    """Kurs evra po kom su cene preračunate, za napomenu uz cene."""
+
+    #: Koliko dinara vredi jedan evro.
+    eur_rsd: Decimal
+    #: `NBS` je srednji kurs sa kursne liste, `FALLBACK` okvirni kurs iz podešavanja.
+    source: FxSource
+    #: Datum kursne liste; za okvirni kurs dan kad je upisan.
+    published: date
+
+
 class BasePriceOut(ApiOut):
-    """Procena za poređenje, u valuti agencije. Doplate nisu uračunate."""
+    """Procena za poređenje, u izabranoj valuti. Doplate nisu uračunate."""
 
     total_amount: Decimal
     per_person_amount: Decimal
+    #: Izabrana valuta.
     currency: str
+    #: Ista procena u valuti agencije, kako je agencija piše.
+    agency_total_amount: Decimal
+    agency_currency: str
     adults: int
     #: Prazno kad putuju samo odrasli. Prosek po osobi deli i sa decom.
     child_ages: list[int] = []
@@ -230,6 +248,7 @@ class RequestedAccommodationOut(ApiOut):
 
 
 class SearchResponse(ApiOut):
+    exchange_rate: ExchangeRateOut
     #: Traženo mesto, da forma dobije ime bez još jednog zahteva. `None` bez mesta.
     destination: DestinationOut | None
     #: Traženi smeštaj, iz istog razloga.

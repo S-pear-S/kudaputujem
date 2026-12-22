@@ -17,6 +17,7 @@ pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="nema DATABASE_URL")
 
 if DATABASE_URL:
     from travelapi.click.service import CLICKS
+    from travelapi.pricing.display import display_for
     from travelapi.search import service
     from travelapi.search.models import SearchParams, SortBy
 
@@ -55,7 +56,8 @@ def _old_search(params: SearchParams) -> tuple[dict[str, Any], list[dict[str, An
     today = _TODAY
     with db.transaction() as conn:
         root = service._requested_destination(conn, params)
-        where, args = service._filters(conn, params, today, root)
+        display = display_for(conn, params.currency)
+        where, args = service._filters(conn, params, today, root, display)
         shown = _OLD_SHOWN.format(where=where)
 
         counts = conn.execute(
@@ -201,7 +203,9 @@ def test_uzak_upit_daje_isto_sto_i_stari() -> None:
             counts["unavailable"],
         ), raw
         # Opcije prevoza ne dolaze iz ovog upita, pa se uporede samo polja reda.
-        old = [service._card(row, params, card.transport_options)
+        with db.transaction() as conn:
+            display = display_for(conn, params.currency)
+        old = [service._card(row, params, display, card.transport_options)
                for row, card in zip(rows, new.data, strict=True)]
         assert new.data == old, raw
         listed += len(rows)

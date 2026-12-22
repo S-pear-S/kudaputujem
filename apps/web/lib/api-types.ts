@@ -278,7 +278,7 @@ export interface components {
         };
         /**
          * BasePriceOut
-         * @description Procena za poređenje, u valuti agencije. Doplate nisu uračunate.
+         * @description Procena za poređenje, u izabranoj valuti. Doplate nisu uračunate.
          */
         BasePriceOut: {
             /** Totalamount */
@@ -287,6 +287,10 @@ export interface components {
             perPersonAmount: string;
             /** Currency */
             currency: string;
+            /** Agencytotalamount */
+            agencyTotalAmount: string;
+            /** Agencycurrency */
+            agencyCurrency: string;
             /** Adults */
             adults: number;
             /**
@@ -325,6 +329,7 @@ export interface components {
         ChildPricing: "PRICE_LIST" | "AS_ADULT";
         /** CompareResponse */
         CompareResponse: {
+            exchangeRate: components["schemas"]["ExchangeRateOut"];
             /** Data */
             data: components["schemas"]["ComparedItemOut"][];
         };
@@ -487,6 +492,25 @@ export interface components {
             /** Accommodations */
             accommodations: components["schemas"]["AccommodationSuggestion"][];
         };
+        /**
+         * DisplayCurrency
+         * @enum {string}
+         */
+        DisplayCurrency: "EUR" | "RSD";
+        /**
+         * ExchangeRateOut
+         * @description Kurs evra po kom su cene preračunate, za napomenu uz cene.
+         */
+        ExchangeRateOut: {
+            /** Eurrsd */
+            eurRsd: string;
+            source: components["schemas"]["FxSource"];
+            /**
+             * Published
+             * Format: date
+             */
+            published: string;
+        };
         /** FinishRunRequest */
         FinishRunRequest: {
             /**
@@ -535,6 +559,12 @@ export interface components {
             /** Message */
             message: string;
         };
+        /**
+         * FxSource
+         * @description Odakle je kurs u `departure_price_index.fx_source` (CHECK u V17).
+         * @enum {string}
+         */
+        FxSource: "NBS" | "FALLBACK" | "NONE";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -671,6 +701,7 @@ export interface components {
             destination: components["schemas"]["DestinationOut"] | null;
             /** Surcharges */
             surcharges: components["schemas"]["SurchargeOut"][];
+            exchangeRate: components["schemas"]["ExchangeRateOut"];
             /** Clicks */
             clicks: number;
             /** Description */
@@ -862,6 +893,10 @@ export interface components {
             perPersonAmount: string;
             /** Currency */
             currency: string;
+            /** Agencytotalamount */
+            agencyTotalAmount: string;
+            /** Agencycurrency */
+            agencyCurrency: string;
             /** Adults */
             adults: number;
             /**
@@ -963,6 +998,7 @@ export interface components {
         };
         /** SearchResponse */
         SearchResponse: {
+            exchangeRate: components["schemas"]["ExchangeRateOut"];
             destination: components["schemas"]["DestinationOut"] | null;
             accommodation: components["schemas"]["RequestedAccommodationOut"] | null;
             /** Data */
@@ -1425,6 +1461,7 @@ export interface operations {
                 adults?: number;
                 childAges?: number[];
                 rooms?: number | null;
+                currency?: components["schemas"]["DisplayCurrency"];
                 transportMode?: components["schemas"]["TransportMode"];
                 transportType?: components["schemas"]["TransportType"] | null;
                 boardType?: components["schemas"]["BoardType"] | null;
@@ -1498,6 +1535,7 @@ export interface operations {
         parameters: {
             query?: {
                 adults?: number;
+                currency?: components["schemas"]["DisplayCurrency"];
                 departureId?: number | null;
             };
             header?: never;
@@ -1533,6 +1571,7 @@ export interface operations {
             query: {
                 ids: string;
                 adults?: number;
+                currency?: components["schemas"]["DisplayCurrency"];
             };
             header?: never;
             path?: never;

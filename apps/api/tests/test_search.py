@@ -11,7 +11,7 @@ import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any
 
@@ -123,6 +123,7 @@ def test_vila_penny_za_dvoje(client: TestClient) -> None:
     )
     (card,) = body.pop("data")
     destination = body.pop("destination")
+    body.pop("exchangeRate")  # test_kurs_je_u_odgovoru_sa_izvorom_i_datumom
     assert destination == card["destination"]
     assert (destination["slug"], destination["nameSr"]) == ("hanioti", "Hanioti")
     assert body == {
@@ -140,6 +141,8 @@ def test_vila_penny_za_dvoje(client: TestClient) -> None:
         "totalAmount": "340.00",
         "perPersonAmount": "170.00",
         "currency": "EUR",
+        "agencyTotalAmount": "340.00",
+        "agencyCurrency": "EUR",
         "adults": 2,
         "childAges": [],
         "childPricing": None,
@@ -368,8 +371,84 @@ def test_cena_u_drugoj_valuti_se_poredi_po_kursu(client: TestClient, catalog: st
     )
     _ingest(client, "oktopod-grcka", [offer], catalog)
     # Rezervni kurs je 117,20, pa je 2 x 11.720 RSD tačno 200 EUR.
-    assert _prices(_search(client, priceMax="200")) == {"Dinarska": "23440.00"}
+    assert _prices(_search(client, priceMax="200")) == {"Dinarska": "200.00"}
     assert _prices(_search(client, priceMax="199.99")) == {}
+    # U dinarima se ne preračunava ništa: iznos je onaj koji piše agencija.
+    (card,) = _search(client, priceMax="23440", currency="RSD")["data"]
+    assert (card["price"]["totalAmount"], card["price"]["agencyTotalAmount"]) == (
+        "23440.00",
+        "23440.00",
+    )
+
+
+# --------------------------------------------------------------------------- valuta prikaza
+
+_CENT = Decimal("0.01")
+
+
+def test_evro_iz_dinara_se_zaokruzuje_od_pola_pare_navise(client: TestClient, catalog: str) -> None:
+    """11.722,93 RSD po kursu 117,20 je tačno 100,025 EUR: prikazuje se 100,03, ne 100,02."""
+    price = PriceIn(
+        room_code="1/1", capacity_adults=1, amount=Decimal("11722.93"), currency="RSD"
+    )
+    bus = _bus("Dinarska", date(2026, 9, 1))
+    departure = bus.departures[0].model_copy(update={"prices": [price]})
+    offer = bus.model_copy(
+        update={
+            "product_kind": ProductKind.PACKAGE,
+            "accommodation": AccommodationIn(name="Vila Dinarska"),
+            "departures": [departure],
+        }
+    )
+    _ingest(client, "oktopod-grcka", [offer], catalog)
+    assert _prices(_search(client, adults="1"))["Dinarska"] == "100.03"
+
+
+@pytest.mark.usefixtures("catalog")
+def test_kurs_je_u_odgovoru_sa_izvorom_i_datumom(client: TestClient) -> None:
+    """Test baza nema kursnu listu, pa važi okvirni kurs iz podešavanja, sa danom kad je upisan."""
+    for currency in ("EUR", "RSD"):
+        body = _search(client, currency=currency)
+        assert body["exchangeRate"] == {
+            "eurRsd": "117.200000",
+            "source": "FALLBACK",
+            "published": "2026-12-19",
+        }
+
+
+@pytest.mark.usefixtures("catalog")
+@pytest.mark.parametrize("params", [{}, {"childAges": "5"}])
+def test_cene_u_dinarima_su_iste_ponude_istim_redom(
+    client: TestClient, params: dict[str, str]
+) -> None:
+    eur = _search(client, pageSize=100, **params)
+    rsd = _search(client, pageSize=100, currency="RSD", **params)
+    rate = Decimal(rsd["exchangeRate"]["eurRsd"])
+    assert [c["offerId"] for c in rsd["data"]] == [c["offerId"] for c in eur["data"]]
+    assert rsd["data"]
+    for in_eur, in_rsd in zip(eur["data"], rsd["data"], strict=True):
+        agency = Decimal(in_eur["price"]["totalAmount"])
+        total = (agency * rate).quantize(_CENT, rounding=ROUND_HALF_UP)
+        travelers = in_rsd["price"]["adults"] + len(in_rsd["price"]["childAges"])
+        assert in_rsd["price"]["totalAmount"] == str(total)
+        assert in_rsd["price"]["perPersonAmount"] == str(
+            (total / travelers).quantize(_CENT, rounding=ROUND_HALF_UP)
+        )
+        assert in_rsd["price"]["currency"] == "RSD"
+        assert (in_rsd["price"]["agencyTotalAmount"], in_rsd["price"]["agencyCurrency"]) == (
+            str(agency),
+            "EUR",
+        )
+
+
+@pytest.mark.usefixtures("catalog")
+def test_filter_cene_u_dinarima(client: TestClient) -> None:
+    """718 EUR je 84.149,60 RSD: granica važi u izabranoj valuti, do pare."""
+    in_eur = _prices(_search(client, priceMax="718"))
+    assert _prices(_search(client, priceMax="84149.60", currency="RSD")).keys() == in_eur.keys()
+    below = _prices(_search(client, priceMax="84149.59", currency="RSD"))
+    assert ANDREW_OWN not in below
+    assert below.keys() == {PENNY}
 
 
 @pytest.mark.usefixtures("catalog")
@@ -535,6 +614,8 @@ def test_prevoz_druge_agencije_za_dete_je_jos_jedno_sediste(
             "totalAmount": "180.00",
             "perPersonAmount": "60.00",
             "currency": "EUR",
+            "agencyTotalAmount": "180.00",
+            "agencyCurrency": "EUR",
             "adults": 2,
             "childAges": [5],
             "childPricing": "AS_ADULT",
@@ -624,6 +705,8 @@ def test_prevoz_druge_agencije_uz_smestaj(client: TestClient, without_ridos_bus:
         "totalAmount": "240.00",
         "perPersonAmount": "60.00",
         "currency": "EUR",
+        "agencyTotalAmount": "240.00",
+        "agencyCurrency": "EUR",
         "adults": 4,
         "childAges": [],
         "childPricing": None,
@@ -791,11 +874,13 @@ def test_sklanjanje_smestaja_se_radi_jednim_spajanjem(client: TestClient) -> Non
     """Sa `OR` ispred NOT EXISTS plan ima SubPlan: za svaki red čita se ceo skup, pa je pretraga
     Grčke nad 92.400 termina trajala 39 s umesto 0,6 s (docs/design/brzina-v1.md)."""
     from travelapi import db
+    from travelapi.pricing.display import DisplayCurrency, display_for
     from travelapi.search import service
     from travelapi.search.models import SearchParams
 
     with db.transaction() as conn:
-        where, args = service._filters(conn, SearchParams(), date(2026, 8, 16), None)
+        display = display_for(conn, DisplayCurrency.EUR)
+        where, args = service._filters(conn, SearchParams(), date(2026, 8, 16), None, display)
         shown = service._SHOWN.format(where=where)
         rows = conn.execute(f"EXPLAIN WITH {shown} SELECT id FROM shown", args).fetchall()
     plan = "\n".join(row["QUERY PLAN"] for row in rows)
@@ -936,6 +1021,8 @@ def test_strane(client: TestClient) -> None:
         {"nightsMin": "8", "nightsMax": "7"},
         {"destinationId": "99999999999999999999"},
         {"destinationSlug": "gr\x00cka"},
+        {"currency": "USD"},
+        {"currency": "eur"},
         {"childAges": "18"},
         {"childAges": "-1"},
         {"childAges": "pet"},

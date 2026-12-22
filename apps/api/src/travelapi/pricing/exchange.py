@@ -1,6 +1,7 @@
-"""Kurs prema dinaru, SAMO za poređenje cena u različitim valutama.
+"""Kurs prema dinaru, za poređenje cena u različitim valutama i za valutu prikaza.
 
-Korisniku se uvek prikazuje iznos u valuti agencije. Preračunat iznos se ne prikazuje.
+Preračunat iznos se prikazuje u valuti koju posetilac izabere (`pricing/display.py`), a uz njega i
+iznos agencije u njenoj valuti.
 """
 
 from __future__ import annotations

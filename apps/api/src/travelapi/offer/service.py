@@ -14,6 +14,7 @@ from .. import db
 from ..click.service import CLICKS
 from ..config import settings
 from ..errors import NotFoundError
+from ..pricing.display import Display, DisplayCurrency, display_for
 from ..search.models import AgencyOut, BasePriceOut, DepartureState
 from ..search.service import (
     DEPARTURE_STATE,
@@ -24,6 +25,7 @@ from ..search.service import (
     accommodation_out,
     departure_out,
     destination_out,
+    exchange_rate_out,
     price_fields,
     price_out,
 )
@@ -61,7 +63,7 @@ _DEPARTURES = f"""
     SELECT d.id AS departure_id, d.start_date, d.end_date, d.nights, d.transport_type,
            COALESCE(d.board_type, o.board_type) AS board_type, d.departure_place_raw, st.state,
            NOT {WITHOUT_TRANSPORT} AS transport_included,
-           i.total_amount, i.currency, i.plan,
+           i.total_amount, i.total_rsd, i.currency, i.plan,
            {HAS_MANDATORY_SURCHARGES.format(offer="o.id", departure="d.id")}
     FROM departure d
     JOIN offer o ON o.id = d.offer_id
@@ -97,10 +99,15 @@ _OTHER_AGENCIES = f"""
 
 
 def get_offer(
-    offer_id: int, adults: int, today: date, selected_id: int | None = None
+    offer_id: int,
+    adults: int,
+    today: date,
+    selected_id: int | None = None,
+    currency: DisplayCurrency = DisplayCurrency.EUR,
 ) -> OfferDetail:
     """`today` zadaje pozivalac, kao u pretrazi. `selected_id` je termin na koji je kliknuto."""
     with _snapshot() as conn:
+        display = display_for(conn, currency)
         offer = _find_offer(conn, offer_id)
         if offer is None:
             raise NotFoundError("Ponuda", code="offer_not_found")
@@ -117,16 +124,17 @@ def get_offer(
         if rows and offer["accommodation_id"] is not None:
             # Bez izabranog prvi u `rows`, a tu su aktivni termini ispred ostalih.
             compared = next((r for r in rows if r["departure_id"] == selected_id), rows[0])
-            same_accommodation = _same_accommodation(conn, offer, compared, adults, today)
+            same_accommodation = _same_accommodation(conn, offer, compared, adults, today, display)
 
     departures = [
         OfferDepartureOut(
-            **_departure_fields(row, adults, surcharges),
+            **_departure_fields(row, adults, display, surcharges),
             prices=prices[row["departure_id"]],
         )
         for row in rows
     ]
     return OfferDetail(
+        exchange_rate=exchange_rate_out(display),
         **_summary_fields(offer, rows),
         clicks=offer["clicks"],
         description=offer["description"],
@@ -139,18 +147,25 @@ def get_offer(
     )
 
 
-def compare(items: list[tuple[int, int | None]], adults: int, today: date) -> CompareResponse:
+def compare(
+    items: list[tuple[int, int | None]],
+    adults: int,
+    today: date,
+    currency: DisplayCurrency = DisplayCurrency.EUR,
+) -> CompareResponse:
     """`items` su parovi ponuda i termin, najviše `MAX_COMPARED`. Sve ponude su iz istog stanja."""
     with _snapshot() as conn:
+        display = display_for(conn, currency)
         return CompareResponse(
+            exchange_rate=exchange_rate_out(display),
             data=[
                 ComparedItemOut(
                     offer_id=offer_id,
                     departure_id=departure_id,
-                    offer=_compared_offer(conn, offer_id, departure_id, adults, today),
+                    offer=_compared_offer(conn, offer_id, departure_id, adults, today, display),
                 )
                 for offer_id, departure_id in items
-            ]
+            ],
         )
 
 
@@ -160,6 +175,7 @@ def _compared_offer(
     departure_id: int | None,
     adults: int,
     today: date,
+    display: Display,
 ) -> ComparedOfferOut | None:
     offer = _find_offer(conn, offer_id)
     if offer is None:
@@ -173,7 +189,7 @@ def _compared_offer(
     surcharges = _surcharges(conn, offer_id, [row["departure_id"]])
     return ComparedOfferOut(
         **_summary_fields(offer, rows),
-        departure=ComparedDepartureOut(**_departure_fields(row, adults, surcharges)),
+        departure=ComparedDepartureOut(**_departure_fields(row, adults, display, surcharges)),
         surcharges=surcharges[None],
     )
 
@@ -241,13 +257,16 @@ def _summary_fields(offer: db.Row, rows: list[db.Row]) -> dict[str, Any]:
 
 
 def _departure_fields(
-    row: db.Row, adults: int, surcharges: defaultdict[int | None, list[SurchargeOut]]
+    row: db.Row,
+    adults: int,
+    display: Display,
+    surcharges: defaultdict[int | None, list[SurchargeOut]],
 ) -> dict[str, Any]:
     return {
         **departure_out(row).model_dump(),
         "state": row["state"],
         "transport_included": row["transport_included"],
-        "estimate": None if row["total_amount"] is None else price_out(row, adults),
+        "estimate": None if row["total_amount"] is None else price_out(row, adults, display),
         "surcharges": surcharges[row["departure_id"]],
     }
 
@@ -258,6 +277,7 @@ def _same_accommodation(
     compared: db.Row,
     adults: int,
     today: date,
+    display: Display,
 ) -> SameAccommodationOut:
     args: dict[str, Any] = {
         "accommodation_id": offer["accommodation_id"],
@@ -271,19 +291,28 @@ def _same_accommodation(
     return SameAccommodationOut(
         departure_id=compared["departure_id"],
         offers=[
-            _other_offer(row, compared, adults) for row in conn.execute(_OTHER_AGENCIES, args)
+            _other_offer(row, compared, adults, display)
+            for row in conn.execute(_OTHER_AGENCIES, args)
         ],
     )
 
 
-def _other_offer(row: db.Row, compared: db.Row, adults: int) -> OtherOfferOut:
+def _other_offer(row: db.Row, compared: db.Row, adults: int, display: Display) -> OtherOfferOut:
     price = None
     difference = None
     if row["total_amount"] is not None:
-        price = BasePriceOut(**price_fields(row, adults))
-        # Samo tačno oduzimanje: bez preračunavanja valuta i bez cene koja više ne važi.
-        if compared["state"] == DepartureState.ACTIVE and compared["currency"] == row["currency"]:
-            difference = row["total_amount"] - compared["total_amount"]
+        price = BasePriceOut(**price_fields(row, adults, display))
+        # Samo kad obe agencije pišu u istoj valuti, pa je razlika ista kao kod njih, i bez cene
+        # koja više ne važi. Oduzimaju se prikazani iznosi, da se razlika slaže sa njima.
+        if (
+            compared["state"] == DepartureState.ACTIVE
+            and compared["total_amount"] is not None
+            and compared["currency"] == row["currency"]
+        ):
+            shown = display.amount(
+                compared["total_amount"], compared["currency"], compared["total_rsd"]
+            )
+            difference = price.total_amount - shown
     return OtherOfferOut(
         offer_id=row["id"],
         title=row["title"],

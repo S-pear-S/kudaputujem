@@ -136,7 +136,7 @@ class Settings(BaseSettings):
     api_rate_limit_per_minute: int = 120
 
     # Koliko RSD za jedinicu valute kad u `exchange_rate` nema kursa. Služi SAMO za
-    # poređenje cena u različitim valutama, nikad za prikaz.
+    # poređenje cena u različitim valutama i za cenu u valuti koju posetilac izabere.
     # Valuta koje nema ni ovde ne dobija red u indeksu cena.
     fallback_rates_rsd: dict[str, Decimal] = {
         "EUR": Decimal("117.20"),
@@ -145,6 +145,8 @@ class Settings(BaseSettings):
         "GBP": Decimal("138.00"),
         "BAM": Decimal("59.90"),
     }
+    # Dan kad su rezervni kursevi upisani. Napomena o kursu ga navodi (ADR 0006, tačka 31).
+    fallback_rates_date: date = date(2026, 12, 19)
     # Uključuje se tek kad vlasnik potvrdi uslove korišćenja sajta NBS (`pricing/nbs.py`).
     nbs_rates_enabled: bool = False
 

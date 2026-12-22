@@ -17,6 +17,7 @@ from .. import db
 from ..click.service import CLICKS
 from ..config import settings
 from ..errors import NotFoundError, QueryTimeoutError, SearchTooBroadError
+from ..pricing.display import Display, display_for
 from ..pricing.exchange import Rate
 from ..pricing.occupancy import ChildPricing, OccupancySolver, Party
 from ..pricing.price_index import PRICE_OPTION_COLUMNS, current_rate, plan, price_option
@@ -27,6 +28,7 @@ from .models import (
     BasePriceOut,
     DepartureOut,
     DestinationOut,
+    ExchangeRateOut,
     OfferCard,
     PriceOut,
     RequestedAccommodationOut,
@@ -213,9 +215,10 @@ def search(params: SearchParams, today: date, *, timeout: float | None = None) -
         accommodation = _requested_accommodation(conn, params)
         if accommodation is not None:
             params = params.model_copy(update={"accommodation_id": accommodation.id})
+        display = display_for(conn, params.currency)
         if params.has_party:
-            return _party_search(conn, params, today, root, accommodation)
-        where, args = _filters(conn, params, today, root)
+            return _party_search(conn, params, today, root, accommodation, display)
+        where, args = _filters(conn, params, today, root, display)
         shown = _SHOWN.format(where=where)
 
         direction = params.sort_dir.sql
@@ -251,9 +254,9 @@ def search(params: SearchParams, today: date, *, timeout: float | None = None) -
                        acc.name AS accommodation_name, acc.stars,
                        dest.name_sr AS destination_name, dest.slug AS destination_slug,
                        dest.country_code,
-                       {HAS_MANDATORY_SURCHARGES.format(
-                           offer="page.id", departure="page.departure_id"
-                       )},
+                       {
+                HAS_MANDATORY_SURCHARGES.format(offer="page.id", departure="page.departure_id")
+            },
                        {CLICKS.format(offer="page.id")}
                 FROM page
                 JOIN offer o ON o.id = page.id
@@ -286,14 +289,16 @@ def search(params: SearchParams, today: date, *, timeout: float | None = None) -
                 ],
                 args,
                 params,
+                display,
             )
 
     total: int = counts["priced"]
     listed: int = total + counts["unavailable"]
     return SearchResponse(
+        exchange_rate=exchange_rate_out(display),
         destination=root,
         accommodation=accommodation,
-        data=[_card(row, params, options.get(row["departure_id"], [])) for row in rows],
+        data=[_card(row, params, display, options.get(row["departure_id"], [])) for row in rows],
         total=total,
         page=params.page,
         page_size=params.page_size,
@@ -310,9 +315,10 @@ def _party_search(
     today: date,
     root: DestinationOut | None,
     accommodation: RequestedAccommodationOut | None,
+    display: Display,
 ) -> SearchResponse:
     """Pretraga sa decom ili brojem soba (docs/design/search-v2.md, odeljak 4)."""
-    where, args = _filters(conn, params, today, root, with_price=False)
+    where, args = _filters(conn, params, today, root, display, with_price=False)
     limit = settings.search_party_max_candidates
     rows = conn.execute(
         _PARTY_CANDIDATES.format(where=where),  # nosec B608  # uslovi su konstante
@@ -323,8 +329,8 @@ def _party_search(
     candidates = _priced(conn, params, [party.Candidate.from_row(row) for row in rows])
     candidates = party.within_price(
         candidates,
-        None if params.price_min is None else _eur_to_rsd(conn, params.price_min),
-        None if params.price_max is None else _eur_to_rsd(conn, params.price_max),
+        None if params.price_min is None else display.to_rsd(params.price_min),
+        None if params.price_max is None else display.to_rsd(params.price_max),
     )
     candidates = party.drop_replaced_by_transport(party.shown_departures(candidates))
     chosen = party.choose(candidates, params.sort_by, params.sort_dir)
@@ -349,13 +355,15 @@ def _party_search(
             ],
             args,
             params,
+            display,
         )
 
     listed = totals.priced + totals.unavailable
     return SearchResponse(
+        exchange_rate=exchange_rate_out(display),
         destination=root,
         accommodation=accommodation,
-        data=[_card(row, params, options.get(row["departure_id"], [])) for row in cards],
+        data=[_card(row, params, display, options.get(row["departure_id"], [])) for row in cards],
         total=totals.priced,
         page=params.page,
         page_size=params.page_size,
@@ -453,6 +461,7 @@ def _party_row(chosen: party.Chosen, details: db.Row) -> dict[str, Any]:
         "transport_included": c.transport_included,
         "matching_departures": chosen.matching_departures,
         "total_amount": c.solution.total,
+        "total_rsd": c.total_rsd,
         "currency": c.solution.currency,
         "plan": plan(c.solution),
         "child_pricing": c.solution.child_pricing,
@@ -464,6 +473,7 @@ def _filters(
     params: SearchParams,
     today: date,
     root: DestinationOut | None,
+    display: Display,
     *,
     with_price: bool = True,
 ) -> tuple[str, dict[str, Any]]:
@@ -506,22 +516,14 @@ def _filters(
     # Poredi se isti iznos po kom se sortira. Termin bez cene ovde otpada, pa se i ne broji.
     if params.price_min is not None and with_price:
         conditions.append("i.total_rsd >= %(price_min)s")
-        args["price_min"] = _eur_to_rsd(conn, params.price_min)
+        args["price_min"] = display.to_rsd(params.price_min)
     if params.price_max is not None and with_price:
         conditions.append("i.total_rsd <= %(price_max)s")
-        args["price_max"] = _eur_to_rsd(conn, params.price_max)
+        args["price_max"] = display.to_rsd(params.price_max)
     if root is not None:
         conditions.append("o.destination_id = ANY(%(destination_ids)s)")
         args["destination_ids"] = _destination_subtree(conn, root.id)
     return " AND ".join(conditions), args
-
-
-def _eur_to_rsd(conn: psycopg.Connection[db.Row], amount: Decimal) -> Decimal:
-    """Po kursu koji važi u indeksu i istim zaokruživanjem, pa je granica za cene u evrima tačna."""
-    rate = current_rate(conn, "EUR")
-    if rate is None:
-        raise RuntimeError("nema kursa za EUR ni u bazi ni u podešavanjima")
-    return (amount * rate.rsd).quantize(_CENTS, rounding=ROUND_HALF_UP)
 
 
 def _requested_destination(
@@ -580,6 +582,7 @@ def _transport_options(
     departure_ids: list[int],
     args: dict[str, Any],
     params: SearchParams,
+    display: Display,
 ) -> dict[int, list[TransportOptionOut]]:
     """Prevoz drugih agencija za date termine, po `departure_id`.
 
@@ -640,13 +643,17 @@ def _transport_options(
     for row in rows:
         price = None
         if row["total_amount"] is not None and params.has_party:
-            seats = {**row, "total_amount": row["total_amount"] * params.party_size}
+            seats = {
+                **row,
+                "total_amount": row["total_amount"] * params.party_size,
+                "total_rsd": row["total_rsd"] * params.party_size,
+            }
             child_pricing = ChildPricing.AS_ADULT if params.child_ages else None
             price = BasePriceOut(
-                **price_fields(seats, params.adults, params.child_ages, child_pricing)
+                **price_fields(seats, params.adults, display, params.child_ages, child_pricing)
             )
         elif row["total_amount"] is not None:
-            price = BasePriceOut(**price_fields(row, params.adults))
+            price = BasePriceOut(**price_fields(row, params.adults, display))
         options.setdefault(row["for_departure_id"], []).append(
             TransportOptionOut(
                 offer_id=row["id"],
@@ -676,16 +683,22 @@ def departure_out(row: db.Row) -> DepartureOut:
 def price_fields(
     row: db.Row,
     adults: int,
+    display: Display,
     child_ages: Sequence[int] = (),
     child_pricing: ChildPricing | None = None,
 ) -> dict[str, Any]:
-    """Prosek po osobi deli i sa decom (search-v2.md, 5.2)."""
-    total: Decimal = row["total_amount"]
+    """Iznos u izabranoj valuti; red nosi `total_amount`, `currency` i `total_rsd` iz indeksa.
+
+    Prosek po osobi deli i sa decom (search-v2.md, 5.2).
+    """
+    total = display.amount(row["total_amount"], row["currency"], row["total_rsd"])
     travelers = adults + len(child_ages)
     return {
         "total_amount": total,
         "per_person_amount": (total / travelers).quantize(_CENTS, rounding=ROUND_HALF_UP),
-        "currency": row["currency"],
+        "currency": display.currency.value,
+        "agency_total_amount": row["total_amount"],
+        "agency_currency": row["currency"],
         "adults": adults,
         "child_ages": list(child_ages),
         "child_pricing": child_pricing,
@@ -710,20 +723,30 @@ def destination_out(row: db.Row) -> DestinationOut | None:
     )
 
 
+def exchange_rate_out(display: Display) -> ExchangeRateOut:
+    return ExchangeRateOut(
+        eur_rsd=display.eur_rsd, source=display.eur_source, published=display.eur_date
+    )
+
+
 def price_out(
     row: db.Row,
     adults: int,
+    display: Display,
     child_ages: Sequence[int] = (),
     child_pricing: ChildPricing | None = None,
 ) -> PriceOut:
     return PriceOut(
-        **price_fields(row, adults, child_ages, child_pricing),
+        **price_fields(row, adults, display, child_ages, child_pricing),
         rooms=[RoomOut(**room) for room in row["plan"]],
     )
 
 
 def _card(
-    row: db.Row, params: SearchParams, transport_options: list[TransportOptionOut]
+    row: db.Row,
+    params: SearchParams,
+    display: Display,
+    transport_options: list[TransportOptionOut],
 ) -> OfferCard:
     return OfferCard(
         offer_id=row["id"],
@@ -737,7 +760,7 @@ def _card(
         destination=destination_out(row),
         departure=departure_out(row),
         matching_departures=row["matching_departures"],
-        price=price_out(row, params.adults, params.child_ages, row.get("child_pricing")),
+        price=price_out(row, params.adults, display, params.child_ages, row.get("child_pricing")),
         clicks=row["clicks"],
         transport_included=row["transport_included"],
         transport_options=transport_options,
