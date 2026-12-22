@@ -97,6 +97,12 @@ Odgovori na pitanja iz `docs/design/brzina-v1.md`, odeljak 10.
     na granici placa kao odrasli, uz napomenu da moze napuniti godine tokom boravka. Bez novog polja u formi i bez datuma rodjenja.
     Istrazivanje cenovnika: `docs/recon/uzrast-deteta.md`.
 
+## Odbijeno kao glavna funkcija, 21.12.2026
+
+33. **Vlasnik je odbio kao glavne funkcije:** stranicu hotela; istoriju cena za posetioca; prijavu greske u ceni (umesto nje mali mailto
+    "Javi gresku" u podnozju, kad bude kontakt mejla); stranicu "kako radimo"; posebne SEO stranice odredista; feed od agencija.
+    Odluka je doneta u razgovoru sa planerom i ovde je upisana 22.12.2026 (PORUKA 076).
+
 ## Prihvaceno po predlogu
 
 Ostali predlozi iz tabela odluka u ta tri dokumenta, medju njima:

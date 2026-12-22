@@ -20,7 +20,7 @@ Status: predlog, čeka pregled. Nema koda. 20. decembra 2026.
 | # | Obrazac | Kako rade oni | Kako radimo mi | Predlog | | Veličina |
 |---|---|---|---|---|---|---|
 | U1 | Istorija cena | Eponuda nudi praćenje cene, Trivago indeks cena po destinaciji | Ne postoji. `price_option` i indeks cena drže samo poslednje stanje | Beležiti svaku promenu cene po terminu, odmah. Prikaz kasnije (3.1) | beleženje [TEH], prikaz [VLASNIK] | 3 za beleženje, 3 za prikaz |
-| U2 | Stranice za pretraživače | Stranica po proizvodu, hotelu i destinaciji | Postoji samo stranica ponude, a ona nestaje kad i ponuda | Prvo stranice odredišta (E2), zatim hotela (U3) (3.2) | [VLASNIK] | 3 |
+| U2 | Stranice za pretraživače | Stranica po proizvodu, hotelu i destinaciji | Postoji samo stranica ponude, a ona nestaje kad i ponuda | Prvo stranice odredišta (E2), zatim hotela (U3) (3.2); odbijeno, ADR 0006 tačka 33 | [VLASNIK] | 3 |
 | U3 | Hotel kao glavni pojam | Trivago: jedna stranica hotela, cene svih partnera ispod. Eponuda: isti proizvodi u jednom | Red je ponuda jedne agencije. Na detaljima postoji odeljak „Isti smeštaj kod drugih agencija“ | Lista ostaje, stranica hotela se dodaje uz nju (3.3) | [VLASNIK] | 3 (B2), i 1 za broj agencija u redu (B3) |
 | U4 | Prijava greške u ceni | Eponuda: dugme uz proizvod | Ne postoji | Dugme sa gotovim razlozima, bez naloga i bez teksta (3.4) | [VLASNIK] | 3 |
 | U5 | „Kako rangiramo“ | Eponuda javno tvrdi da plaćanje ne utiče na redosled | Redosled je po ceni, ali to nigde ne piše | Deo stranice „Kako radimo“ (H2) (3.5) | [VLASNIK] | 1 |

@@ -149,7 +149,7 @@ tražilo objašnjenje po čemu.
 | # | Funkcija | Zavisi od | Veličina | Talas | |
 |---|---|---|---|---|---|
 | E1 | Naslov i opis po stranici; urađeno | A2 | 1 | 2 | [VLASNIK] |
-| E2 | Stranice odredišta (`/destinacija/{slug}`) sa ponudama; nije urađeno: rute nema, mapa sajta i linkovi vode na `/pretraga?destinationSlug=...`; čeka odluku (U2 u `uzori-v1.md`) | ništa | 3 | 2 | [VLASNIK] |
+| E2 | Stranice odredišta (`/destinacija/{slug}`) sa ponudama; odbijeno, ADR 0006 tačka 33 (mapa sajta i linkovi vode na `/pretraga?destinationSlug=...`) | ništa | 3 | 2 | [VLASNIK] |
 | E3 | `robots.txt` i `sitemap.xml` (odredišta i aktivne ponude); urađeno, uključuje se sa `SITE_URL` | E2, domen | 1 | 4 | [TEH] |
 | E4 | Kanonski linkovi; `noindex` za praznu pretragu i za nestale ponude; urađeno | E2, domen | 1 | 4 | [TEH] |
 | E5 | Strukturirani podaci: putanja i organizacija; cena samo ako je ista kao na strani; urađeno (`lib/structuredData.ts`, JSON-LD na ponudi i pretrazi samo uz `SITE_URL`; raspon cena iz važećih termina, isti iznosi i valuta kao na strani, `dateModified` je poslednje viđenje kod agencije) | A2, E2 | 1 | 4 | [TEH] |
