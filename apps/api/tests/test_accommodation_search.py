@@ -216,7 +216,7 @@ def test_odbijeno_ime_se_ne_gleda(client: TestClient) -> None:
         "UPDATE offer SET last_seen_at = now() - interval '97 hours' WHERE title = 'Prva'",
         "UPDATE departure SET gone_at = now() WHERE offer_id ="
         " (SELECT id FROM offer WHERE title = 'Prva')",
-        "UPDATE departure SET is_available = FALSE, sold_out_at = now() WHERE offer_id ="
+        "UPDATE departure SET sold_out_at = now() WHERE offer_id ="
         " (SELECT id FROM offer WHERE title = 'Prva')",
     ],
 )

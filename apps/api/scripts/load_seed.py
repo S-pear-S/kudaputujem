@@ -123,9 +123,9 @@ _STEPS: list[tuple[str, str]] = [
         "termini",
         """
         INSERT INTO departure (offer_id, start_date, end_date, nights, transport_type,
-                               is_available, gone_at, sold_out_at)
+                               gone_at, sold_out_at)
         SELECT id, start_date, start_date + nights, nights, transport_type,
-               state <> 1, CASE WHEN state = 2 THEN now() - interval '3 days' END,
+               CASE WHEN state = 2 THEN now() - interval '3 days' END,
                CASE WHEN state = 1 THEN now() - interval '10 days' END
         FROM (
             SELECT o.id, o.transport_type, (o.id * 31 + k) % 25 AS state,

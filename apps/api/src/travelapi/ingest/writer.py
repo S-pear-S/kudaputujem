@@ -277,7 +277,11 @@ def _sync_children(
     }
     for key, departure in zip(_departure_keys(offer), offer.departures, strict=True):
         departure_id = _write_departure(
-            conn, offer_id, existing.get(key), _departure_values(conn, departure, offer)
+            conn,
+            offer_id,
+            existing.get(key),
+            _departure_values(conn, departure, offer),
+            available=departure.is_available,
         )
         _sync_rows(
             conn,
@@ -334,15 +338,21 @@ def _mark_seen(conn: psycopg.Connection[db.Row], offer_id: int, offer: OfferIn) 
 
 
 def _write_departure(
-    conn: psycopg.Connection[db.Row], offer_id: int, existing: db.Row | None, values: _Values
+    conn: psycopg.Connection[db.Row],
+    offer_id: int,
+    existing: db.Row | None,
+    values: _Values,
+    *,
+    available: bool,
 ) -> int:
+    """Popunjenost iz adaptera (`is_available`) se vodi samo kroz `sold_out_at`."""
     if existing is None:
         row = conn.execute(
             _INSERT_DEPARTURE.format(
                 columns=_names(values),
                 values=sql.SQL(", ").join(map(sql.Placeholder, values)),
             ),
-            {**values, "offer_id": offer_id},
+            {**values, "offer_id": offer_id, "available": available},
         ).fetchone()
         if row is None:  # pragma: no cover — INSERT ... RETURNING uvek vraća red
             raise RuntimeError("insert departure nije vratio red")
@@ -350,7 +360,8 @@ def _write_departure(
         return inserted_id
 
     departure_id: int = existing["id"]
-    if any(existing[column] != value for column, value in values.items()):
+    changed = any(existing[column] != value for column, value in values.items())
+    if changed or (existing["sold_out_at"] is None) != available:
         conn.execute(
             _UPDATE_DEPARTURE.format(
                 assignments=sql.SQL(", ").join(
@@ -358,7 +369,7 @@ def _write_departure(
                     for column in values
                 )
             ),
-            {**values, "id": departure_id},
+            {**values, "id": departure_id, "available": available},
         )
     return departure_id
 
@@ -366,13 +377,13 @@ def _write_departure(
 # `sold_out_at` pamti prvi trenutak kad je termin popunjen, i briše se kad ponovo ima mesta.
 _INSERT_DEPARTURE = sql.SQL("""
     INSERT INTO departure (offer_id, {columns}, sold_out_at)
-    VALUES (%(offer_id)s, {values}, CASE WHEN %(is_available)s THEN NULL ELSE now() END)
+    VALUES (%(offer_id)s, {values}, CASE WHEN %(available)s THEN NULL ELSE now() END)
     RETURNING id
 """)
 _UPDATE_DEPARTURE = sql.SQL("""
     UPDATE departure SET
         {assignments}, updated_at = now(),
-        sold_out_at = CASE WHEN %(is_available)s THEN NULL ELSE COALESCE(sold_out_at, now()) END
+        sold_out_at = CASE WHEN %(available)s THEN NULL ELSE COALESCE(sold_out_at, now()) END
     WHERE id = %(id)s
 """)
 
@@ -433,7 +444,6 @@ def _departure_values(
         "departure_place_id": resolve_departure_hub(conn, departure.departure_place_raw),
         "departure_place_raw": departure.departure_place_raw,
         "board_type": (departure.board_type or offer.board_type).value,
-        "is_available": departure.is_available,
         "seats_left": departure.seats_left,
         "is_last_minute": departure.is_last_minute,
         "min_price": min(

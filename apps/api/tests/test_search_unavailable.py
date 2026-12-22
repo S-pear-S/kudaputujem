@@ -244,12 +244,21 @@ def test_popunjen_prevoz_ne_sklanja_smestaj(client: TestClient) -> None:
     _ingest(client, "Autobusom", _departure(price=100), accommodation=house)
     _ingest(client, "Sopstveni", own, accommodation=house)
     assert _rows(_search(client)) == [("Autobusom", "ACTIVE")]
+    # Popunjenost je samo `sold_out_at`; kolone `is_available` vise nema (migracija 0028).
     _set_age("Autobusom", "sold_out_at", 1)
-    _execute(
-        "UPDATE departure SET is_available = FALSE"
-        " WHERE offer_id = (SELECT id FROM offer WHERE title = 'Autobusom')"
-    )
     assert _rows(_search(client)) == [("Sopstveni", "ACTIVE"), ("Autobusom", "SOLD_OUT")]
+
+
+def test_termin_nema_kolonu_is_available() -> None:
+    """Popunjenost se vodi samo kroz `sold_out_at` (funkcije-v1, 1.1), pa druga kolona ne moze
+    da joj protivreci."""
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        columns = conn.execute(
+            "SELECT column_name FROM information_schema.columns WHERE table_name = 'departure'"
+        ).fetchall()
+    names = {name for (name,) in columns}
+    assert "sold_out_at" in names
+    assert "is_available" not in names
 
 
 def test_ne_kombinuje_se_sa_prevozom_drugih_agencija(client: TestClient) -> None:

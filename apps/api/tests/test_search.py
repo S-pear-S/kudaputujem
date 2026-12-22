@@ -218,7 +218,7 @@ def test_obavezna_doplata_se_oznacava(client: TestClient) -> None:
             id="nevidjena duze od 96 sati",
         ),
         pytest.param(
-            "UPDATE departure SET is_available = FALSE WHERE offer_id IN "
+            "UPDATE departure SET sold_out_at = now() WHERE offer_id IN "
             f"(SELECT id FROM offer WHERE title = '{PENNY}')",
             None,
             id="nedostupni termini",
@@ -847,7 +847,7 @@ def test_nacin_prevoza_bira_ponude(client: TestClient, catalog: str) -> None:
             id="zastarela",
         ),
         pytest.param(
-            "UPDATE departure SET is_available = FALSE "
+            "UPDATE departure SET sold_out_at = now() "
             "WHERE offer_id IN (SELECT id FROM offer WHERE title = %s)",
             id="nedostupna",
         ),
@@ -894,7 +894,7 @@ def test_prevoz_iz_iskljucenog_izvora_ne_sklanja_smestaj(client: TestClient) -> 
 def test_sklanja_se_samo_termin_koji_ima_prevoz(client: TestClient) -> None:
     with _db() as conn:
         conn.execute(
-            "UPDATE departure SET is_available = FALSE WHERE start_date = '2026-09-07' "
+            "UPDATE departure SET sold_out_at = now() WHERE start_date = '2026-09-07' "
             "AND offer_id IN (SELECT id FROM offer WHERE title = %s AND is_active)",
             (RIDOS_BUS,),
         )

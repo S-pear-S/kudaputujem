@@ -144,9 +144,9 @@ _RANDOM_SET = """
     JOIN hotel h ON h.n = 1 + floor(r.c * 12);
 
     INSERT INTO departure (offer_id, start_date, end_date, nights, transport_type, board_type,
-                           is_available, gone_at, sold_out_at)
+                           gone_at, sold_out_at)
     SELECT id, start_date, start_date + nights, nights, transport_type,
-           CASE WHEN c < 0.2 THEN 'FB' END, c < 0.9,
+           CASE WHEN c < 0.2 THEN 'FB' END,
            CASE WHEN b > 0.8 THEN now() - make_interval(days => (c * 12)::int) END,
            CASE WHEN c >= 0.9 THEN now() - make_interval(days => (b * 40)::int) END
     FROM (

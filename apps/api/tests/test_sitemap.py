@@ -88,7 +88,7 @@ def test_aktivna_ponuda_i_sva_mesta_iznad_nje(client: TestClient) -> None:
     [
         "UPDATE departure SET start_date = '2097-05-01', end_date = '2097-05-11'",
         "UPDATE departure SET gone_at = now()",
-        "UPDATE departure SET is_available = FALSE, sold_out_at = now()",
+        "UPDATE departure SET sold_out_at = now()",
         "UPDATE offer SET is_active = FALSE",
         "UPDATE offer SET last_seen_at = now() - interval '97 hours'",
     ],

@@ -78,7 +78,7 @@ FROM = (
 
 #: Ponuda i termin koji danas mogu da se kupe. Prošle termine isključuje pozivalac.
 VISIBLE = """
-    o.is_active AND s.is_enabled AND a.is_active AND d.is_available AND d.gone_at IS NULL
+    o.is_active AND s.is_enabled AND a.is_active AND d.sold_out_at IS NULL AND d.gone_at IS NULL
     AND o.last_seen_at >= now() - make_interval(hours => %(max_staleness_hours)s)
 """
 
