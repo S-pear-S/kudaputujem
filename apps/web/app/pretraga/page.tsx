@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import CompareBar from '@/components/CompareBar';
 import CompareLink from '@/components/CompareLink';
+import JsonLd from '@/components/JsonLd';
 import OfferCard from '@/components/OfferCard';
 import RateNote from '@/components/RateNote';
 import ResultControls from '@/components/ResultControls';
@@ -10,6 +11,7 @@ import { fetchOffers } from '@/lib/api';
 import { API_BASE_URL } from '@/lib/config';
 import { resultsHref } from '@/lib/refinements';
 import { NO_INDEX, canonical } from '@/lib/seo';
+import { searchData } from '@/lib/structuredData';
 import type { SearchParams, SearchResponse, TransportMode } from '@/lib/types';
 import { plural } from '@/lib/utils';
 
@@ -74,6 +76,7 @@ export default async function PretragaPage({ searchParams }: PageProps) {
       {/* Stoji i uz prazan rezultat i grešku, da filter može da se ukloni */}
       <ResultControls params={params} />
 
+      {outcome.ok && <JsonLd data={searchData(outcome.result, canonicalPath(params))} />}
       {outcome.ok ? (
         <Results result={outcome.result} params={params} transportMode={transportMode} />
       ) : (

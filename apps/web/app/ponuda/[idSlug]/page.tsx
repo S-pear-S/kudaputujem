@@ -2,12 +2,14 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import CompareBar from '@/components/CompareBar';
 import CompareLink from '@/components/CompareLink';
+import JsonLd from '@/components/JsonLd';
 import OfferDetails from '@/components/OfferDetails';
 import RateNote from '@/components/RateNote';
 import { fetchOffer, type OfferOutcome } from '@/lib/api';
 import { requestedCurrency } from '@/lib/currency';
 import { partyParams } from '@/lib/party';
 import { NO_INDEX, canonical, offerPath } from '@/lib/seo';
+import { offerData } from '@/lib/structuredData';
 import type { OfferDetail } from '@/lib/types';
 import { matching } from '@/lib/utils';
 
@@ -78,6 +80,7 @@ export default async function PonudaPage(props: PageProps) {
       </p>
       {outcome.ok ? (
         <>
+          <JsonLd data={offerData(outcome.offer)} />
           <OfferDetails offer={outcome.offer} selectedId={selectedDeparture(departureId)} />
           {hasPrice(outcome.offer) && (
             <div className="mt-6">
