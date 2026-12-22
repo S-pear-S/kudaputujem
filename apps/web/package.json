@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "types": "openapi-typescript http://localhost:8080/openapi.json -o lib/api-types.ts"
+    "types": "node scripts/api-types.mts"
   },
   "dependencies": {
     "@sentry/core": "10.78.2",

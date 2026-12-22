@@ -33,13 +33,13 @@ Greške u pregledaču posetioca se ne šalju. Kad bi pregledač slao pravo tom s
 `lib/api-types.ts` je generisan, ne menja se ručno. Posle izmene odgovora ili parametara API-ja:
 
 ```bash
-cd apps/api && uvicorn travelapi.app:app --port 8080   # u drugom terminalu
 cd apps/web && npm run types
 ```
 
-Šema se čita iz pokrenutog API-ja, a ne iz fajla u repou: FastAPI je već objavljuje na
-`/openapi.json`, pa nema skripte za izvoz ni druge kopije koja može da zastari. Generisani tipovi su
-u repou, zato `npm run build` ne traži pokrenut API.
+API ne mora da radi: `scripts/api-types.mts` uzima šemu iz `app.openapi()` preko Python-a iz `.venv`
+u korenu, isto kao test `apps/api/tests/test_web_types.py`, i drži je samo u privremenom fajlu, pa u
+repou nema kopije šeme koja može da zastari. Generisani tipovi su u repou, zato `npm run build` ne
+traži API.
 
 Da tipovi nisu zastareli proverava `pytest` (`apps/api/tests/test_web_types.py`), bez pokretanja
 servera. Traži `npm install` u ovom folderu; bez njega se taj test preskače.
