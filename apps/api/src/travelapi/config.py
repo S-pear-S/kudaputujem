@@ -92,6 +92,11 @@ class Settings(BaseSettings):
     # Kanal za uzbune (alerts.py). Mejl se dodaje kad bude domen i adresa za slanje.
     alert_channel: Literal["log"] = "log"
     max_offers_per_batch: int = 500
+    # Ponuda preko ovoga se odbija pri upisu, kao druge greške u podacima (ZADATAK 107). Najviše
+    # viđeno u sačuvanim stranicama: 10 termina po ponudi i 4 cene po terminu; granica je 10 puta
+    # toliko.
+    max_departures_per_offer: int = 100
+    max_prices_per_departure: int = 40
 
     # Sentry ili GlitchTip (error_reporting.py). Prazno: ništa se ne šalje.
     sentry_dsn: str = ""

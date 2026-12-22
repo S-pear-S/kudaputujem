@@ -416,3 +416,65 @@ def test_batch_too_large_is_rejected(client: TestClient) -> None:
     )
     assert resp.status_code == 400
     assert resp.json()["code"] == "batch_too_large"
+
+
+def _sized_offer(departures: int, prices: int) -> OfferIn:
+    start = date(2097, 6, 1)
+    return OfferIn(
+        source_slug="soleazur-grcka",
+        external_id=f"velicina-{uuid.uuid4().hex[:8]}",
+        product_kind=ProductKind.PACKAGE,
+        title="Velika ponuda",
+        url="https://soleazur.rs/hoteli/velika",
+        destination_raw="Sitonija",
+        accommodation=AccommodationIn(name="Vila Velika", kind=AccommodationKind.VILLA),
+        transport_type=TransportType.OWN,
+        departures=[
+            DepartureIn(
+                start_date=date.fromordinal(start.toordinal() + 7 * week),
+                end_date=date.fromordinal(start.toordinal() + 7 * week + 7),
+                transport_type=TransportType.OWN,
+                prices=[
+                    PriceIn(room_code=f"1/{2 + i}", capacity_adults=2 + i, amount=Decimal(100 + i))
+                    for i in range(prices)
+                ],
+            )
+            for week in range(departures)
+        ],
+    )
+
+
+@pytest.mark.parametrize(
+    ("departures", "prices", "reason"),
+    [
+        (4, 2, "4 termina, najviše je 3"),
+        (3, 3, "termin 2097-06-01 ima 3 cena, najviše je 2"),
+    ],
+    ids=["termina", "cena"],
+)
+def test_prevelika_ponuda_ide_u_neuspele_sa_razlogom(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, departures: int, prices: int, reason: str
+) -> None:
+    """Granica pri upisu (ZADATAK 107): ponuda preko nje se ne upisuje, ostale iz serije da."""
+    from travelapi.config import settings
+
+    monkeypatch.setattr(settings, "max_departures_per_offer", 3)
+    monkeypatch.setattr(settings, "max_prices_per_departure", 2)
+    too_big = _sized_offer(departures, prices)
+    at_limit = _sized_offer(3, 2)
+    batch = IngestBatch(
+        run_id=_start_run(client), source_slug="soleazur-grcka", offers=[too_big, at_limit]
+    )
+    resp = client.post(
+        "/internal/ingest/offers", json=batch.model_dump(mode="json"), headers=_auth_headers()
+    )
+    assert resp.status_code == 200, resp.text
+    result = resp.json()
+    assert (result["created"], result["failed"]) == (1, 1)
+    assert result["errors"] == [f"{too_big.external_id}: {reason}"]
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        written = conn.execute(
+            "SELECT external_id FROM offer WHERE external_id = ANY(%s)",
+            ([too_big.external_id, at_limit.external_id],),
+        ).fetchall()
+    assert written == [(at_limit.external_id,)]

@@ -21,7 +21,7 @@ import logging
 
 import psycopg
 from psycopg.types.json import Jsonb
-from travelcore.models import IngestBatch, IngestResult
+from travelcore.models import IngestBatch, IngestResult, OfferIn
 
 from .. import db
 from ..common.offer_link import leads_to_agency
@@ -31,6 +31,21 @@ from ..errors import BadRequestError, ConflictError, NotFoundError
 from . import writer
 
 log = logging.getLogger(__name__)
+
+
+def _check_size(offer: OfferIn) -> None:
+    """Previše termina ili cena ne može da bude prava ponuda, a solver bi na njoj radio dugo
+    (ZADATAK 107). Takva ponuda se odbija cela, kao druge greške u podacima."""
+    if len(offer.departures) > settings.max_departures_per_offer:
+        raise ValueError(
+            f"{len(offer.departures)} termina, najviše je {settings.max_departures_per_offer}"
+        )
+    for departure in offer.departures:
+        if len(departure.prices) > settings.max_prices_per_departure:
+            raise ValueError(
+                f"termin {departure.start_date} ima {len(departure.prices)} cena, "
+                f"najviše je {settings.max_prices_per_departure}"
+            )
 
 
 def ingest(batch: IngestBatch) -> IngestResult:
@@ -58,6 +73,7 @@ def ingest(batch: IngestBatch) -> IngestResult:
         try:
             if not leads_to_agency(offer.url, source.base_url, source.link_domains):
                 raise ValueError(f"link ne vodi na sajt agencije: {offer.url}")
+            _check_size(offer)
             result = writer.write(offer, source.id, source.agency_id)
         except psycopg.Error:
             failed += 1
