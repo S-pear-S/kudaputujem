@@ -353,10 +353,23 @@ def _render_recon_md(slug: str, base_url: str, data: dict[str, Any]) -> str:
         for e in errors:
             lines.append(f"- {e}")
 
+    # Upisuje se ručno, pre adaptera: bez toga izvor tiho dobija podrazumevano pravilo
+    # (docs/recon/uzrast-deteta.md, ADR 0006 tačka 32).
+    lines += [
+        "",
+        "## Pravilo uzrasta deteta",
+        "",
+        "- Napisano: (kako agencija piše granicu: '2-12', 'do 12', '2 - 11' uz '12+', 'do 11,99')",
+        "- Primer: (kratak citat i stranica na kojoj stoji)",
+        '- `child_age_upper`: EXCLUSIVE (podrazumevano, "do N" je najviše N-1) ili INCLUSIVE',
+        "- `child_age_on`: DEPARTURE (podrazumevano) ili RETURN, iz opštih uslova putovanja",
+    ]
+
     lines += [
         "",
         "## Sledeći koraci",
         "",
+        "- [ ] Upisati pravilo uzrasta deteta (gore), pa ga uneti u `source` pri uključivanju",
         "- [ ] Identifikovati URL za listu svih ponuda",
         "- [ ] Utvrditi paginaciju (URL parametar, beskonačno skrolovanje, ...)",
         "- [ ] Proveriti da li su cene u HTML-u ili dolaze XHR-om",
