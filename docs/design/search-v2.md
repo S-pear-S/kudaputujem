@@ -117,13 +117,21 @@ i današnje ograničenje na šest mesta.
 Pretraga sa decom ne izlazi pre koraka 4: prikaz uz napomenu je poslednja mogućnost, ne početno stanje.
 
 **Urađeno u API-ju (zadatak 084, 22.12.2026).** `GET /api/search` prima `childAges` i `rooms` (`apps/api/src/travelapi/search/party.py`).
-Bez njih ide isti upit nad indeksom kao do sada. Forma na sajtu ih još ne šalje: pretraga sa decom do koraka 4 ne izlazi pred korisnike.
+Bez njih ide isti upit nad indeksom kao do sada.
 
 * Test poredi dva puta: za odrasle, kad se kroz solver pusti ceo slučajni skup, odgovor je isti kao iz indeksa. Proverava se zbir, ponude, termini, cene i redosled, za sve kombinacije sortiranja i filtera.
 * Granice iz 3.2 su u podešavanjima (`search_party_max_candidates`, `search_party_max_solver_seconds`), a odgovor preko njih je 422 `search_too_broad`.
 * Sedište tuđeg prevoza plaća svaki putnik, i dete, po ceni za jednog odraslog, uz `childPricing = AS_ADULT`.
 * `roomsUsed` nije posebno polje, jer ga daje zbir `count` u `rooms`.
-* Link sa `childAges` sastavljen rukom ostaje kako jeste (odluka 22.12.2026): cena sa decom je tačna, kartica navodi decu i napomenu kad je dete po ceni odraslog. Ne odbija se; forma ga ne nudi do koraka 4.
+* Link sa `childAges` sastavljen rukom ostaje kako jeste (odluka 22.12.2026): cena sa decom je tačna, kartica navodi decu i napomenu kad je dete po ceni odraslog. Ne odbija se.
+
+**Urađeno u formi, na detaljima i u poređenju (zadatak 089, 22.12.2026).** Polja iz odeljka 8 su u izboru putnika
+(`components/PaxSelector.tsx`); forma se ne šalje dok uzrast nije izabran za svako dete. `GET /api/offers/{id}` i `GET /api/compare`
+primaju iste `childAges` i `rooms` kao pretraga, sa istim proverama (`PartyParams`). Cena termina je iz solvera, sa istim pravilom
+uzrasta izvora (`child_age_on`); termin bez rešenja nema procenu. Isti smeštaj kod drugih agencija bira termin po ceni za taj sastav,
+a prevoz drugih agencija je zbir sedišta. Napomene "dete po ceni odraslog" i "uzrast na dan povratka" stoje i uz te cene. Linkovi
+nose sastav dalje (`lib/compare.ts`, `carry`). Korak 4 (pravilo za decu za svaki uključen izvor) je i dalje otvoren, pa je napomena
+uz cenu za sada česta; da li forma sa decom čeka korak 4 pre objave, odlučuje vlasnik (pitanje u REZULTAT 089).
 
 ## 5. Deca i tačnost cene
 
