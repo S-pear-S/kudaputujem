@@ -218,10 +218,10 @@ def test_obavezna_doplata_se_oznacava(client: TestClient) -> None:
             id="nevidjena duze od 96 sati",
         ),
         pytest.param(
-            "UPDATE departure SET sold_out_at = now() WHERE offer_id IN "
+            "UPDATE departure SET sold_out_at = now() - interval '31 days' WHERE offer_id IN "
             f"(SELECT id FROM offer WHERE title = '{PENNY}')",
             None,
-            id="nedostupni termini",
+            id="rasprodati termini stariji od 30 dana",
         ),
     ],
 )
