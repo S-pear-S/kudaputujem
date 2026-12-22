@@ -116,6 +116,14 @@ i današnje ograničenje na šest mesta.
 
 Pretraga sa decom ne izlazi pre koraka 4: prikaz uz napomenu je poslednja mogućnost, ne početno stanje.
 
+**Urađeno u API-ju (zadatak 084, 22.12.2026).** `GET /api/search` prima `childAges` i `rooms` (`apps/api/src/travelapi/search/party.py`).
+Bez njih ide isti upit nad indeksom kao do sada. Forma na sajtu ih još ne šalje: pretraga sa decom do koraka 4 ne izlazi pred korisnike.
+
+* Test poredi dva puta: za odrasle, kad se kroz solver pusti ceo slučajni skup, odgovor je isti kao iz indeksa. Proverava se zbir, ponude, termini, cene i redosled, za sve kombinacije sortiranja i filtera.
+* Granice iz 3.2 su u podešavanjima (`search_party_max_candidates`, `search_party_max_solver_seconds`), a odgovor preko njih je 422 `search_too_broad`.
+* Sedište tuđeg prevoza plaća svaki putnik, i dete, po ceni za jednog odraslog, uz `childPricing = AS_ADULT`.
+* `roomsUsed` nije posebno polje, jer ga daje zbir `count` u `rooms`.
+
 ## 5. Deca i tačnost cene
 
 ### 5.1 Pravilo po agenciji [0006]
