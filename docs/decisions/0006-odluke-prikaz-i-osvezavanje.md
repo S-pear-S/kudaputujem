@@ -79,6 +79,15 @@ Odgovori na pitanja iz `docs/design/brzina-v1.md`, odeljak 10.
 29. **Grafikon cene nije na strani ponude.** Analitika je samo u meniju.
 30. **Kurs je rezervni** dok pravnik ne potvrdi uslove NBS; `NBS_RATES_ENABLED` ostaje iskljuceno.
 
+## Dopuna o valuti prikaza, 22.12.2026
+
+31. **Cene se podrazumevano prikazuju u EUR; u podnozju svake strane bira se EUR ili RSD.** API prima `currency` (EUR ili RSD) i iznos racuna
+    iz indeksa i kursa koji je u indeksu, pa se prikaz, sortiranje i filter cene slazu. Cena agencije u njenoj valuti ostaje uz preracunatu
+    (`agencyTotalAmount`, `agencyCurrency`) i vidi se na detaljima. Uz cene stoji napomena o kursu: dok je NBS iskljucen (tacka 30)
+    "po okvirnom kursu ..., od <datum>", a sa NBS "po srednjem kursu Narodne banke Srbije na dan <datum>".
+    Izbor se pamti u adresi (`currency=RSD`), bez kolacica i bez localStorage: strane pravi server, koji localStorage ne vidi, pa bi
+    prvo stigle cene u evrima; link poslat drugome nosi i valutu. Evro se u adresi ne pise.
+
 ## Prihvaceno po predlogu
 
 Ostali predlozi iz tabela odluka u ta tri dokumenta, medju njima:

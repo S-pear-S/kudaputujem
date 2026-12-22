@@ -123,6 +123,7 @@ Bez njih ide isti upit nad indeksom kao do sada. Forma na sajtu ih još ne šalj
 * Granice iz 3.2 su u podešavanjima (`search_party_max_candidates`, `search_party_max_solver_seconds`), a odgovor preko njih je 422 `search_too_broad`.
 * Sedište tuđeg prevoza plaća svaki putnik, i dete, po ceni za jednog odraslog, uz `childPricing = AS_ADULT`.
 * `roomsUsed` nije posebno polje, jer ga daje zbir `count` u `rooms`.
+* Link sa `childAges` sastavljen rukom ostaje kako jeste (odluka 22.12.2026): cena sa decom je tačna, kartica navodi decu i napomenu kad je dete po ceni odraslog. Ne odbija se; forma ga ne nudi do koraka 4.
 
 ## 5. Deca i tačnost cene
 
@@ -182,7 +183,8 @@ Vreme preračuna već nosi `computed_at`.
 valute: `total_rsd`, `per_person_rsd` i tri kolone. Solver se ne pokreće, jer je `total_amount` isti. Upis
 ponude u međuvremenu uzima kurs koji je već u indeksu. Varijanta (c) čita isti kurs.
 
-Korisniku se i dalje prikazuje samo valuta agencije.
+Prikaz je u evrima ili dinarima, po izboru posetioca (ADR 0006, tačka 31): iznos se računa iz `total_rsd` i kursa evra iz indeksa, a cena agencije
+u njenoj valuti ide uz njega.
 
 **Preuzimanje kursa NBS** (`python -m travelapi.pricing.nbs`, zadatak 071) je napravljeno, ali **isključeno** (`NBS_RATES_ENABLED`) dok vlasnik ne potvrdi
 uslove. Provereno 20.12.2026:
