@@ -129,6 +129,8 @@ cd apps/api && python -m travelapi.pricing.nbs           # kurs NBS, jednom dnev
 cd apps/web && npm run dev
 (cd apps/web && npm test && npm run lint && npx tsc --noEmit)
 sh scripts/security.sh                               # tajne, ranjivosti, nesiguran kod, licence; trazi Docker, oko 40 s
+sh scripts/check.sh                                  # sve gore pred spajanje, plus next build i budzet; OK/PAO po koraku, oko 8 min
+sh scripts/check.sh ruff_api tsc                     # samo navedeni koraci (imena u STEPS u skripti)
 ```
 
 ## 8. Gde je sta
