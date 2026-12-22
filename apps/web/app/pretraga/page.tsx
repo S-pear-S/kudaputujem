@@ -100,7 +100,7 @@ function Results({
   const listed = total + unavailableOffers;
   const unpriced =
     unpricedOffers > 0 &&
-    `${unpricedOffers} ${plural(unpricedOffers, 'ponuda nema', 'ponude nemaju', 'ponuda nema')} cenu za traženi broj odraslih.`;
+    `${unpricedOffers} ${plural(unpricedOffers, 'ponuda nema', 'ponude nemaju', 'ponuda nema')} cenu za traženi sastav putnika.`;
 
   if (result.data.length === 0) {
     return (

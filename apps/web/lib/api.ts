@@ -64,6 +64,19 @@ export interface SearchFailure {
   status: number | null;
   /** Sekunde iz `Retry-After`, uz 429. */
   retryAfter: number | null;
+  /** Šifra greške iz tela odgovora (npr. `search_too_broad`). Tekst greške se ne prenosi. */
+  code: string | null;
+}
+
+/** Samo šifra, i to samo ako liči na šifru: poruka iz tela ne ide posetiocu. */
+async function errorCode(res: Response): Promise<string | null> {
+  try {
+    const body: unknown = await res.json();
+    const code = body && typeof body === 'object' ? (body as { code?: unknown }).code : null;
+    return typeof code === 'string' && /^[a-z_]{1,40}$/.test(code) ? code : null;
+  } catch {
+    return null;
+  }
 }
 
 export type SearchOutcome =
@@ -79,13 +92,13 @@ export async function fetchOffers(params: SearchParams): Promise<SearchOutcome> 
     if (!res.ok) {
       console.error(`Pretraga: API je vratio ${res.status} za ${url}`);
       const retryAfter = Number(res.headers.get('Retry-After')) || null;
-      return { ok: false, failure: { status: res.status, retryAfter } };
+      return { ok: false, failure: { status: res.status, retryAfter, code: await errorCode(res) } };
     }
     return { ok: true, result: (await res.json()) as SearchResponse };
   } catch (err) {
     console.error(`Pretraga: API nije dostupan na ${API_BASE_URL}`, err);
     reportError(err, 'Pretraga: API nije dostupan');
-    return { ok: false, failure: { status: null, retryAfter: null } };
+    return { ok: false, failure: { status: null, retryAfter: null, code: null } };
   }
 }
 

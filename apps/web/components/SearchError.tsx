@@ -9,19 +9,21 @@ export default function SearchError({ failure }: { failure: SearchFailure }) {
       className="bg-red-50 border border-red-200 text-red-700 rounded-xl p-6 text-sm"
     >
       <p className="font-semibold mb-1">{title}</p>
-      <p>{text}</p>
+      {text && <p>{text}</p>}
     </div>
   );
 }
 
-function describe({ status, retryAfter }: SearchFailure): [string, string] {
+function describe({ status, retryAfter, code }: SearchFailure): [string, string] {
+  // Tekst je odluka 5 u `docs/design/search-v2.md`: bez približnih cena.
+  if (status === 422 && code === 'search_too_broad') return ['Izaberite odredište ili datum', ''];
   switch (status) {
     case 404:
       return ['Nepoznato mesto ili smeštaj', 'Izaberite mesto ili smeštaj sa liste predloga.'];
     case 422:
       return [
         'Pretraga nije ispravno zadata',
-        'Proverite datume i broj odraslih, pa pretražite ponovo. Pretraga za sada ne podržava decu, broj soba ni broj noćenja.',
+        'Proverite datume i sastav putnika, pa pretražite ponovo.',
       ];
     case 429:
       return [

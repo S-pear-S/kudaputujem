@@ -38,7 +38,7 @@ describe('broj ponuda', () => {
   it('kaže koliko ponuda nema cenu', async () => {
     await open(results({ unpricedOffers: 2 }));
     expect(
-      screen.getByText('2 ponude nemaju cenu za traženi broj odraslih.', { exact: false }),
+      screen.getByText('2 ponude nemaju cenu za traženi sastav putnika.', { exact: false }),
     ).toBeTruthy();
   });
 });
@@ -110,7 +110,7 @@ describe('prazan rezultat', () => {
 
   it('razlikuje ponude bez cene od nikakvih ponuda', async () => {
     await open(results({ data: [], unpricedOffers: 1 }));
-    expect(screen.getByText('1 ponuda nema cenu za traženi broj odraslih.')).toBeTruthy();
+    expect(screen.getByText('1 ponuda nema cenu za traženi sastav putnika.')).toBeTruthy();
     expect(screen.queryByText(/Probajte druge datume/)).toBeNull();
   });
 
