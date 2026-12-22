@@ -151,19 +151,25 @@ _WORD_TO_AGE = 60  # najviše znakova bez cifre između "dete" i uzrasta
 
 @dataclass(frozen=True)
 class ChildAges:
-    """Jedno pravilo za decu: uzrast, obe granice uključene, i deo teksta koji mu pripada."""
+    """Jedno pravilo za decu: uzrast, obe granice uključene, i deo teksta koji mu pripada.
+
+    `written_to` je granica kako je agencija napisala ("do 12", "2-12"), kad je izvor sme
+    drugačije da pročita (`source.child_age_upper`); `age_to` je tada N-1. Prazno kad je granica
+    doslovna ("11,99") ili je određuje sledeće pravilo ("0-2, 2-12").
+    """
 
     age_from: int
     age_to: int
     text: str
+    written_to: int | None = None
 
 
 def parse_child_ages(text: str | None) -> list[ChildAges]:
-    """'deca do 2 god besplatno, deca 2-12 50%' -> 0 do 1 i 2 do 12. Prazno kad uzrasta nema.
+    """'deca do 2 god besplatno, deca 2-12 50%' -> 0 do 1 i 2 do 11. Prazno kad uzrasta nema.
 
-    'do 12', 'od 2 do 12' i 'do navršenih 12' se čitaju isto: najviše 11, jer dete od 12 godina
-    ne sme da dobije nižu cenu od stvarne. Opseg sa crticom ('2-11') uključuje gornju granicu.
-    Kad se dva pravila dodiruju ('0-2, 2-12'), zajednički uzrast pripada kasnijem.
+    'do 12', 'od 2 do 12', 'do navršenih 12' i '2-12' se čitaju isto: najviše 11, jer dete od 12
+    godina ne sme da dobije nižu cenu od stvarne (PORUKA 063, ADR 0006 tačka 32). '11,99' je
+    doslovno 11. Kad se dva pravila dodiruju ('0-2, 2-12'), zajednički uzrast pripada kasnijem.
     """
     if not text:
         return []
@@ -173,8 +179,8 @@ def parse_child_ages(text: str | None) -> list[ChildAges]:
     norm = normalize_keep_symbols(marked)
     words = list(_CHILD_WORD_RE.finditer(norm))
 
-    # (početak u tekstu, od, do)
-    rules: list[tuple[int, int, int]] = []
+    # (početak u tekstu, od, do, napisana granica)
+    rules: list[tuple[int, int, int, int | None]] = []
     for match in _AGE_RANGE_RE.finditer(norm):
         ages = _age_bounds(match)
         if ages is None or not words:
@@ -188,29 +194,35 @@ def parse_child_ages(text: str | None) -> list[ChildAges]:
             rules.append((start, *ages))
 
     infant = _INFANT_WORD_RE.search(norm) or _INFANT_AGE_RE.search(norm)
-    if infant and not any(age_from == 0 for _, age_from, _ in rules):
-        rules = sorted([*rules, (infant.start(), 0, 1)])
+    if infant and not any(age_from == 0 for _, age_from, _, _ in rules):
+        rules = sorted([*rules, (infant.start(), 0, 1, None)])
 
     result = []
-    for index, (start, age_from, age_to) in enumerate(rules):
+    for index, (start, age_from, age_to, written) in enumerate(rules):
         following = rules[index + 1] if index + 1 < len(rules) else None
         if following and age_from < age_to == following[1]:
             age_to -= 1
+        if following and following[1] in (written, age_to + 1):
+            # Granicu je odredilo sledeće pravilo, ne način čitanja izvora.
+            written = None
         part = norm[start : following[0] if following else None].replace(" procenat", "%")
-        result.append(ChildAges(age_from, age_to, part.strip()))
+        result.append(ChildAges(age_from, age_to, part.strip(), written))
     return result
 
 
-def _age_bounds(match: re.Match[str]) -> tuple[int, int] | None:
-    inclusive = match["to1"] is not None
+def _age_bounds(match: re.Match[str]) -> tuple[int, int, int | None] | None:
+    """(od, do, napisana granica). "9.99" je do dana pred deseti rođendan, dakle 9, doslovno;
+    "10.00", "do 10" i "2-10" su napisana granica 10, a podrazumevano najviše 9."""
     raw_to = match["to1"] or match["to2"] or match["to3"]
     years, _, fraction = raw_to.partition(".")
     if fraction not in ("", "00", "99"):
         return None  # datum ili cena, ne uzrast
     age_from = int(match["from1"] or match["from2"] or 0)
-    # "9.99" je do dana pred deseti rođendan, dakle 9; "10.00" je isto što i "do 10".
-    age_to = int(years) - (0 if fraction == "99" or (inclusive and not fraction) else 1)
-    return (age_from, age_to) if age_from <= age_to <= 17 else None
+    if fraction == "99":
+        age_to, written = int(years), None
+    else:
+        age_to, written = int(years) - 1, int(years)
+    return (age_from, age_to, written) if age_from <= age_to <= 17 else None
 
 
 def is_single_supplement(text: str | None) -> bool:
