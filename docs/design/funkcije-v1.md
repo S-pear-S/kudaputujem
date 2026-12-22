@@ -170,8 +170,8 @@ E2: odredište bez ijedne ponude ne ide u mapu sajta. Prazne strane štete i kor
 | F2 | Cela pretraga tastaturom, vidljiv fokus, pravilan redosled; urađeno | F1 | 1 | 2 | [TEH] |
 | F3 | Automatska provera pristupačnosti u testovima | D2 | 1 | 2 | [TEH] |
 | F4 | Kontrast: najsvetliji sivi tekst ima 2,56:1, a WCAG AA traži 4,5:1 | M6 | uz M6 | M6 | [VLASNIK] |
-| F5 | Upotrebljivo na telefonu: bez vodoravnog pomeranja, dovoljno velika dugmad | ništa | 1 | 2 | [TEH] |
-| F6 | Izgled na telefonu | M6 | uz M6 | M6 | [VLASNIK] |
+| F5 | Upotrebljivo na telefonu: bez vodoravnog pomeranja, dovoljno velika dugmad; urađeno (`tests/mobile.test.tsx`) | ništa | 1 | 2 | [TEH] |
+| F6 | Izgled na telefonu; uz to tekstualne mete ispod 24px (F5): "Uporedi: ...", "Na sajt: ...", "Na rezultate pretrage", "Nazad na rezultate", "Druga agencija", ime ponude u poređenju, "Ukloni" (16px) | M6 | uz M6 | M6 | [VLASNIK] |
 
 ### 4.4 Performanse
 
