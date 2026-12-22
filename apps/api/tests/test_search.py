@@ -141,6 +141,8 @@ def test_vila_penny_za_dvoje(client: TestClient) -> None:
         "perPersonAmount": "170.00",
         "currency": "EUR",
         "adults": 2,
+        "childAges": [],
+        "childPricing": None,
         "rooms": [{"roomCode": "1/2-std", "roomName": "1/2 STD", "count": 1}],
         "hasMandatorySurcharges": False,
     }
@@ -382,6 +384,164 @@ def test_broj_nocenja(client: TestClient) -> None:
     assert nights(nightsMin=12) == set()
 
 
+# --------------------------------------------------------------------------- deca i broj soba
+
+
+def _solver_price(
+    departure_id: int, adults: int, child_ages: tuple[int, ...] = (), rooms: int | None = None
+) -> str | None:
+    """Cena pravo iz solvera, nad cenama termina iz baze: merilo za pretragu."""
+    from psycopg.rows import dict_row
+
+    from travelapi.pricing.occupancy import OccupancySolver, Party
+    from travelapi.pricing.price_index import PRICE_OPTION_COLUMNS, price_option
+
+    assert DATABASE_URL is not None
+    with psycopg.connect(DATABASE_URL, row_factory=dict_row) as conn:
+        rows = conn.execute(
+            f"""
+            SELECT d.nights, {PRICE_OPTION_COLUMNS}
+            FROM departure d JOIN price_option p ON p.departure_id = d.id
+            WHERE d.id = %s ORDER BY p.id
+            """,
+            (departure_id,),
+        ).fetchall()
+    solution = OccupancySolver().solve(
+        [price_option(row) for row in rows], Party(adults, child_ages, rooms), rows[0]["nights"]
+    )
+    return None if solution is None else str(solution.total)
+
+
+def _party(client: TestClient, adults: int, ages: tuple[int, ...], **params: object) -> Any:
+    query: dict[str, Any] = {"adults": adults, "pageSize": 100, "childAges": list(ages), **params}
+    response = client.get("/api/search", params=query)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+@pytest.mark.usefixtures("catalog")
+@pytest.mark.parametrize(
+    ("adults", "ages", "rooms"),
+    [(2, (5,), None), (2, (1, 9), None), (1, (4,), None), (4, (), 2), (3, (16,), 1), (2, (), 1)],
+)
+def test_cena_sa_decom_je_cena_iz_solvera(
+    client: TestClient, adults: int, ages: tuple[int, ...], rooms: int | None
+) -> None:
+    extra = {} if rooms is None else {"rooms": rooms}
+    body = _party(client, adults, ages, **extra)
+    assert body["data"]
+    for card in body["data"]:
+        expected = _solver_price(card["departure"]["departureId"], adults, ages, rooms)
+        assert card["price"]["totalAmount"] == expected, card["title"]
+        assert card["price"]["childAges"] == list(ages)
+        assert card["price"]["adults"] == adults
+    # Sve cene su u evrima, pa je redosled po iznosu isti kao po RSD.
+    totals = [Decimal(card["price"]["totalAmount"]) for card in body["data"]]
+    assert totals == sorted(totals)
+
+
+@pytest.mark.usefixtures("catalog")
+def test_dete_otvara_termine_bez_sobe_za_dvoje(client: TestClient) -> None:
+    """search-v2.md, odeljak 10, test 2: za 2 odrasla ove ponude nemaju cenu."""
+    adults_only = _titles(_search(client, adults=2, pageSize=100))
+    assert ELEANNA not in adults_only
+
+    family = _party(client, 2, (5,))
+    (eleanna,) = [c for c in family["data"] if c["title"] == ELEANNA]
+    assert eleanna["price"]["totalAmount"] == "1497.00"
+
+    ridos = _party(client, 2, (5,), dateFrom="2026-09-07", dateTo="2026-09-07", transportMode="OWN")
+    assert {c["price"]["totalAmount"] for c in ridos["data"] if "Ridos" in c["title"]} == {"627.00"}
+    assert all(
+        "Ridos" not in t
+        for t in _titles(_search(client, adults=2, dateFrom="2026-09-07", dateTo="2026-09-07"))
+    )
+
+
+@pytest.mark.usefixtures("catalog")
+def test_dete_bez_cene_agencije_je_po_ceni_odraslog(client: TestClient) -> None:
+    (card,) = [c for c in _party(client, 2, (5,))["data"] if c["title"] == ELEANNA]
+    price = card["price"]
+    assert price["childPricing"] == "AS_ADULT"  # nijedan fixture nema dečju cenu
+    assert price["childAges"] == [5]
+    assert price["perPersonAmount"] == "499.00"  # 1497 / 3, i dete je putnik
+
+
+@pytest.mark.usefixtures("catalog")
+def test_broj_soba_je_tacan(client: TestClient) -> None:
+    """search-v2.md, odeljak 8: za 4 odrasla i dve sobe cenu ima manje termina nego bez broja."""
+
+    def priced(body: dict[str, Any]) -> int:
+        return sum(card["matchingDepartures"] for card in body["data"])
+
+    free = priced(_search(client, adults=4, pageSize=100))
+    two_rooms = _party(client, 4, (), rooms=2)
+    assert priced(two_rooms) < free
+    for card in two_rooms["data"]:
+        assert sum(room["count"] for room in card["price"]["rooms"]) == 2
+
+
+@pytest.mark.usefixtures("catalog")
+def test_preko_granice_racunanja_je_422(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from travelapi.config import settings
+
+    monkeypatch.setattr(settings, "search_party_max_candidates", 1)
+    response = client.get("/api/search", params={"childAges": 7, "adults": 2})
+    assert response.status_code == 422, response.text[:300]
+    assert (response.json()["code"], response.json()["error"]) == (
+        "search_too_broad",
+        "Izaberite odredište ili datum",
+    )
+
+
+@pytest.mark.usefixtures("catalog")
+def test_solver_staje_kad_istekne_vreme(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Sat ide sekundu po čitanju, pa posle dva termina prođu tačno 2 s: tu se staje."""
+    from types import SimpleNamespace
+
+    from travelapi.search import service
+
+    ticks = iter(range(1000))
+    monkeypatch.setattr(service, "time", SimpleNamespace(monotonic=lambda: float(next(ticks))))
+    solved: list[int] = []
+    solve = service._solver.solve
+
+    def counted(*args: Any) -> Any:
+        solved.append(1)
+        return solve(*args)
+
+    monkeypatch.setattr(service._solver, "solve", counted)
+    response = client.get("/api/search", params={"childAges": 8, "adults": 2})
+    assert response.status_code == 422
+    assert response.json()["code"] == "search_too_broad"
+    assert len(solved) == 2
+
+
+def test_prevoz_druge_agencije_za_dete_je_jos_jedno_sediste(
+    client: TestClient, without_ridos_bus: str
+) -> None:
+    """search-v2.md, odeljak 10, test 7: broj soba ne utiče na prevoz."""
+    _ingest(client, "oktopod-grcka", [_bus("Bus", date(2026, 9, 7))], without_ridos_bus)
+    query = {"destinationSlug": "neos-marmaras", "dateFrom": "2026-09-07", "dateTo": "2026-09-07"}
+    for params in ({"childAges": 5}, {"childAges": 5, "rooms": 1}):
+        body = _party(client, 2, (), **query, **params)
+        (card,) = [c for c in body["data"] if c["title"] == RIDOS_OWN]
+        (option,) = card["transportOptions"]
+        assert option["price"] == {
+            "totalAmount": "180.00",
+            "perPersonAmount": "60.00",
+            "currency": "EUR",
+            "adults": 2,
+            "childAges": [5],
+            "childPricing": "AS_ADULT",
+            "hasMandatorySurcharges": False,
+        }
+
+
 # --------------------------------------------------------------------------- način prevoza
 
 
@@ -465,6 +625,8 @@ def test_prevoz_druge_agencije_uz_smestaj(client: TestClient, without_ridos_bus:
         "perPersonAmount": "60.00",
         "currency": "EUR",
         "adults": 4,
+        "childAges": [],
+        "childPricing": None,
         "hasMandatorySurcharges": False,
     }
 
@@ -750,8 +912,6 @@ def test_strane(client: TestClient) -> None:
 @pytest.mark.parametrize(
     "params",
     [
-        {"childAges": "5"},
-        {"rooms": "2"},
         {"page_size": "10"},
         {"sortBy": "PRICE; DROP TABLE offer"},
         {"sortBy": "total_rsd"},
@@ -776,6 +936,13 @@ def test_strane(client: TestClient) -> None:
         {"nightsMin": "8", "nightsMax": "7"},
         {"destinationId": "99999999999999999999"},
         {"destinationSlug": "gr\x00cka"},
+        {"childAges": "18"},
+        {"childAges": "-1"},
+        {"childAges": "pet"},
+        {"childAges": ["1", "2", "3", "4", "5"]},
+        {"rooms": "0"},
+        {"rooms": "7"},
+        {"adults": "2", "rooms": "3"},
     ],
 )
 def test_neispravan_ulaz_je_422(client: TestClient, params: dict[str, str]) -> None:

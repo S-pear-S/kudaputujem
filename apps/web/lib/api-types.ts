@@ -289,6 +289,12 @@ export interface components {
             currency: string;
             /** Adults */
             adults: number;
+            /**
+             * Childages
+             * @default []
+             */
+            childAges: number[];
+            childPricing?: components["schemas"]["ChildPricing"] | null;
             /** Hasmandatorysurcharges */
             hasMandatorySurcharges: boolean;
         };
@@ -312,6 +318,11 @@ export interface components {
             /** Problems */
             problems: string[];
         };
+        /**
+         * ChildPricing
+         * @enum {string}
+         */
+        ChildPricing: "PRICE_LIST" | "AS_ADULT";
         /** CompareResponse */
         CompareResponse: {
             /** Data */
@@ -853,6 +864,12 @@ export interface components {
             currency: string;
             /** Adults */
             adults: number;
+            /**
+             * Childages
+             * @default []
+             */
+            childAges: number[];
+            childPricing?: components["schemas"]["ChildPricing"] | null;
             /** Hasmandatorysurcharges */
             hasMandatorySurcharges: boolean;
             /** Rooms */
@@ -1406,6 +1423,8 @@ export interface operations {
                 dateFrom?: string | null;
                 dateTo?: string | null;
                 adults?: number;
+                childAges?: number[];
+                rooms?: number | null;
                 transportMode?: components["schemas"]["TransportMode"];
                 transportType?: components["schemas"]["TransportType"] | null;
                 boardType?: components["schemas"]["BoardType"] | null;

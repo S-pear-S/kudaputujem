@@ -62,10 +62,10 @@ describe('fetchOffers', () => {
     });
   });
 
-  it('prosleđuje i parametre koje API odbija, da cena ne bi bila za pogrešan sastav', async () => {
+  it('prosleđuje decu i sobe iz adrese, da cena ne bi bila za pogrešan sastav', async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 422 }));
     const params = { adults: '2', childAges: ['5', '7'], dateFrom: '' };
-    await fetchOffers(params as Parameters<typeof fetchOffers>[0]);
+    await fetchOffers(params as unknown as Parameters<typeof fetchOffers>[0]);
     const query = new URL(fetchMock.mock.calls[0][0]).searchParams;
     expect(query.getAll('childAges')).toEqual(['5', '7']);
     expect(query.has('dateFrom')).toBe(false);

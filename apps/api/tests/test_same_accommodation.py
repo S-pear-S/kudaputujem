@@ -134,6 +134,8 @@ def test_ponuda_druge_agencije_sa_razlikom_u_ceni(client: TestClient) -> None:
         "perPersonAmount": "85.00",
         "currency": "EUR",
         "adults": 2,
+        "childAges": [],
+        "childPricing": None,
         "hasMandatorySurcharges": True,
     }
     assert found["priceDifference"] == "-30.00"

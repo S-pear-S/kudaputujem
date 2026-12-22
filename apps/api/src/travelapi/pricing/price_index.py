@@ -35,6 +35,12 @@ log = logging.getLogger(__name__)
 _CENTS = Decimal("0.01")
 _solver = OccupancySolver()
 
+#: Kolone `price_option p` koje čita solver, ovim imenima (vidi `price_option`).
+PRICE_OPTION_COLUMNS = """
+    p.room_code, p.room_name, p.capacity_adults, p.capacity_extra, p.capacity_total,
+    p.min_paying, p.slot, p.pricing_basis, p.amount, p.currency, p.child_age_from, p.child_age_to
+"""
+
 #: Upisi ponuda drže deljenu bravu, a promena kursa isključivu. Bez nje bi upis koji je pročitao
 #: stari kurs mogao da ga upiše pošto je nov već primenjen na sve ostale redove.
 _RATES_LOCK = 1_701
@@ -50,15 +56,13 @@ def rebuild_offer(conn: psycopg.Connection[db.Row], offer_id: int) -> int:
         "DELETE FROM departure_price_index WHERE offer_id = %(offer_id)s", {"offer_id": offer_id}
     )
     options = conn.execute(
-        """
-        SELECT d.id AS departure_id, d.nights, p.room_code, p.room_name, p.capacity_adults,
-               p.capacity_extra, p.capacity_total, p.min_paying, p.slot, p.pricing_basis,
-               p.amount, p.currency, p.child_age_from, p.child_age_to
+        f"""
+        SELECT d.id AS departure_id, d.nights, {PRICE_OPTION_COLUMNS}
         FROM departure d
         JOIN price_option p ON p.departure_id = d.id
         WHERE d.offer_id = %(offer_id)s
         ORDER BY d.id, p.id
-        """,
+        """,  # nosec B608  # umeće se samo konstanta
         {"offer_id": offer_id},
     ).fetchall()
 
@@ -66,7 +70,7 @@ def rebuild_offer(conn: psycopg.Connection[db.Row], offer_id: int) -> int:
     rows: list[dict[str, Any]] = []
     for departure_id, group in groupby(options, key=lambda row: row["departure_id"]):
         departure_options = list(group)
-        prices = [_price_option(row) for row in departure_options]
+        prices = [price_option(row) for row in departure_options]
         for adults in range(1, MAX_ADULTS + 1):
             solution = _solver.minimum_for_adults(prices, adults, departure_options[0]["nights"])
             if solution is None:
@@ -169,7 +173,8 @@ def rebuild_all() -> int:
     return total
 
 
-def _price_option(row: db.Row) -> PriceOption:
+def price_option(row: db.Row) -> PriceOption:
+    """Red pročitan kolonama iz `PRICE_OPTION_COLUMNS`."""
     return PriceOption(
         room_code=row["room_code"],
         room_name=row["room_name"],
@@ -190,7 +195,6 @@ def _index_row(
     departure_id: int, offer_id: int, adults: int, solution: Solution, rate: Rate
 ) -> dict[str, Any]:
     total_rsd = (solution.total * rate.rsd).quantize(_CENTS, rounding=ROUND_HALF_UP)
-    rooms = Counter((room.room_code, room.room_name) for room in solution.rooms)
     return {
         "departure_id": departure_id,
         "offer_id": offer_id,
@@ -203,13 +207,17 @@ def _index_row(
         "fx_rate": rate.rsd,
         "fx_date": rate.published,
         "fx_source": rate.source.value,
-        "plan": Jsonb(
-            [
-                {"room_code": code, "room_name": name, "count": count}
-                for (code, name), count in rooms.items()
-            ]
-        ),
+        "plan": Jsonb(plan(solution)),
     }
+
+
+def plan(solution: Solution) -> list[dict[str, Any]]:
+    """Sobe rešenja, sa brojem soba istog tipa; isti oblik kao kolona `plan` u indeksu."""
+    rooms = Counter((room.room_code, room.room_name) for room in solution.rooms)
+    return [
+        {"room_code": code, "room_name": name, "count": count}
+        for (code, name), count in rooms.items()
+    ]
 
 
 if __name__ == "__main__":

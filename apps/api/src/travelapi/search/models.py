@@ -16,7 +16,7 @@ from pydantic.alias_generators import to_camel
 from travelcore.enums import BoardType, TransportType
 
 from ..config import settings
-from ..pricing.occupancy import MAX_ADULTS
+from ..pricing.occupancy import MAX_ADULTS, MAX_CHILDREN, MAX_ROOMS, ChildPricing
 
 
 class SortBy(StrEnum):
@@ -57,8 +57,11 @@ class TransportMode(StrEnum):
 
 
 class SearchParams(BaseModel):
-    """Nepoznat parametar je greška: `childAges` ne sme tiho da se ignoriše, jer bi cena
-    bila za pogrešan sastav putnika."""
+    """Nepoznat parametar je greška: cena bi bila za pogrešan sastav putnika.
+
+    Sa decom ili zadatim brojem soba cena se računa solverom za svaki termin
+    (docs/design/search-v2.md, odeljak 4), a bez njih čita se indeks.
+    """
 
     model_config = ConfigDict(alias_generator=to_camel, extra="forbid", frozen=True)
 
@@ -68,6 +71,10 @@ class SearchParams(BaseModel):
     date_from: date | None = None
     date_to: date | None = None
     adults: int = Field(default=2, ge=1, le=MAX_ADULTS)
+    #: Uzrast svakog deteta na dan polaska. Torka, jer parametri čine ključ keša.
+    child_ages: tuple[int, ...] = Field(default=(), max_length=MAX_CHILDREN)
+    #: Tačno toliko soba; `None` je "nije bitno".
+    rooms: int | None = Field(default=None, ge=1, le=MAX_ROOMS)
     transport_mode: TransportMode = TransportMode.AGENCY
     transport_type: TransportType | None = None
     board_type: BoardType | None = None
@@ -96,7 +103,20 @@ class SearchParams(BaseModel):
             raise ValueError("priceMin je veće od priceMax")
         if _is_reversed(self.nights_min, self.nights_max):
             raise ValueError("nightsMin je veće od nightsMax")
+        if not all(0 <= age <= 17 for age in self.child_ages):
+            raise ValueError("uzrast deteta je od 0 do 17")
+        if self.rooms is not None and self.rooms > self.adults:
+            raise ValueError("svaka soba traži odraslog, pa soba ne može biti više od odraslih")
         return self
+
+    @property
+    def has_party(self) -> bool:
+        """Sastav za koji indeks nema cenu: sa decom ili sa zadatim brojem soba."""
+        return bool(self.child_ages) or self.rooms is not None
+
+    @property
+    def party_size(self) -> int:
+        return self.adults + len(self.child_ages)
 
     @property
     def has_destination(self) -> bool:
@@ -157,6 +177,10 @@ class BasePriceOut(ApiOut):
     per_person_amount: Decimal
     currency: str
     adults: int
+    #: Prazno kad putuju samo odrasli. Prosek po osobi deli i sa decom.
+    child_ages: list[int] = []
+    #: `AS_ADULT` kad je bar jedno dete računato po ceni za odraslog; `None` bez dece.
+    child_pricing: ChildPricing | None = None
     has_mandatory_surcharges: bool
 
 
@@ -219,7 +243,7 @@ class SearchResponse(ApiOut):
     #: Strane broje i istekle i popunjene.
     total_pages: int
     has_next: bool
-    #: Ponude koje odgovaraju filterima, ali nemaju cenu za traženi broj odraslih.
+    #: Ponude koje odgovaraju filterima, ali nemaju cenu za traženi sastav putnika.
     unpriced_offers: int
     #: Istekle i popunjene ponude iza aktivnih. Ponuda sa aktivnim terminom nije među njima.
     unavailable_offers: int

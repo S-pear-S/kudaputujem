@@ -71,6 +71,17 @@ class RateLimitError(ApiError):
         super().__init__(message)
 
 
+class SearchTooBroadError(ApiError):
+    """Pretraga sa decom preko granice računanja (docs/design/search-v2.md, 3.2). Približna
+    cena se ne daje."""
+
+    status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
+    code = "search_too_broad"
+
+    def __init__(self, message: str = "Izaberite odredište ili datum") -> None:
+        super().__init__(message)
+
+
 class QueryTimeoutError(ApiError):
     status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     code = "timeout"

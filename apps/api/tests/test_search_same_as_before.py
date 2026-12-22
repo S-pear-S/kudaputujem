@@ -201,7 +201,7 @@ def test_uzak_upit_daje_isto_sto_i_stari() -> None:
             counts["unavailable"],
         ), raw
         # Opcije prevoza ne dolaze iz ovog upita, pa se uporede samo polja reda.
-        old = [service._card(row, params.adults, card.transport_options)
+        old = [service._card(row, params, card.transport_options)
                for row, card in zip(rows, new.data, strict=True)]
         assert new.data == old, raw
         listed += len(rows)
@@ -209,3 +209,48 @@ def test_uzak_upit_daje_isto_sto_i_stari() -> None:
         several += sum(row["matching_departures"] > 1 for row in rows)
     # Skup zaista pokriva ono što se poredi.
     assert min(listed, unavailable, several) > 300
+
+
+# Cena koju solver daje ista je kao u indeksu iz `_RANDOM_SET`: soba za jednog po iznosu za jednog,
+# a broj takvih soba je broj odraslih.
+_PRICES = """
+    INSERT INTO price_option (departure_id, offer_id, room_code, capacity_adults, capacity_total,
+                              amount)
+    SELECT i.departure_id, i.offer_id, 'jednokrevetna', 1, 1, i.total_amount
+    FROM departure_price_index i JOIN offer o ON o.id = i.offer_id
+    WHERE o.external_id LIKE 'isto-%' AND i.pax = 1;
+
+    UPDATE departure_price_index i
+    SET plan = jsonb_build_array(
+        jsonb_build_object('room_code', 'jednokrevetna', 'room_name', NULL, 'count', i.pax)
+    )
+    FROM offer o WHERE o.id = i.offer_id AND o.external_id LIKE 'isto-%';
+"""
+
+
+@pytest.mark.database_owner
+def test_put_sa_solverom_daje_isto_sto_i_indeks(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pretraga sa decom prepisuje korake SQL-a u Python-u (search-v2.md, odeljak 4). Za odrasle
+    oba puta moraju da daju isti odgovor: isti zbir, iste ponude, termine, cene i redosled."""
+    from travelapi import db
+
+    with db.transaction() as conn:
+        conn.execute(_RANDOM_SET)
+        conn.execute(_PRICES)
+
+    compared = 0
+    for raw in _PARAMS:
+        params = SearchParams.model_validate(raw)
+        expected = service.search(params, _TODAY)
+        with monkeypatch.context() as patch:
+            patch.setattr(SearchParams, "has_party", property(lambda _: True))
+            found = service.search(params, _TODAY)
+        if params.adults == 8:
+            # Indeks nema cenu za 8, a prevoz sa decom računa sedište za jednog puta broj putnika.
+            for response in (expected, found):
+                for card in response.data:
+                    for option in card.transport_options:
+                        option.price = None
+        assert found == expected, raw
+        compared += len(found.data)
+    assert compared > 500

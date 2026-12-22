@@ -10,6 +10,10 @@ const QUERY_KEYS: Record<keyof SearchParams, true> = {
   dateFrom: true,
   dateTo: true,
   adults: true,
+  // Forma decu i sobe još ne šalje, ali link može da ih nosi. Prosleđuju se, jer bi bez njih
+  // stigla cena za pogrešan sastav putnika, bez ikakvog upozorenja.
+  childAges: true,
+  rooms: true,
   transportMode: true,
   transportType: true,
   boardType: true,
@@ -35,15 +39,10 @@ async function visitorHeaders(): Promise<HeadersInit> {
   return forwarded ? { 'X-Forwarded-For': forwarded } : {};
 }
 
-// Deca i sobe dolaze u M2. Forma ih ne šalje, ali stari link može da ih nosi.
-// Prosleđuju se da bi API vratio 422: bez njih bi stigla cena za pogrešan sastav putnika,
-// bez ikakvog upozorenja.
-const UNSUPPORTED_KEYS = ['childAges', 'rooms'];
-
 function buildSearchQuery(params: SearchParams): string {
   const q = new URLSearchParams();
   const values: Record<string, string | string[] | undefined> = params;
-  for (const key of [...Object.keys(QUERY_KEYS), ...UNSUPPORTED_KEYS]) {
+  for (const key of Object.keys(QUERY_KEYS)) {
     for (const value of [values[key] ?? []].flat()) {
       if (value !== '') q.append(key, value);
     }

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+import time
+from collections.abc import Iterator, Sequence
 from contextlib import ExitStack, contextmanager
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
+from itertools import groupby
 from threading import BoundedSemaphore
 from typing import Any
 
@@ -14,8 +16,11 @@ import psycopg
 from .. import db
 from ..click.service import CLICKS
 from ..config import settings
-from ..errors import NotFoundError, QueryTimeoutError
-from ..pricing.price_index import current_rate
+from ..errors import NotFoundError, QueryTimeoutError, SearchTooBroadError
+from ..pricing.exchange import Rate
+from ..pricing.occupancy import ChildPricing, OccupancySolver, Party
+from ..pricing.price_index import PRICE_OPTION_COLUMNS, current_rate, plan, price_option
+from . import party
 from .models import (
     AccommodationOut,
     AgencyOut,
@@ -50,14 +55,22 @@ _heavy_slots = BoundedSemaphore(_MAX_HEAVY)
 _MAX_BROAD = 3
 _broad_slots = BoundedSemaphore(_MAX_BROAD)
 
-# LEFT JOIN na indeks: termin bez cene za ovaj broj odraslih nema cenu, ali se ne gubi.
-FROM = """
+_solver = OccupancySolver()
+
+FROM_BASE = """
     FROM departure d
     JOIN offer o ON o.id = d.offer_id
     JOIN source s ON s.id = o.source_id
     JOIN agency a ON a.id = o.agency_id
+"""
+
+# LEFT JOIN na indeks: termin bez cene za ovaj broj odraslih nema cenu, ali se ne gubi.
+FROM = (
+    FROM_BASE
+    + """
     LEFT JOIN departure_price_index i ON i.departure_id = d.id AND i.pax = %(adults)s
 """
+)
 
 #: Ponuda i termin koji danas mogu da se kupe. Prošle termine isključuje pozivalac.
 VISIBLE = """
@@ -127,6 +140,17 @@ _SHOWN = f"""
     )
 """
 
+# Isti filteri, za sastav koji indeks ne nosi. Cenu i sve što od nje zavisi, i da li ponuda ima
+# aktivan termin, računa `party.py`, jer filter cene ide pre toga. Termin više od granice znači
+# preširoku pretragu, pa se čita jedan više.
+_PARTY_CANDIDATES = f"""
+    SELECT o.id, o.agency_id, o.accommodation_id, o.last_seen_at,
+           d.id AS departure_id, d.start_date, d.nights,
+           NOT {WITHOUT_TRANSPORT} AS transport_included, st.state
+    {FROM_BASE} {DEPARTURE_STATE} WHERE {{where}}
+    LIMIT %(candidate_limit)s
+"""
+
 HAS_MANDATORY_SURCHARGES = """
     EXISTS (
         SELECT 1 FROM surcharge x
@@ -189,6 +213,8 @@ def search(params: SearchParams, today: date, *, timeout: float | None = None) -
         accommodation = _requested_accommodation(conn, params)
         if accommodation is not None:
             params = params.model_copy(update={"accommodation_id": accommodation.id})
+        if params.has_party:
+            return _party_search(conn, params, today, root, accommodation)
         where, args = _filters(conn, params, today, root)
         shown = _SHOWN.format(where=where)
 
@@ -259,6 +285,7 @@ def search(params: SearchParams, today: date, *, timeout: float | None = None) -
                     if r["offer_is_active"] and not r["transport_included"]
                 ],
                 args,
+                params,
             )
 
     total: int = counts["priced"]
@@ -266,7 +293,7 @@ def search(params: SearchParams, today: date, *, timeout: float | None = None) -
     return SearchResponse(
         destination=root,
         accommodation=accommodation,
-        data=[_card(row, params.adults, options.get(row["departure_id"], [])) for row in rows],
+        data=[_card(row, params, options.get(row["departure_id"], [])) for row in rows],
         total=total,
         page=params.page,
         page_size=params.page_size,
@@ -277,12 +304,170 @@ def search(params: SearchParams, today: date, *, timeout: float | None = None) -
     )
 
 
+def _party_search(
+    conn: psycopg.Connection[db.Row],
+    params: SearchParams,
+    today: date,
+    root: DestinationOut | None,
+    accommodation: RequestedAccommodationOut | None,
+) -> SearchResponse:
+    """Pretraga sa decom ili brojem soba (docs/design/search-v2.md, odeljak 4)."""
+    where, args = _filters(conn, params, today, root, with_price=False)
+    limit = settings.search_party_max_candidates
+    rows = conn.execute(
+        _PARTY_CANDIDATES.format(where=where),  # nosec B608  # uslovi su konstante
+        {**args, "candidate_limit": limit + 1},
+    ).fetchall()
+    if len(rows) > limit:
+        raise SearchTooBroadError
+    candidates = _priced(conn, params, [party.Candidate.from_row(row) for row in rows])
+    candidates = party.within_price(
+        candidates,
+        None if params.price_min is None else _eur_to_rsd(conn, params.price_min),
+        None if params.price_max is None else _eur_to_rsd(conn, params.price_max),
+    )
+    candidates = party.drop_replaced_by_transport(party.shown_departures(candidates))
+    chosen = party.choose(candidates, params.sort_by, params.sort_dir)
+    totals = party.page(
+        chosen,
+        params.sort_by,
+        params.sort_dir,
+        params.page_size,
+        (params.page - 1) * params.page_size,
+    )
+
+    details = _card_details(conn, [c.candidate.departure_id for c in totals.page], args)
+    cards = [_party_row(c, details[c.candidate.departure_id]) for c in totals.page]
+    options: dict[int, list[TransportOptionOut]] = {}
+    if params.transport_mode is TransportMode.AGENCY:
+        options = _transport_options(
+            conn,
+            [
+                r["departure_id"]
+                for r in cards
+                if r["offer_is_active"] and not r["transport_included"]
+            ],
+            args,
+            params,
+        )
+
+    listed = totals.priced + totals.unavailable
+    return SearchResponse(
+        destination=root,
+        accommodation=accommodation,
+        data=[_card(row, params, options.get(row["departure_id"], [])) for row in cards],
+        total=totals.priced,
+        page=params.page,
+        page_size=params.page_size,
+        total_pages=-(-listed // params.page_size),
+        has_next=params.page * params.page_size < listed,
+        unpriced_offers=totals.matching - totals.priced,
+        unavailable_offers=totals.unavailable,
+    )
+
+
+def _priced(
+    conn: psycopg.Connection[db.Row], params: SearchParams, candidates: list[party.Candidate]
+) -> list[party.Candidate]:
+    """Cena svakog termina za traženi sastav, u RSD po kursu iz indeksa. Rad solvera ima
+    granicu: preko nje odgovor je 422, nikad deo rezultata."""
+    options = conn.execute(
+        f"""
+        SELECT p.departure_id, {PRICE_OPTION_COLUMNS}
+        FROM price_option p WHERE p.departure_id = ANY(%(ids)s)
+        ORDER BY p.departure_id, p.id
+        """,  # nosec B608  # umeće se samo konstanta
+        {"ids": [c.departure_id for c in candidates]},
+    ).fetchall()
+    by_departure = {
+        departure_id: [price_option(row) for row in group]
+        for departure_id, group in groupby(options, key=lambda row: row["departure_id"])
+    }
+
+    rates: dict[str, Rate | None] = {}
+    deadline = time.monotonic() + settings.search_party_max_solver_seconds
+    priced = []
+    for candidate in candidates:
+        prices = by_departure.get(candidate.departure_id, [])
+        solution = _solver.solve(
+            prices,
+            Party(
+                adults=params.adults,
+                child_ages=party.compress_ages(prices, params.child_ages),
+                rooms=params.rooms,
+            ),
+            candidate.nights,
+        )
+        if time.monotonic() >= deadline:
+            raise SearchTooBroadError
+        if solution is not None:
+            if solution.currency not in rates:
+                rates[solution.currency] = current_rate(conn, solution.currency)
+            rate = rates[solution.currency]
+            if rate is not None:
+                total_rsd = (solution.total * rate.rsd).quantize(_CENTS, rounding=ROUND_HALF_UP)
+                candidate = candidate.priced(solution, total_rsd)
+        priced.append(candidate)
+    return priced
+
+
+def _card_details(
+    conn: psycopg.Connection[db.Row], departure_ids: list[int], args: dict[str, Any]
+) -> dict[int, db.Row]:
+    """Podaci za prikaz, samo za termine na strani."""
+    rows = conn.execute(
+        f"""
+        SELECT d.id AS departure_id, o.title, o.slug, o.url, o.destination_id,
+               a.name AS agency_name, a.slug AS agency_slug,
+               d.end_date, d.transport_type, d.departure_place_raw,
+               COALESCE(d.board_type, o.board_type) AS board_type,
+               acc.name AS accommodation_name, acc.stars,
+               dest.name_sr AS destination_name, dest.slug AS destination_slug,
+               dest.country_code,
+               {HAS_MANDATORY_SURCHARGES.format(offer="o.id", departure="d.id")},
+               {CLICKS.format(offer="o.id")}
+        FROM departure d
+        JOIN offer o ON o.id = d.offer_id
+        JOIN agency a ON a.id = o.agency_id
+        LEFT JOIN accommodation acc ON acc.id = o.accommodation_id
+        LEFT JOIN destination dest ON dest.id = o.destination_id
+        WHERE d.id = ANY(%(departure_ids)s)
+        """,  # nosec B608  # umeću se samo konstante
+        {**args, "departure_ids": departure_ids},
+    ).fetchall()
+    return {row["departure_id"]: row for row in rows}
+
+
+def _party_row(chosen: party.Chosen, details: db.Row) -> dict[str, Any]:
+    """Isti ključevi kao red iz SQL pretrage, da `_card` radi za oba puta."""
+    c = chosen.candidate
+    assert c.solution is not None  # na strani su samo termini sa cenom
+    return {
+        **details,
+        "id": c.offer_id,
+        "last_seen_at": c.last_seen_at,
+        "start_date": c.start_date,
+        "nights": c.nights,
+        "state": c.state,
+        "offer_is_active": c.offer_is_active,
+        "transport_included": c.transport_included,
+        "matching_departures": chosen.matching_departures,
+        "total_amount": c.solution.total,
+        "currency": c.solution.currency,
+        "plan": plan(c.solution),
+        "child_pricing": c.solution.child_pricing,
+    }
+
+
 def _filters(
     conn: psycopg.Connection[db.Row],
     params: SearchParams,
     today: date,
     root: DestinationOut | None,
+    *,
+    with_price: bool = True,
 ) -> tuple[str, dict[str, Any]]:
+    """`with_price=False`: granice cene primenjuje pozivalac, jer cena nije u indeksu."""
     conditions = [
         _SHOWABLE,
         # Sam prevoz nije putovanje: izlazi samo uz ponudu smeštaja, kao njena opcija.
@@ -319,10 +504,10 @@ def _filters(
         conditions.append("d.nights <= %(nights_max)s")
         args["nights_max"] = params.nights_max
     # Poredi se isti iznos po kom se sortira. Termin bez cene ovde otpada, pa se i ne broji.
-    if params.price_min is not None:
+    if params.price_min is not None and with_price:
         conditions.append("i.total_rsd >= %(price_min)s")
         args["price_min"] = _eur_to_rsd(conn, params.price_min)
-    if params.price_max is not None:
+    if params.price_max is not None and with_price:
         conditions.append("i.total_rsd <= %(price_max)s")
         args["price_max"] = _eur_to_rsd(conn, params.price_max)
     if root is not None:
@@ -391,15 +576,23 @@ def _destination_subtree(conn: psycopg.Connection[db.Row], root_id: int) -> list
 
 
 def _transport_options(
-    conn: psycopg.Connection[db.Row], departure_ids: list[int], args: dict[str, Any]
+    conn: psycopg.Connection[db.Row],
+    departure_ids: list[int],
+    args: dict[str, Any],
+    params: SearchParams,
 ) -> dict[int, list[TransportOptionOut]]:
     """Prevoz drugih agencija za date termine, po `departure_id`.
 
     Pravilo i njegova ograničenja: docs/design/search-v1.md, odeljak 8. Iz svake ponude
     prevoza uzima se prvi polazak od noći pre početka do poslednjeg dana termina.
+
+    Sa decom ili brojem soba cena je zbir sedišta, po jedno za svakog putnika; broj soba na
+    prevoz ne utiče (search-v2.md, odeljak 4). Dete plaća sedište kao odrasli.
     """
     if not departure_ids:
         return {}
+    if params.has_party:
+        args = {**args, "adults": 1}
     rows = conn.execute(
         f"""
         WITH RECURSIVE shown AS (
@@ -446,8 +639,14 @@ def _transport_options(
     options: dict[int, list[TransportOptionOut]] = {}
     for row in rows:
         price = None
-        if row["total_amount"] is not None:
-            price = BasePriceOut(**price_fields(row, args["adults"]))
+        if row["total_amount"] is not None and params.has_party:
+            seats = {**row, "total_amount": row["total_amount"] * params.party_size}
+            child_pricing = ChildPricing.AS_ADULT if params.child_ages else None
+            price = BasePriceOut(
+                **price_fields(seats, params.adults, params.child_ages, child_pricing)
+            )
+        elif row["total_amount"] is not None:
+            price = BasePriceOut(**price_fields(row, params.adults))
         options.setdefault(row["for_departure_id"], []).append(
             TransportOptionOut(
                 offer_id=row["id"],
@@ -474,13 +673,22 @@ def departure_out(row: db.Row) -> DepartureOut:
     )
 
 
-def price_fields(row: db.Row, adults: int) -> dict[str, Any]:
+def price_fields(
+    row: db.Row,
+    adults: int,
+    child_ages: Sequence[int] = (),
+    child_pricing: ChildPricing | None = None,
+) -> dict[str, Any]:
+    """Prosek po osobi deli i sa decom (search-v2.md, 5.2)."""
     total: Decimal = row["total_amount"]
+    travelers = adults + len(child_ages)
     return {
         "total_amount": total,
-        "per_person_amount": (total / adults).quantize(_CENTS, rounding=ROUND_HALF_UP),
+        "per_person_amount": (total / travelers).quantize(_CENTS, rounding=ROUND_HALF_UP),
         "currency": row["currency"],
         "adults": adults,
+        "child_ages": list(child_ages),
+        "child_pricing": child_pricing,
         "has_mandatory_surcharges": row["has_mandatory_surcharges"],
     }
 
@@ -502,11 +710,21 @@ def destination_out(row: db.Row) -> DestinationOut | None:
     )
 
 
-def price_out(row: db.Row, adults: int) -> PriceOut:
-    return PriceOut(**price_fields(row, adults), rooms=[RoomOut(**room) for room in row["plan"]])
+def price_out(
+    row: db.Row,
+    adults: int,
+    child_ages: Sequence[int] = (),
+    child_pricing: ChildPricing | None = None,
+) -> PriceOut:
+    return PriceOut(
+        **price_fields(row, adults, child_ages, child_pricing),
+        rooms=[RoomOut(**room) for room in row["plan"]],
+    )
 
 
-def _card(row: db.Row, adults: int, transport_options: list[TransportOptionOut]) -> OfferCard:
+def _card(
+    row: db.Row, params: SearchParams, transport_options: list[TransportOptionOut]
+) -> OfferCard:
     return OfferCard(
         offer_id=row["id"],
         title=row["title"],
@@ -519,7 +737,7 @@ def _card(row: db.Row, adults: int, transport_options: list[TransportOptionOut])
         destination=destination_out(row),
         departure=departure_out(row),
         matching_departures=row["matching_departures"],
-        price=price_out(row, adults),
+        price=price_out(row, params.adults, params.child_ages, row.get("child_pricing")),
         clicks=row["clicks"],
         transport_included=row["transport_included"],
         transport_options=transport_options,

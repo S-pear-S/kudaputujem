@@ -175,6 +175,7 @@ describe('strana poređenja', () => {
           perPersonAmount: '166.67',
           currency: 'EUR',
           adults: 2,
+          childAges: [],
           hasMandatorySurcharges: true,
           rooms: [{ roomCode: '1/2', roomName: 'Studio', count: 1 }],
         },

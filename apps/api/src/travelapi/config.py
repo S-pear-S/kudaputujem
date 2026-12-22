@@ -103,6 +103,9 @@ class Settings(BaseSettings):
     search_default_page_size: int = 20
     search_max_page_size: int = 100
     search_max_staleness_hours: int = 96
+    # Granica računanja za pretragu sa decom ili brojem soba (search-v2.md, 3.2). Preko nje 422.
+    search_party_max_candidates: int = 5000
+    search_party_max_solver_seconds: float = 2
 
     # Koliko dana se istekao i popunjen termin još prikazuje (docs/decisions/0006, tačka 5).
     expired_shown_days: int = 7
