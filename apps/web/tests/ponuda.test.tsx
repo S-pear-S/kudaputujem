@@ -2,7 +2,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PonudaPage from '@/app/ponuda/[idSlug]/page';
 import type { OfferDetail, Surcharge } from '@/lib/types';
-import { departure, detail, other, roomPrice } from './fixtures';
+import { bus, departure, detail, other, roomPrice } from './fixtures';
 
 const fetchMock = vi.fn();
 
@@ -257,6 +257,28 @@ describe('isti smeštaj kod drugih agencija', () => {
   it('ponuda bez smeštaja nema ovaj odeljak', async () => {
     await open(detail({ sameAccommodation: null }));
     expect(screen.queryByRole('heading', { name: HEADING })).toBeNull();
+  });
+});
+
+describe('prevoz drugih agencija', () => {
+  const HEADING = 'Prevoz drugih agencija (kupuje se posebno)';
+
+  it('stoji uz termin bez prevoza, sa cenom i linkom na prevoznika', async () => {
+    const alone = departure({ transportIncluded: false, transportOptions: [bus()] });
+    await open(detail({ departures: [alone, departure({ departureId: 11 })] }));
+    const shown = within(term(10));
+    expect(shown.getByRole('heading', { level: 4, name: HEADING })).toBeTruthy();
+    expect(term(10).textContent).toMatch(/Prevoz nije u ceni/);
+    expect(term(10).textContent).toMatch(/Druga agencija · polazak 30\. jun 2099\., Beograd/);
+    expect(term(10).textContent).toMatch(/Beograd120\s€/);
+    const link = shown.getByRole('link', { name: 'Na sajt: Druga agencija, prevoz' });
+    expect(link.getAttribute('href')).toBe('http://localhost:8080/go/20');
+    expect(within(term(11)).queryByText(HEADING)).toBeNull();
+  });
+
+  it('bez ponuda prevoza nema ni naslova', async () => {
+    await open(detail({ departures: [departure({ transportIncluded: false })] }));
+    expect(screen.queryByText(HEADING)).toBeNull();
   });
 });
 

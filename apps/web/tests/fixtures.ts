@@ -132,6 +132,7 @@ export function departure(changes: Partial<OfferDeparture> = {}): OfferDeparture
     estimate: offer().price,
     prices: [roomPrice()],
     surcharges: [],
+    transportOptions: [],
     ...changes,
   };
 }

@@ -4,6 +4,7 @@ import Clicks from '@/components/Clicks';
 import CompareToggle from '@/components/CompareToggle';
 import SameAccommodation from '@/components/SameAccommodation';
 import SiteLink from '@/components/SiteLink';
+import TransportOptions from '@/components/TransportOptions';
 import type { OfferDeparture, OfferDetail, RoomPrice, Surcharge } from '@/lib/types';
 import { compareId } from '@/lib/compare';
 import {
@@ -239,6 +240,12 @@ function Departure({
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {departure.transportOptions.length > 0 && (
+        <div>
+          <TransportOptions options={departure.transportOptions} heading="h4" />
         </div>
       )}
 

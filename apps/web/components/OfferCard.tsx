@@ -3,7 +3,8 @@ import Clicks from '@/components/Clicks';
 import CompareLink from '@/components/CompareLink';
 import CompareToggle from '@/components/CompareToggle';
 import SiteLink from '@/components/SiteLink';
-import type { OfferCard as OfferCardType, TransportMode, TransportOption } from '@/lib/types';
+import TransportOptions from '@/components/TransportOptions';
+import type { OfferCard as OfferCardType, TransportMode } from '@/lib/types';
 import { compareId } from '@/lib/compare';
 import {
   BOARD_LABEL,
@@ -146,52 +147,12 @@ export default function OfferCard({ offer, transportMode }: Props) {
       {!stateLabel && transportMode === 'AGENCY' && !offer.transportIncluded && (
         <div className="mt-4 pt-3 border-t border-slate-100">
           {offer.transportOptions.length > 0 ? (
-            <>
-              <h3 className="text-xs font-medium text-slate-500 mb-2">
-                Prevoz drugih agencija (kupuje se posebno)
-              </h3>
-              <ul className="space-y-2">
-                {offer.transportOptions.map((option) => (
-                  <TransportRow key={option.offerId} option={option} />
-                ))}
-              </ul>
-            </>
+            <TransportOptions options={offer.transportOptions} heading="h3" />
           ) : (
             <p className="text-sm text-slate-500">Prevoz nije u ponudi, putujete samostalno</p>
           )}
         </div>
       )}
     </article>
-  );
-}
-
-function TransportRow({ option }: { option: TransportOption }) {
-  const { agency, departure, price } = option;
-  return (
-    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm text-slate-600">
-      <span>
-        {TRANSPORT_ICON[departure.transportType]} {agency.name}
-        <span className="text-slate-400"> · </span>
-        polazak {formatDate(departure.startDate)}
-        {departure.departurePlaceRaw && `, ${departure.departurePlaceRaw}`}
-      </span>
-      <span className="flex items-center gap-3">
-        <span className="font-medium text-slate-900">
-          {price ? (
-            <>
-              {formatPrice(price.totalAmount, price.currency)}
-              {price.hasMandatorySurcharges && ' + doplate'}
-            </>
-          ) : (
-            'cena na upit'
-          )}
-        </span>
-        <SiteLink
-          url={option.url}
-          departureId={departure.departureId}
-          label={`Na sajt: ${agency.name}, prevoz`}
-        />
-      </span>
-    </li>
   );
 }
