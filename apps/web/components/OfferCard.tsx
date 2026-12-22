@@ -18,6 +18,9 @@ import {
   relativeTime,
 } from '@/lib/utils';
 
+// Tekst je odluka vlasnika (docs/design/search-v2.md, odeljak 9, tačka 2).
+const CHILD_AS_ADULT = 'Dete računato po ceni za odraslog; kod agencije može biti niža';
+
 interface Props {
   offer: OfferCardType;
   transportMode: TransportMode;
@@ -27,6 +30,7 @@ interface Props {
  * detalje, a kupuje se na sajtu agencije. */
 export default function OfferCard({ offer, transportMode }: Props) {
   const { accommodation, destination, departure, price, agency } = offer;
+  const children = price.childAges.length;
   const board = BOARD_LABEL[departure.boardType];
   const stateLabel = STATE_LABEL[offer.state];
 
@@ -111,8 +115,12 @@ export default function OfferCard({ offer, transportMode }: Props) {
           </p>
           <p className="text-xs text-slate-400">
             Procena za {price.adults} {price.adults === 1 ? 'odraslog' : 'odraslih'}
+            {children > 0 && ` i ${children} ${plural(children, 'dete', 'deteta', 'dece')}`}
             {!stateLabel && ', konačnu cenu potvrđuje agencija'}
           </p>
+          {price.childPricing === 'AS_ADULT' && (
+            <p className="text-xs text-slate-500">{CHILD_AS_ADULT}</p>
+          )}
           <div className="pt-2">
             <SiteLink
               url={offer.url}

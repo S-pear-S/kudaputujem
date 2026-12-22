@@ -130,3 +130,23 @@ describe('istekla i popunjena ponuda', () => {
     expect(screen.getByText(/konačnu cenu potvrđuje agencija/)).toBeTruthy();
   });
 });
+
+describe('procena sa decom (link sa childAges)', () => {
+  it('kaže da su u ceni i deca, i kad je dete po ceni za odraslog', () => {
+    const base = offer();
+    const price = { ...base.price, adults: 2, childAges: [5], childPricing: 'AS_ADULT' as const };
+    render(<OfferCard offer={{ ...base, price }} transportMode="AGENCY" />);
+    expect(screen.getByText(/Procena za 2 odraslih i 1 dete/)).toBeTruthy();
+    expect(
+      screen.getByText('Dete računato po ceni za odraslog; kod agencije može biti niža'),
+    ).toBeTruthy();
+  });
+
+  it('cena za decu od agencije je bez napomene', () => {
+    const base = offer();
+    const price = { ...base.price, childAges: [3, 9], childPricing: 'PRICE_LIST' as const };
+    render(<OfferCard offer={{ ...base, price }} transportMode="AGENCY" />);
+    expect(screen.getByText(/Procena za 2 odraslih i 2 deteta/)).toBeTruthy();
+    expect(screen.queryByText(/po ceni za odraslog/)).toBeNull();
+  });
+});
