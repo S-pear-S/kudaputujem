@@ -4,10 +4,11 @@
 # Samo neki koraci: sh scripts/check.sh ruff_api tsc (imena su u STEPS).
 #
 # Koraci idu jedan po jedan: pytest i security.sh ne smeju da dele bazu i Docker sa drugim.
-# Trazi pokrenutu test bazu (docker compose --profile test up -d postgres-test) i Docker.
+# Trazi pokrenutu test bazu (docker compose --profile test up -d postgres-test), Docker i slobodne
+# portove 8099 i 3055 (dimni test).
 # Ispis je OK ili PAO po koraku, uz kraj izlaza koraka koji je pao; izlazni kod je 1 ako ista padne.
 
-STEPS="pytest api_types ruff_scrapers ruff_api mypy lint_imports vitest eslint tsc build budget security"
+STEPS="pytest api_types ruff_scrapers ruff_api mypy lint_imports vitest eslint tsc build budget smoke security"
 
 cd "$(dirname "$0")/.." || exit 1
 root=$(pwd)
@@ -17,14 +18,18 @@ work=$(mktemp -d) || exit 1
 trap 'rm -rf "$work"' EXIT
 
 pytest_() { python -m pytest -q; }
-# Tipovi weba prema semi API-ja. Test je i u pytest koraku, ali tamo se preskace bez node-a ili
-# `npm install`; ovde preskok znaci da nista nije provereno, pa je PAO.
-api_types() {
-    python -m pytest -q -rs apps/api/tests/test_web_types.py > "$work/api_types.out" 2>&1
+# Preskocen test nista nije proverio, pa je u svom koraku PAO.
+strict_pytest() {
+    python -m pytest -q -rs "$@" > "$work/strict.out" 2>&1
     code=$?
-    cat "$work/api_types.out"
-    [ $code = 0 ] && ! grep -qi skipped "$work/api_types.out"
+    cat "$work/strict.out"
+    [ $code = 0 ] && ! grep -qi skipped "$work/strict.out"
 }
+# Tipovi weba prema semi API-ja. Test je i u pytest koraku, ali tamo se preskace bez node-a ili
+# `npm install`.
+api_types() { strict_pytest apps/api/tests/test_web_types.py; }
+# API (8099) i `next start` (3055) zajedno nad test bazom; trazi izgradnju iz koraka build.
+smoke() { (export SMOKE_WEB=1 && strict_pytest apps/api/tests/test_smoke_web.py); }
 ruff_scrapers() { (cd apps/scrapers && ruff check .); }
 ruff_api() { (cd apps/api && ruff check migrations src/travelapi tests); }
 mypy_() {
@@ -51,10 +56,10 @@ failed=0
 for name in $steps; do
     run=$name
     case $name in pytest | mypy) run=${name}_ ;; esac
-    # Budzet meri izgradnju, pa bez uspesne izgradnje nema sta da meri.
-    if [ "$name" = budget ] && [ -f "$work/build.failed" ]; then
+    # Budzet i dimni test rade nad izgradnjom, pa bez uspesne izgradnje nemaju sta da provere.
+    if { [ "$name" = budget ] || [ "$name" = smoke ]; } && [ -f "$work/build.failed" ]; then
         failed=1
-        echo "PAO  budget (izgradnja nije uspela)"
+        echo "PAO  $name (izgradnja nije uspela)"
         continue
     fi
     if "$run" > "$work/$name.log" 2>&1; then
