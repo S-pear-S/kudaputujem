@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build --turbopack",
+    "budget": "node scripts/page-budget.ts",
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
