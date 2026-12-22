@@ -14,11 +14,11 @@ termin bez prevoza; popunjen, istekao i termin sa prevozom ga imaju praznog. Por
 
 | # | Funkcija | Zavisi od | Veličina | Talas | |
 |---|---|---|---|---|---|
-| A1 | `GET /api/offers/{id}`: ponuda, svi termini, cene, doplate, prevoz | ništa | 3 | 1 | [TEH] |
-| A2 | Stranica `/ponuda/{id}-{slug}` sa sadržajem ispod | A1 | 3 | 1 | [0006] |
-| A3 | Ponuda koje više nema, ili čiji je izvor isključen | A2 | 1 | 1 | [0006] |
-| A4 | Prevoz drugih agencija po terminu (pravilo iz `search-v1.md`, odeljak 8) | A2 | 1 | 2 | [TEH] |
-| A5 | Istekle i popunjene ponude: oznaka 7 i 30 dana, u rezultatima i na detaljima (odeljak 1.1) | A3 | 4 | 2 | [0006] |
+| A1 | `GET /api/offers/{id}`: ponuda, svi termini, cene, doplate, prevoz; urađeno (`apps/api/src/travelapi/offer/`, `tests/test_offer_detail.py`) | ništa | 3 | 1 | [TEH] |
+| A2 | Stranica `/ponuda/{id}-{slug}` sa sadržajem ispod; urađeno (`apps/web/app/ponuda/[idSlug]/`, `tests/ponuda.test.tsx`) | A1 | 3 | 1 | [0006] |
+| A3 | Ponuda koje više nema, ili čiji je izvor isključen; urađeno (isto mesto kao A2) | A2 | 1 | 1 | [0006] |
+| A4 | Prevoz drugih agencija po terminu (pravilo iz `search-v1.md`, odeljak 8); urađeno (zadatak 087) | A2 | 1 | 2 | [TEH] |
+| A5 | Istekle i popunjene ponude: oznaka 7 i 30 dana, u rezultatima i na detaljima (odeljak 1.1); urađeno (zadatak 054) | A3 | 4 | 2 | [0006] |
 
 **Šta prikazuje:**
 
@@ -93,16 +93,16 @@ prikazuje, a praznina se nikad ne tumači kao "nije uključeno".
 
 | # | Funkcija | Zavisi od | Veličina | Talas | |
 |---|---|---|---|---|---|
-| C1 | Strana imena u predlozima, preko tabele aliasa | ništa | 1 | 1 | [TEH] |
-| C2 | Tolerancija na greške u kucanju (`pg_trgm`) | C1 | 1 | 1 | [TEH] |
-| C3 | "Da li ste mislili: Halkidiki?" kad nema tačnog pogotka | C2 | 1 | 1 | [VLASNIK] |
-| C4 | Broj ponuda uz predlog, i oznaka mesta bez ponuda | C1 | 1 | 2 | [0006] |
+| C1 | Strana imena u predlozima, preko tabele aliasa; urađeno (`geo/suggest.py`) | ništa | 1 | 1 | [TEH] |
+| C2 | Tolerancija na greške u kucanju (`pg_trgm`); urađeno (`geo/suggest.py`) | C1 | 1 | 1 | [TEH] |
+| C3 | "Da li ste mislili: Halkidiki?" kad nema tačnog pogotka; urađeno (`geo/suggest.py`) | C2 | 1 | 1 | [VLASNIK] |
+| C4 | Broj ponuda uz predlog, i oznaka mesta bez ponuda; urađeno (`activeOffers` iz `geo/suggest.py`, oznaka u `components/DestinationInput.tsx`; `tests/test_destinations.py`, `SearchForm.test.tsx`) | C1 | 1 | 2 | [0006] |
 | C5 | Prazan rezultat predlaže širi upit | ništa | 2 | 2 | [VLASNIK] |
 | C6 | Filteri usluga i tip prevoza (API ih već prima); urađeno, na stranici rezultata | ništa | 1 | 1 | [0006] |
 | C7 | Filter cene, od i do; urađeno, i za sastav sa decom i sobama (ukupna cena sastava, u izabranoj valuti; zadatak 091) | M2, za sastave sa decom | 2 | 2 | [0006] |
 | C8 | Filter zvezdica | adapteri koji čitaju zvezdice | 1 + po adapteru | 3 | [0006] |
 | C9 | Filter broja noći; urađeno (polja "Noćenja od/do" u filterima, `nightsMin`/`nightsMax` u API-ju) | ništa | 1 | 2 | [0006] |
-| C10 | Deca i broj soba | `search-v2.md` | po tom dokumentu | M2 | [0006] |
+| C10 | Deca i broj soba; urađeno u API-ju, formi, detaljima i poređenju (zadatak 089, `search-v2.md`); otvoren je korak 4, pravilo za decu za svaki uključen izvor | `search-v2.md` | po tom dokumentu | M2 | [0006] |
 | C11 | Pretraga po imenu smeštaja; urađeno | B1 | 2 | 3 | [0006] |
 
 **C1, C2 i C3 su urađeni** (`apps/api/src/travelapi/geo/suggest.py`). Gledaju se samo aliasi koji važe za sve izvore.
@@ -139,7 +139,7 @@ tražilo objašnjenje po čemu.
 | # | Funkcija | Zavisi od | Veličina | Talas | |
 |---|---|---|---|---|---|
 | D1 | Stranice 404 i 500 na srpskom, sa povratkom na pretragu; urađeno | ništa | 1 | 1 | [VLASNIK] |
-| D2 | Alat za testove weba i prvi testovi (forma, red rezultata, greške) | ništa | 2 | 1 | [TEH] |
+| D2 | Alat za testove weba i prvi testovi (forma, red rezultata, greške); urađeno (Vitest, `apps/web/vitest.config.mts`, `apps/web/tests/`) | ništa | 2 | 1 | [TEH] |
 | D3 | Praćenje grešaka: web i API, bez ličnih podataka u zapisu | hosting | 2 | 4 | [TEH] |
 | D4 | Ograničenje zahteva po posetiocu. Danas SSR deli jednu adresu za ceo sajt | hosting | 1 | 4 | [TEH] |
 | D5 | Provera da sajt i API rade, sa uzbunom | hosting, kanal uzbune | 1 | 4 | [TEH] |
@@ -149,7 +149,7 @@ tražilo objašnjenje po čemu.
 | # | Funkcija | Zavisi od | Veličina | Talas | |
 |---|---|---|---|---|---|
 | E1 | Naslov i opis po stranici; urađeno | A2 | 1 | 2 | [VLASNIK] |
-| E2 | Stranice odredišta (`/destinacija/{slug}`) sa ponudama | ništa | 3 | 2 | [VLASNIK] |
+| E2 | Stranice odredišta (`/destinacija/{slug}`) sa ponudama; nije urađeno: rute nema, mapa sajta i linkovi vode na `/pretraga?destinationSlug=...`; čeka odluku (U2 u `uzori-v1.md`) | ništa | 3 | 2 | [VLASNIK] |
 | E3 | `robots.txt` i `sitemap.xml` (odredišta i aktivne ponude); urađeno, uključuje se sa `SITE_URL` | E2, domen | 1 | 4 | [TEH] |
 | E4 | Kanonski linkovi; `noindex` za praznu pretragu i za nestale ponude; urađeno | E2, domen | 1 | 4 | [TEH] |
 | E5 | Strukturirani podaci: putanja i organizacija; cena samo ako je ista kao na strani; urađeno (`lib/structuredData.ts`, JSON-LD na ponudi i pretrazi samo uz `SITE_URL`; raspon cena iz važećih termina, isti iznosi i valuta kao na strani, `dateModified` je poslednje viđenje kod agencije) | A2, E2 | 1 | 4 | [TEH] |
