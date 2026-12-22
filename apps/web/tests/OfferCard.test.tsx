@@ -148,5 +148,22 @@ describe('procena sa decom (link sa childAges)', () => {
     render(<OfferCard offer={{ ...base, price }} transportMode="AGENCY" />);
     expect(screen.getByText(/Procena za 2 odraslih i 2 deteta/)).toBeTruthy();
     expect(screen.queryByText(/po ceni za odraslog/)).toBeNull();
+    expect(screen.queryByText(/dan povratka/)).toBeNull();
+  });
+
+  it('kod agencije koja uzrast računa na dan povratka kaže zašto dete može biti starije', () => {
+    const base = offer();
+    const price = {
+      ...base.price,
+      childAges: [11],
+      childPricing: 'AS_ADULT' as const,
+      childAgeOn: 'RETURN' as const,
+    };
+    render(<OfferCard offer={{ ...base, price }} transportMode="AGENCY" />);
+    expect(
+      screen.getByText(
+        'Agencija računa uzrast na dan povratka: dete koje tokom boravka puni godine računato je kao starije',
+      ),
+    ).toBeTruthy();
   });
 });

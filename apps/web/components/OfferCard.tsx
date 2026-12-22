@@ -20,6 +20,9 @@ import {
 
 // Tekst je odluka vlasnika (docs/design/search-v2.md, odeljak 9, tačka 2).
 const CHILD_AS_ADULT = 'Dete računato po ceni za odraslog; kod agencije može biti niža';
+// Uzrast iz pretrage važi na dan polaska (ADR 0006, tačke 3 i 32).
+const AGE_ON_RETURN =
+  'Agencija računa uzrast na dan povratka: dete koje tokom boravka puni godine računato je kao starije';
 
 interface Props {
   offer: OfferCardType;
@@ -120,6 +123,9 @@ export default function OfferCard({ offer, transportMode }: Props) {
           </p>
           {price.childPricing === 'AS_ADULT' && (
             <p className="text-xs text-slate-500">{CHILD_AS_ADULT}</p>
+          )}
+          {price.childAgeOn === 'RETURN' && (
+            <p className="text-xs text-slate-500">{AGE_ON_RETURN}</p>
           )}
           <div className="pt-2">
             <SiteLink
