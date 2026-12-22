@@ -4,6 +4,7 @@ import { Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
 import { currentIds } from '@/lib/compare';
+import { requestedCurrency } from '@/lib/currency';
 import { TRANSPORT_MODES, oneOf, refinementsOf } from '@/lib/refinements';
 import type { SearchParams, TransportMode } from '@/lib/types';
 import DestinationInput, { type DestinationValue } from './DestinationInput';
@@ -65,6 +66,9 @@ export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName 
     params.set('transportMode', transportMode);
     const ids = currentIds();
     if (ids) params.set('ids', ids);
+    // Valuta izabrana u podnožju važi i za novu pretragu, i sa početne strane.
+    const currency = requestedCurrency(new URLSearchParams(window.location.search).get('currency'));
+    if (currency) params.set('currency', currency);
     router.push(`/pretraga?${params.toString()}`);
   }
 

@@ -6,7 +6,7 @@ import PorediPage from '@/app/poredi/page';
 import PretragaPage from '@/app/pretraga/page';
 import { carry, idsIn, selectedIn } from '@/lib/compare';
 import type { ComparedItem } from '@/lib/types';
-import { compared, departure, detail, offer, other, results } from './fixtures';
+import { RATE, compared, departure, detail, offer, other, results } from './fixtures';
 
 const fetchMock = vi.fn();
 
@@ -140,7 +140,7 @@ it('sa detalja se bira termin, a izbor ostaje i na povratku', async () => {
 describe('strana poređenja', () => {
   async function open(address: string, data: ComparedItem[] = []) {
     goTo(address);
-    answer({ data });
+    answer({ data, exchangeRate: RATE });
     render(await PorediPage({ searchParams: Promise.resolve(params()) }));
   }
   const row = (name: string) =>
@@ -174,6 +174,8 @@ describe('strana poređenja', () => {
           totalAmount: '333.33',
           perPersonAmount: '166.67',
           currency: 'EUR',
+          agencyTotalAmount: '333.33',
+          agencyCurrency: 'EUR',
           adults: 2,
           childAges: [],
           hasMandatorySurcharges: true,

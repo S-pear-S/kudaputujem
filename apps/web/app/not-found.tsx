@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import CurrencyLink from '@/components/CurrencyLink';
 
 export const metadata: Metadata = { title: 'Strana ne postoji' };
 
@@ -8,9 +8,9 @@ export default function NotFound() {
     <div className="max-w-4xl mx-auto px-4 py-8 text-sm text-slate-600">
       <h1 className="text-xl font-bold text-slate-900 mb-2">Ova strana ne postoji</h1>
       <p className="mb-4">Adresa nije ispravna, ili je strana uklonjena.</p>
-      <Link href="/pretraga" className="text-blue-600 font-medium">
+      <CurrencyLink href="/pretraga" className="text-blue-600 font-medium">
         Pretraži ponude
-      </Link>
+      </CurrencyLink>
     </div>
   );
 }

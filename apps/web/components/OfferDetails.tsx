@@ -1,5 +1,5 @@
 import { Clock, Star } from 'lucide-react';
-import Link from 'next/link';
+import CurrencyLink from '@/components/CurrencyLink';
 import Clicks from '@/components/Clicks';
 import CompareToggle from '@/components/CompareToggle';
 import SameAccommodation from '@/components/SameAccommodation';
@@ -89,12 +89,12 @@ export default function OfferDetails({
         <div role="status" className="border border-slate-200 rounded-xl p-6">
           <p className="font-semibold text-slate-900 mb-1">{notice[0]}</p>
           <p className="mb-2">{notice[1]}</p>
-          <Link
+          <CurrencyLink
             href={destination ? `/pretraga?destinationSlug=${destination.slug}` : '/pretraga'}
             className="text-blue-600 font-medium"
           >
             {destination ? `Pretraži: ${destination.nameSr}` : 'Pretraži ostale ponude'}
-          </Link>
+          </CurrencyLink>
         </div>
       )}
 
@@ -199,6 +199,11 @@ function Departure({
                 )}
               </p>
               <p>{formatPrice(estimate.perPersonAmount, estimate.currency)} po osobi</p>
+              {estimate.agencyCurrency !== estimate.currency && (
+                <p className="text-xs text-slate-500">
+                  Kod agencije: {formatPrice(estimate.agencyTotalAmount, estimate.agencyCurrency)}
+                </p>
+              )}
               <p className="text-xs text-slate-500">
                 Procena za {estimate.adults} {estimate.adults === 1 ? 'odraslog' : 'odraslih'}
               </p>

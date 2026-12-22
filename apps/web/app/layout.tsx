@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Geist } from 'next/font/google';
-import Link from 'next/link';
+import CurrencyLink from '@/components/CurrencyLink';
+import CurrencySelector from '@/components/CurrencySelector';
 import './globals.css';
 
 const geist = Geist({ subsets: ['latin'], variable: '--font-geist-sans' });
@@ -29,11 +30,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className={`${geist.variable} min-h-screen flex flex-col bg-white`}>
         <header className="border-b border-slate-200 bg-white sticky top-0 z-40">
           <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between">
-            <Link href="/" className="text-blue-600 font-bold text-lg tracking-tight">
+            <CurrencyLink href="/" className="text-blue-600 font-bold text-lg tracking-tight">
               Kuda putujem
-            </Link>
+            </CurrencyLink>
             <nav className="text-sm text-slate-500 hidden sm:flex gap-6">
-              <Link href="/pretraga" className="hover:text-slate-900">Pretraga</Link>
+              <CurrencyLink href="/pretraga" className="hover:text-slate-900">
+                Pretraga
+              </CurrencyLink>
             </nav>
           </div>
         </header>
@@ -45,6 +48,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <p className="mt-1">
             Cene su informativnog karaktera. Konačnu cenu potvrđuje agencija.
           </p>
+          <div className="mt-3">
+            <CurrencySelector />
+          </div>
         </footer>
       </body>
     </html>

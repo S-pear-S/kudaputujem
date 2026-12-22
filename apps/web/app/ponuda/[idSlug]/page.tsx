@@ -3,13 +3,20 @@ import { notFound } from 'next/navigation';
 import CompareBar from '@/components/CompareBar';
 import CompareLink from '@/components/CompareLink';
 import OfferDetails from '@/components/OfferDetails';
+import RateNote from '@/components/RateNote';
 import { fetchOffer, type OfferOutcome } from '@/lib/api';
+import { requestedCurrency } from '@/lib/currency';
 import { NO_INDEX, canonical, offerPath } from '@/lib/seo';
+import type { OfferDetail } from '@/lib/types';
 import { matching } from '@/lib/utils';
 
 type PageProps = {
   params: Promise<{ idSlug: string }>;
-  searchParams: Promise<{ adults?: string | string[]; departureId?: string | string[] }>;
+  searchParams: Promise<{
+    adults?: string | string[];
+    departureId?: string | string[];
+    currency?: string | string[];
+  }>;
 };
 
 function selectedDeparture(value: string | string[] | undefined): string | undefined {
@@ -25,6 +32,7 @@ async function load({ params, searchParams }: PageProps): Promise<OfferOutcome> 
   const outcome = await fetchOffer(id, {
     adults: matching(query.adults, /^[1-8]$/),
     departureId: selectedDeparture(query.departureId),
+    currency: requestedCurrency(query.currency),
   });
   if (!outcome.ok && (outcome.status === 404 || outcome.status === 422)) notFound();
   return outcome;
@@ -46,6 +54,14 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
   };
 }
 
+/** Napomena o kursu stoji samo uz cene. */
+function hasPrice(offer: OfferDetail): boolean {
+  return (
+    offer.departures.some((d) => d.estimate !== null) ||
+    (offer.sameAccommodation?.offers.some((o) => o.price !== null) ?? false)
+  );
+}
+
 export default async function PonudaPage(props: PageProps) {
   const outcome = await load(props);
   const { departureId } = await props.searchParams;
@@ -58,10 +74,14 @@ export default async function PonudaPage(props: PageProps) {
         </CompareLink>
       </p>
       {outcome.ok ? (
-        <OfferDetails
-          offer={outcome.offer}
-          selectedId={selectedDeparture(departureId)}
-        />
+        <>
+          <OfferDetails offer={outcome.offer} selectedId={selectedDeparture(departureId)} />
+          {hasPrice(outcome.offer) && (
+            <div className="mt-6">
+              <RateNote rate={outcome.offer.exchangeRate} />
+            </div>
+          )}
+        </>
       ) : (
         <div
           role="alert"

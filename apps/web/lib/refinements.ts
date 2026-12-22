@@ -68,7 +68,7 @@ export const FILTER_KEYS = [
 
 const isNumber = (value: string) => value !== '' && Number(value) >= 0;
 
-/** Ispravno sortiranje i filteri iz adrese, za novu pretragu. */
+/** Ispravno sortiranje, filteri i valuta iz adrese, za novu pretragu. */
 export function refinementsOf(params: SearchParams): Record<string, string> {
   const { priceMin, priceMax, nightsMin, nightsMax } = params;
   const sort = sortOf(params);
@@ -79,6 +79,8 @@ export function refinementsOf(params: SearchParams): Record<string, string> {
       params.transportMode === 'OWN' ? null : oneOf(TRANSPORT_TYPES, params.transportType, null),
     sortBy: sort === SORTS[0] ? null : sort.sortBy,
     sortDir: sort === SORTS[0] ? null : sort.sortDir,
+    // Granice cene važe u izabranoj valuti, pa ona ide uz njih.
+    currency: params.currency === 'RSD' ? 'RSD' : null,
   };
   for (const [key, value] of Object.entries({ priceMin, priceMax, nightsMin, nightsMax })) {
     kept[key] = typeof value === 'string' && isNumber(value) ? value : null;

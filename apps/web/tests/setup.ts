@@ -26,6 +26,7 @@ function useSearchParams(): URLSearchParams {
 }
 vi.mock('next/navigation', () => ({
   useSearchParams,
+  usePathname: () => window.location.pathname,
   useRouter: () => ({ push: () => {} }),
   notFound: () => {
     throw new Error('NOT_FOUND');

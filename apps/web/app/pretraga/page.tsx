@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import CompareBar from '@/components/CompareBar';
 import CompareLink from '@/components/CompareLink';
 import OfferCard from '@/components/OfferCard';
+import RateNote from '@/components/RateNote';
 import ResultControls from '@/components/ResultControls';
 import SearchError from '@/components/SearchError';
 import SearchForm from '@/components/SearchForm';
@@ -150,6 +151,9 @@ function Results({
         Prikazane su ponude viđene na sajtovima agencija u poslednjih 96 sati, a istekle i popunjene
         su označene. Doplate nisu uračunate u cenu.
       </p>
+      <div className="mt-2 text-center">
+        <RateNote rate={result.exchangeRate} />
+      </div>
     </>
   );
 }

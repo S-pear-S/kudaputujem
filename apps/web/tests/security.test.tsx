@@ -9,7 +9,7 @@ import SearchForm from '@/components/SearchForm';
 import { contentSecurityPolicy } from '@/lib/csp';
 import { middleware } from '@/middleware';
 import nextConfig from '@/next.config';
-import { bus, compared, departure, detail, offer, other, results, roomPrice } from './fixtures';
+import { RATE, bus, compared, departure, detail, offer, other, results, roomPrice } from './fixtures';
 
 describe('zaglavlja', () => {
   const policyOf = (header: string | null) =>
@@ -67,7 +67,8 @@ describe('zaglavlja', () => {
 const OURS = new Set([
   ...['state', 'transportType', 'boardType', 'slot', 'pricingBasis', 'kind', 'unit', 'payable'],
   ...['startDate', 'endDate', 'lastSeenAt', 'currency', 'amount', 'originalAmount'],
-  ...['totalAmount', 'perPersonAmount', 'priceDifference', 'url'],
+  ...['totalAmount', 'perPersonAmount', 'priceDifference', 'url', 'agencyTotalAmount'],
+  ...['agencyCurrency', 'eurRsd', 'source', 'published'],
 ]);
 
 /** Isti podatak sa napadom u svakom tekstu, pa i u polju koje neko tek bude dodao. */
@@ -157,7 +158,10 @@ describe.each(ATTACKS)('tekst agencije %s', (attack) => {
   });
 
   it('u poređenju', async () => {
-    answer({ data: [compared({ departure: full, surcharges: [surcharge] })] });
+    answer({
+      data: [compared({ departure: full, surcharges: [surcharge] })],
+      exchangeRate: RATE,
+    });
     render(await PorediPage({ searchParams: Promise.resolve({ ids: '1-10' }) }));
   });
 

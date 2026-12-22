@@ -1,13 +1,19 @@
 import type { Metadata } from 'next';
 import CompareLink from '@/components/CompareLink';
 import Comparison from '@/components/Comparison';
+import RateNote from '@/components/RateNote';
 import { fetchComparison } from '@/lib/api';
 import { MAX_COMPARED, idsIn } from '@/lib/compare';
+import { requestedCurrency } from '@/lib/currency';
 import { NO_INDEX } from '@/lib/seo';
 import { matching } from '@/lib/utils';
 
 type PageProps = {
-  searchParams: Promise<{ ids?: string | string[]; adults?: string | string[] }>;
+  searchParams: Promise<{
+    ids?: string | string[];
+    adults?: string | string[];
+    currency?: string | string[];
+  }>;
 };
 
 export const metadata: Metadata = {
@@ -21,7 +27,9 @@ export default async function PorediPage({ searchParams }: PageProps) {
   const ids = idsIn(params.ids);
   const adults = matching(params.adults, /^[1-8]$/) ?? '2';
   const outcome =
-    ids.length > 0 ? await fetchComparison(ids.slice(0, MAX_COMPARED), adults) : null;
+    ids.length > 0
+      ? await fetchComparison(ids.slice(0, MAX_COMPARED), adults, requestedCurrency(params.currency))
+      : null;
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
@@ -50,7 +58,16 @@ export default async function PorediPage({ searchParams }: PageProps) {
           <p>Pokušajte ponovo za nekoliko minuta.</p>
         </div>
       )}
-      {outcome?.ok && <Comparison items={outcome.items} adults={Number(adults)} />}
+      {outcome?.ok && (
+        <>
+          <Comparison items={outcome.items} adults={Number(adults)} />
+          {outcome.items.some((item) => item.offer?.departure?.estimate) && (
+            <div className="mt-4">
+              <RateNote rate={outcome.exchangeRate} />
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }

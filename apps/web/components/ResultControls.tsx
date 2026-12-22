@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { currentIds } from '@/lib/compare';
+import { currencyOf } from '@/lib/currency';
 import {
   BOARD_TYPES,
   FILTER_KEYS,
@@ -96,6 +97,7 @@ function Filters({ params }: { params: SearchParams }) {
   const router = useRouter();
   const [mode, setMode] = useState(oneOf(TRANSPORT_MODES, params.transportMode, 'AGENCY'));
   const [error, setError] = useState<string | null>(null);
+  const currency = currencyOf(params.currency);
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -116,8 +118,8 @@ function Filters({ params }: { params: SearchParams }) {
   return (
     <form onSubmit={handleSubmit} className="space-y-3">
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <NumberField name="priceMin" label="Ukupna cena od (EUR)" min={0} step="0.01" params={params} />
-        <NumberField name="priceMax" label="Ukupna cena do (EUR)" min={0} step="0.01" params={params} />
+        <NumberField name="priceMin" label={`Ukupna cena od (${currency})`} min={0} step="0.01" params={params} />
+        <NumberField name="priceMax" label={`Ukupna cena do (${currency})`} min={0} step="0.01" params={params} />
         <NumberField name="nightsMin" label="Noćenja od" min={1} max={365} params={params} />
         <NumberField name="nightsMax" label="Noćenja do" min={1} max={365} params={params} />
       </div>

@@ -1,7 +1,15 @@
 import { headers } from 'next/headers';
 import { API_BASE_URL } from './config';
 import { reportError } from './errorReporting';
-import type { ComparedItem, OfferDetail, SearchParams, SearchResponse, Sitemap } from './types';
+import type {
+  ComparedItem,
+  DisplayCurrency,
+  ExchangeRate,
+  OfferDetail,
+  SearchParams,
+  SearchResponse,
+  Sitemap,
+} from './types';
 
 const QUERY_KEYS: Record<keyof SearchParams, true> = {
   destinationId: true,
@@ -14,6 +22,7 @@ const QUERY_KEYS: Record<keyof SearchParams, true> = {
   // stigla cena za pogrešan sastav putnika, bez ikakvog upozorenja.
   childAges: true,
   rooms: true,
+  currency: true,
   transportMode: true,
   transportType: true,
   boardType: true,
@@ -82,14 +91,20 @@ export async function fetchOffers(params: SearchParams): Promise<SearchOutcome> 
 
 export type OfferOutcome = { ok: true; offer: OfferDetail } | { ok: false; status: number | null };
 
-/** Šta nije zadato izostaje; tada API uzima podrazumevani broj odraslih i prvi aktivan termin. */
+/** Šta nije zadato izostaje; tada API uzima podrazumevani broj odraslih, prvi aktivan termin i
+ * cene u evrima. */
 export async function fetchOffer(
   id: string,
-  { adults, departureId }: { adults?: string; departureId?: string } = {},
+  {
+    adults,
+    departureId,
+    currency,
+  }: { adults?: string; departureId?: string; currency?: DisplayCurrency } = {},
 ): Promise<OfferOutcome> {
   const query = new URLSearchParams({
     ...(adults && { adults }),
     ...(departureId && { departureId }),
+    ...(currency && { currency }),
   }).toString();
   const url = `${API_BASE_URL}/api/offers/${id}${query && `?${query}`}`;
   try {
@@ -116,18 +131,26 @@ export async function fetchSitemap(): Promise<Sitemap> {
   return (await res.json()) as Sitemap;
 }
 
-export type CompareOutcome = { ok: true; items: ComparedItem[] } | { ok: false };
+export type CompareOutcome =
+  | { ok: true; items: ComparedItem[]; exchangeRate: ExchangeRate }
+  | { ok: false };
 
 /** `ids` su oznake iz `lib/compare.ts`, najviše četiri. Jedan zahtev za sve ponude. */
-export async function fetchComparison(ids: string[], adults: string): Promise<CompareOutcome> {
-  const url = `${API_BASE_URL}/api/compare?${new URLSearchParams({ ids: ids.join(','), adults })}`;
+export async function fetchComparison(
+  ids: string[],
+  adults: string,
+  currency?: DisplayCurrency,
+): Promise<CompareOutcome> {
+  const query = new URLSearchParams({ ids: ids.join(','), adults, ...(currency && { currency }) });
+  const url = `${API_BASE_URL}/api/compare?${query}`;
   try {
     const res = await fetch(url, { cache: NO_STORE, headers: await visitorHeaders() });
     if (!res.ok) {
       console.error(`Poređenje: API je vratio ${res.status} za ${url}`);
       return { ok: false };
     }
-    return { ok: true, items: ((await res.json()) as { data: ComparedItem[] }).data };
+    const body = (await res.json()) as { data: ComparedItem[]; exchangeRate: ExchangeRate };
+    return { ok: true, items: body.data, exchangeRate: body.exchangeRate };
   } catch (err) {
     console.error(`Poređenje: API nije dostupan na ${API_BASE_URL}`, err);
     reportError(err, 'Poređenje: API nije dostupan');

@@ -36,6 +36,8 @@ export function offer(changes: Partial<OfferCard> = {}): OfferCard {
       totalAmount: '400.00',
       perPersonAmount: '200.00',
       currency: 'EUR',
+      agencyTotalAmount: '400.00',
+      agencyCurrency: 'EUR',
       adults: 2,
       childAges: [],
       hasMandatorySurcharges: false,
@@ -68,6 +70,8 @@ export function bus(changes: Partial<TransportOption> = {}): TransportOption {
       totalAmount: '120.00',
       perPersonAmount: '60.00',
       currency: 'EUR',
+      agencyTotalAmount: '120.00',
+      agencyCurrency: 'EUR',
       adults: 2,
       childAges: [],
       hasMandatorySurcharges: false,
@@ -76,9 +80,12 @@ export function bus(changes: Partial<TransportOption> = {}): TransportOption {
   };
 }
 
+export const RATE = { eurRsd: '117.200000', source: 'FALLBACK', published: '2026-12-19' } as const;
+
 export function results(changes: Partial<SearchResponse> = {}): SearchResponse {
   const data = changes.data ?? [offer()];
   return {
+    exchangeRate: RATE,
     data,
     total: data.length,
     page: 1,
@@ -172,6 +179,8 @@ export function other(changes: Partial<OtherOffer> = {}): OtherOffer {
       totalAmount: '370.00',
       perPersonAmount: '185.00',
       currency: 'EUR',
+      agencyTotalAmount: '370.00',
+      agencyCurrency: 'EUR',
       adults: 2,
       childAges: [],
       hasMandatorySurcharges: false,
@@ -184,6 +193,7 @@ export function other(changes: Partial<OtherOffer> = {}): OtherOffer {
 export function detail(changes: Partial<OfferDetail> = {}): OfferDetail {
   const { offerId, title, slug, url, lastSeenAt, agency, accommodation, destination } = offer();
   return {
+    exchangeRate: RATE,
     offerId,
     title,
     slug,
