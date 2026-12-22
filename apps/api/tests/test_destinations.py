@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from datetime import date
 from typing import Any
 
 import psycopg
@@ -39,6 +40,7 @@ def test_oblik_odgovora(client: TestClient) -> None:
             "kind": "RESORT",
             "parent": {"nameSr": "Sitonija", "slug": "sitonija"},
             "similar": False,
+            "activeOffers": 0,
         }
     ]
     greece = _find(client, "grčka")[0]
@@ -183,7 +185,8 @@ def test_svaka_se_nalazi_po_svom_slugu(client: TestClient) -> None:
         slugs = [r[0] for r in conn.execute("SELECT slug FROM destination WHERE is_active")]
     assert slugs
     with db.public_transaction() as conn:
-        missing = [s for s in slugs if s not in {d.slug for d in suggest(conn, s)}]
+        found = {s: {d.slug for d in suggest(conn, s, date(2026, 1, 1))} for s in slugs}
+    missing = [s for s in slugs if s not in found[s]]
     assert missing == []
 
 

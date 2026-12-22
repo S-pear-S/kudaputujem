@@ -43,11 +43,15 @@ interface Option {
   similar: boolean;
 }
 
+/** Smeštaj se nudi samo sa ponudama, a mesto i bez njih (ADR 0006, prihvaćeno po predlogu). */
+const offersLabel = (count: number, none: string | null) =>
+  count === 0 ? none : `${count} ${plural(count, 'ponuda', 'ponude', 'ponuda')}`;
+
 const detail = (parts: (string | null | undefined)[]) => parts.filter(Boolean).join(', ');
 
 const placeOption = (d: DestinationSuggestion): Option => ({
   value: { text: d.nameSr, chosen: { destinationSlug: d.slug } },
-  detail: detail([KIND_LABEL[d.kind], d.parent?.nameSr]),
+  detail: detail([KIND_LABEL[d.kind], d.parent?.nameSr, offersLabel(d.activeOffers, 'nema ponuda')]),
   similar: d.similar,
 });
 
@@ -58,7 +62,7 @@ const accommodationOption = (a: AccommodationSuggestion): Option => ({
     a.stars === null ? null : `${a.stars}*`,
     a.place,
     a.country,
-    `${a.activeOffers} ${plural(a.activeOffers, 'ponuda', 'ponude', 'ponuda')}`,
+    offersLabel(a.activeOffers, null),
   ]),
   similar: a.similar,
 });

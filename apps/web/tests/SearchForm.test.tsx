@@ -15,6 +15,7 @@ const HANIOTI = {
   kind: 'RESORT',
   similar: false,
   parent: { slug: 'halkidiki', nameSr: 'Halkidiki' },
+  activeOffers: 4,
 };
 
 const LAGUNA = {
@@ -140,6 +141,22 @@ describe('destinacija', () => {
   });
 });
 
+describe('mesto', () => {
+  it('nosi broj ponuda, a mesto bez ponuda piše "nema ponuda"', async () => {
+    const empty = { ...HANIOTI, slug: 'pefkohori', nameSr: 'Pefkohori', activeOffers: 0 };
+    const one = { ...HANIOTI, slug: 'kalitea', nameSr: 'Kalitea', activeOffers: 1 };
+    fetchMock.mockImplementation(suggestions([HANIOTI, one, empty]));
+    render(<SearchForm apiBaseUrl={API} />);
+    await userEvent.type(destination(), 'ha');
+    const places = within(await screen.findByRole('group', { name: 'Mesta' }));
+    expect(places.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Hanioti mesto, Halkidiki, 4 ponude',
+      'Kalitea mesto, Halkidiki, 1 ponuda',
+      'Pefkohori mesto, Halkidiki, nema ponuda',
+    ]);
+  });
+});
+
 describe('smeštaj', () => {
   it('stoji odvojeno od mesta, sa mestom, zvezdicama i brojem ponuda', async () => {
     const bare = { ...LAGUNA, id: 8, kind: 'OTHER', stars: null, country: null, activeOffers: 1 };
@@ -149,7 +166,7 @@ describe('smeštaj', () => {
 
     const places = within(await screen.findByRole('group', { name: 'Mesta' }));
     expect(places.getAllByRole('option').map((o) => o.textContent)).toEqual([
-      'Hanioti mesto, Halkidiki',
+      'Hanioti mesto, Halkidiki, 4 ponude',
     ]);
     const accommodations = within(screen.getByRole('group', { name: 'Smeštaji' }));
     expect(accommodations.getAllByRole('option').map((o) => o.textContent)).toEqual([

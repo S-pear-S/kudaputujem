@@ -484,6 +484,8 @@ export interface components {
             parent: components["schemas"]["ParentOut"] | null;
             /** Similar */
             similar: boolean;
+            /** Activeoffers */
+            activeOffers: number;
         };
         /** DestinationsResponse */
         DestinationsResponse: {

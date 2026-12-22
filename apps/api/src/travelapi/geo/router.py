@@ -34,5 +34,5 @@ def destinations(
 def _find(q: str, today: date) -> DestinationsResponse:
     with db.public_transaction() as conn:
         return DestinationsResponse(
-            data=suggest(conn, q), accommodations=suggest_accommodations(conn, q, today)
+            data=suggest(conn, q, today), accommodations=suggest_accommodations(conn, q, today)
         )

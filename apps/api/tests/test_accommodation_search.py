@@ -377,3 +377,36 @@ def test_stari_link_vodi_na_smestaj_u_koji_je_spojen(client: TestClient) -> None
         body = _search(client, accommodationId=id_)
         assert body["accommodation"] == {"id": third, "name": "Vila Bela Zora"}
         assert body["total"] == 3
+
+
+# ------------------------------------------------------------------- broj ponuda uz mesto
+
+
+def _places(client: TestClient, q: str) -> dict[str, int]:
+    response = client.get("/api/destinations", params={"q": q})
+    assert response.status_code == 200, response.text
+    return {d["slug"]: d["activeOffers"] for d in response.json()["data"]}
+
+
+def test_mesto_nosi_broj_aktivnih_ponuda_sa_podredjenim_mestima(client: TestClient) -> None:
+    _ingest(client, "Prva")
+    _ingest(client, "Druga", slug=_SECOND)
+    _ingest(client, "Prevoz", slug=_SECOND, product_kind=ProductKind.TRANSPORT)
+    assert _places(client, "hanioti")["hanioti"] == 2
+    # Halkidiki obuhvata Hanioti, kao i pretraga po mestu.
+    assert _places(client, "halkidiki")["halkidiki"] == 2
+    # Mesto bez ponuda se i dalje nudi, sa nulom (web piše "nema ponuda").
+    assert _places(client, "neos marmaras") == {"neos-marmaras": 0}
+
+
+def test_mesto_ne_broji_prosle_termine_ni_iskljucen_izvor(client: TestClient) -> None:
+    _ingest(client, "Prva")
+    _ingest(client, "Druga", slug=_SECOND)
+    switch = "UPDATE source SET is_enabled = %(on)s WHERE slug = %(slug)s"
+    try:
+        _execute(switch, on=False, slug=_SECOND)
+        assert _places(client, "hanioti")["hanioti"] == 1
+    finally:
+        _execute(switch, on=True, slug=_SECOND)
+    _today["value"] = _JULY + timedelta(days=1)
+    assert _places(client, "hanioti")["hanioti"] == 0
