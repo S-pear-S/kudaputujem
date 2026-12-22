@@ -152,7 +152,7 @@ tražilo objašnjenje po čemu.
 | E2 | Stranice odredišta (`/destinacija/{slug}`) sa ponudama | ništa | 3 | 2 | [VLASNIK] |
 | E3 | `robots.txt` i `sitemap.xml` (odredišta i aktivne ponude); urađeno, uključuje se sa `SITE_URL` | E2, domen | 1 | 4 | [TEH] |
 | E4 | Kanonski linkovi; `noindex` za praznu pretragu i za nestale ponude; urađeno | E2, domen | 1 | 4 | [TEH] |
-| E5 | Strukturirani podaci: putanja i organizacija; cena samo ako je ista kao na strani | A2, E2 | 1 | 4 | [TEH] |
+| E5 | Strukturirani podaci: putanja i organizacija; cena samo ako je ista kao na strani; urađeno (`lib/structuredData.ts`, JSON-LD na ponudi i pretrazi samo uz `SITE_URL`; raspon cena iz važećih termina, isti iznosi i valuta kao na strani, `dateModified` je poslednje viđenje kod agencije) | A2, E2 | 1 | 4 | [TEH] |
 | E6 | Jezik strane `sr-Latn`; urađeno | ništa | uz D1 | 1 | [TEH] |
 
 **E4:** pretraga sa filterima, datumima ili sortiranjem ne nosi `noindex`, nego kanonski link na pretragu istog mesta. Ta dva znaka
