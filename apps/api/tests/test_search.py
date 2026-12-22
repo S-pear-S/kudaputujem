@@ -521,6 +521,35 @@ def test_cena_sa_decom_je_cena_iz_solvera(
 
 
 @pytest.mark.usefixtures("catalog")
+def test_filter_cene_sa_detetom_gleda_cenu_za_ceo_sastav(client: TestClient) -> None:
+    """C7: granice važe za ukupnu cenu sastava, ne za cenu dvoje odraslih (search-v2, 5.2)."""
+    totals = {
+        card["offerId"]: Decimal(card["price"]["totalAmount"])
+        for card in _party(client, 2, (5,))["data"]
+    }
+    adults = {
+        card["offerId"]: Decimal(card["price"]["totalAmount"])
+        for card in _search(client, adults=2, pageSize=100)["data"]
+    }
+    # Granica između najjeftinije i najskuplje cene sa detetom, pa deo ponuda otpada.
+    low, high = sorted(totals.values())[1], sorted(totals.values())[-2]
+    assert low < high
+    found = _party(client, 2, (5,), priceMin=str(low), priceMax=str(high))["data"]
+    shown = {card["offerId"]: Decimal(card["price"]["totalAmount"]) for card in found}
+    assert all(low <= total <= high for total in shown.values())
+    assert {o for o, total in totals.items() if low <= total <= high} <= set(shown)
+    # Samo gornja granica, na najnižoj ceni: ostaju samo ponude sa tom cenom.
+    cheapest = min(totals.values())
+    under = _party(client, 2, (5,), priceMax=str(cheapest))["data"]
+    assert {card["offerId"] for card in under} == {o for o, t in totals.items() if t == cheapest}
+    # Bar jedna ponuda je unutra po ceni sa detetom, a van granica po ceni za odrasle, ili obrnuto:
+    # inače test ne bi razlikovao ta dva filtera.
+    assert any(
+        (low <= totals[o] <= high) != (low <= adults[o] <= high) for o in totals if o in adults
+    ) or any(o not in adults for o in shown)
+
+
+@pytest.mark.usefixtures("catalog")
 def test_dete_otvara_termine_bez_sobe_za_dvoje(client: TestClient) -> None:
     """search-v2.md, odeljak 10, test 2: za 2 odrasla ove ponude nemaju cenu."""
     adults_only = _titles(_search(client, adults=2, pageSize=100))

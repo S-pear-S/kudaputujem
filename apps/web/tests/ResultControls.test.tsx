@@ -85,6 +85,20 @@ describe('filteri', () => {
     expect(screen.getByRole('tab', { name: 'Filteri (1)' })).toBeTruthy();
   });
 
+  it('filter cene važi za ceo sastav, pa deca i sobe ostaju u adresi (C7)', async () => {
+    // Adresa nosi više uzrasta, iako je tip parametra jedan string.
+    const party = { childAges: ['5', '9'], rooms: '1' } as unknown as SearchParams;
+    await openFilters({ ...FOUND, ...party });
+    await userEvent.type(field('Ukupna cena do (EUR)'), '900');
+    await apply();
+    const [, query] = (push.mock.calls[0][0] as string).split('?');
+    const sent = new URLSearchParams(query);
+    expect(sent.getAll('childAges')).toEqual(['5', '9']);
+    expect(sent.get('rooms')).toBe('1');
+    expect(sent.get('adults')).toBe('3');
+    expect(sent.get('priceMax')).toBe('900');
+  });
+
   it('ispražnjeno polje skida filter', async () => {
     await openFilters({ ...FOUND, priceMax: '700' });
     await userEvent.clear(field('Ukupna cena do (EUR)'));
