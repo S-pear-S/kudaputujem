@@ -299,6 +299,7 @@ export interface components {
              */
             childAges: number[];
             childPricing?: components["schemas"]["ChildPricing"] | null;
+            childAgeOn?: components["schemas"]["ChildAgeOn"] | null;
             /** Hasmandatorysurcharges */
             hasMandatorySurcharges: boolean;
         };
@@ -322,6 +323,12 @@ export interface components {
             /** Problems */
             problems: string[];
         };
+        /**
+         * ChildAgeOn
+         * @description Na koji dan izvor računa uzrast deteta (`source.child_age_on`, CHECK u V27).
+         * @enum {string}
+         */
+        ChildAgeOn: "DEPARTURE" | "RETURN";
         /**
          * ChildPricing
          * @enum {string}
@@ -866,6 +873,8 @@ export interface components {
             child_age_from?: number | null;
             /** Child Age To */
             child_age_to?: number | null;
+            /** Child Age To Written */
+            child_age_to_written?: number | null;
             /** Amount */
             amount: number | string;
             /**
@@ -907,6 +916,7 @@ export interface components {
              */
             childAges: number[];
             childPricing?: components["schemas"]["ChildPricing"] | null;
+            childAgeOn?: components["schemas"]["ChildAgeOn"] | null;
             /** Hasmandatorysurcharges */
             hasMandatorySurcharges: boolean;
             /** Rooms */

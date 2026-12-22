@@ -69,6 +69,21 @@ class PriceSlot(StrEnum):
     SINGLE_SUPPLEMENT = "SINGLE_SUPPLEMENT"
 
 
+class ChildAgeUpper(StrEnum):
+    """Kako izvor čita napisanu gornju granicu uzrasta "do N" i "2-N" (`source.child_age_upper`,
+    CHECK u V27; ADR 0006 tačka 32)."""
+
+    EXCLUSIVE = "EXCLUSIVE"  # dete koje je navršilo N nije dete: najviše N-1; podrazumevano
+    INCLUSIVE = "INCLUSIVE"  # izvor izričito piše da je N još dete
+
+
+class ChildAgeOn(StrEnum):
+    """Na koji dan izvor računa uzrast deteta (`source.child_age_on`, CHECK u V27)."""
+
+    DEPARTURE = "DEPARTURE"  # dan polaska; podrazumevano
+    RETURN = "RETURN"        # dan povratka: dete može napuniti godine tokom boravka
+
+
 class SurchargeCode(StrEnum):
     TOURIST_TAX = "TOURIST_TAX"          # boravišna taksa
     INSURANCE = "INSURANCE"              # putno osiguranje

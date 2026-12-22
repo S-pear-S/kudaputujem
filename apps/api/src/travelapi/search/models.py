@@ -13,7 +13,7 @@ from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
-from travelcore.enums import BoardType, FxSource, TransportType
+from travelcore.enums import BoardType, ChildAgeOn, FxSource, TransportType
 
 from ..config import settings
 from ..pricing.display import DisplayCurrency
@@ -199,6 +199,9 @@ class BasePriceOut(ApiOut):
     child_ages: list[int] = []
     #: `AS_ADULT` kad je bar jedno dete računato po ceni za odraslog; `None` bez dece.
     child_pricing: ChildPricing | None = None
+    #: Dan na koji agencija računa uzrast; `None` bez dece. Kod `RETURN` dete može napuniti godine
+    #: tokom boravka, pa je računato kao godinu starije (ADR 0006 tačka 32).
+    child_age_on: ChildAgeOn | None = None
     has_mandatory_surcharges: bool
 
 

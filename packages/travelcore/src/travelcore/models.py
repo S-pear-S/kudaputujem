@@ -91,6 +91,9 @@ class PriceIn(BaseModel):
 
     child_age_from: int | None = None
     child_age_to: int | None = None
+    #: Gornja granica kako je agencija napisala ("do 12", "2-12"), bez `child_age_to`: koliko je
+    #: najviše godina odlučuje upis po izvoru (`source.child_age_upper`), ne adapter.
+    child_age_to_written: int | None = Field(default=None, ge=1, le=18)
 
     amount: Decimal
     currency: str = "EUR"
@@ -133,7 +136,13 @@ class PriceIn(BaseModel):
                 f"kapacitet {self.capacity_total} nije zbir osnovnih ({self.capacity_adults}) "
                 f"i pomoćnih ležajeva ({self.capacity_extra})"
             )
-        if self.slot is PriceSlot.CHILD and self.child_age_to is None:
+        if self.child_age_to_written is not None and self.child_age_to is not None:
+            raise ValueError("zadati su i napisana granica uzrasta i najveći uzrast")
+        if (
+            self.slot is PriceSlot.CHILD
+            and self.child_age_to is None
+            and self.child_age_to_written is None
+        ):
             # Ako agencija ne kaže do koliko godina, uzimamo standard za srpsko tržište.
             self.child_age_to = 11
         return self

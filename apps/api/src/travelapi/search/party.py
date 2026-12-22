@@ -15,7 +15,7 @@ from decimal import Decimal
 from itertools import groupby
 from typing import Any
 
-from travelcore.enums import PriceSlot
+from travelcore.enums import ChildAgeOn, PriceSlot
 
 from ..pricing.occupancy import PriceOption, Solution
 from .models import SortBy, SortDirection
@@ -48,6 +48,21 @@ def compress_ages(options: Sequence[PriceOption], child_ages: Sequence[int]) -> 
     return tuple(sorted(first[signature(age)] for age in child_ages))
 
 
+def ages_for(
+    child_age_on: ChildAgeOn, adults: int, child_ages: Sequence[int]
+) -> tuple[int, tuple[int, ...]]:
+    """Odrasli i uzrast dece za solver, po danu na koji izvor računa uzrast.
+
+    Uzrast iz pretrage važi na dan polaska (ADR 0006 tačka 3). Izvor koji gleda dan povratka
+    može dete računati kao godinu starije, a rođendan ne znamo, pa se računa tako: dete na granici
+    plaća po starijem uzrastu, a dete od 17 kao odrasli (tačka 32, PORUKA 065).
+    """
+    if child_age_on is ChildAgeOn.DEPARTURE:
+        return adults, tuple(child_ages)
+    older = [age + 1 for age in child_ages]
+    return adults + sum(age > 17 for age in older), tuple(age for age in older if age <= 17)
+
+
 @dataclass(frozen=True)
 class Candidate:
     """Termin koji je prošao filtere, sa cenom za traženi sastav ako je ima."""
@@ -65,6 +80,7 @@ class Candidate:
     offer_is_active: bool = False
     solution: Solution | None = None
     total_rsd: Decimal | None = None
+    child_age_on: ChildAgeOn = ChildAgeOn.DEPARTURE
 
     @classmethod
     def from_row(cls, row: dict[str, Any]) -> Candidate:
@@ -78,6 +94,7 @@ class Candidate:
             nights=row["nights"],
             transport_included=row["transport_included"],
             state=row["state"],
+            child_age_on=ChildAgeOn(row.get("child_age_on", ChildAgeOn.DEPARTURE)),
         )
 
     def priced(self, solution: Solution, total_rsd: Decimal) -> Candidate:

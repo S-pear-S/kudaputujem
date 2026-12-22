@@ -148,7 +148,7 @@ _SHOWN = f"""
 _PARTY_CANDIDATES = f"""
     SELECT o.id, o.agency_id, o.accommodation_id, o.last_seen_at,
            d.id AS departure_id, d.start_date, d.nights,
-           NOT {WITHOUT_TRANSPORT} AS transport_included, st.state
+           NOT {WITHOUT_TRANSPORT} AS transport_included, st.state, s.child_age_on
     {FROM_BASE} {DEPARTURE_STATE} WHERE {{where}}
     LIMIT %(candidate_limit)s
 """
@@ -397,11 +397,12 @@ def _priced(
     priced = []
     for candidate in candidates:
         prices = by_departure.get(candidate.departure_id, [])
+        adults, ages = party.ages_for(candidate.child_age_on, params.adults, params.child_ages)
         solution = _solver.solve(
             prices,
             Party(
-                adults=params.adults,
-                child_ages=party.compress_ages(prices, params.child_ages),
+                adults=adults,
+                child_ages=party.compress_ages(prices, ages),
                 rooms=params.rooms,
             ),
             candidate.nights,
@@ -465,6 +466,7 @@ def _party_row(chosen: party.Chosen, details: db.Row) -> dict[str, Any]:
         "currency": c.solution.currency,
         "plan": plan(c.solution),
         "child_pricing": c.solution.child_pricing,
+        "child_age_on": c.child_age_on,
     }
 
 
@@ -702,6 +704,7 @@ def price_fields(
         "adults": adults,
         "child_ages": list(child_ages),
         "child_pricing": child_pricing,
+        "child_age_on": row.get("child_age_on") if child_ages else None,
         "has_mandatory_surcharges": row["has_mandatory_surcharges"],
     }
 

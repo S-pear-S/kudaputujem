@@ -31,6 +31,7 @@ prethodno komitovane ponude u istom batch-u ostaju upisane.
 
 from __future__ import annotations
 
+import hashlib
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date
@@ -40,7 +41,7 @@ from typing import Any, LiteralString
 import psycopg
 from psycopg import sql
 from psycopg.types.json import Jsonb
-from travelcore.enums import PriceSlot
+from travelcore.enums import ChildAgeUpper, PriceSlot
 from travelcore.models import DepartureIn, OfferIn, PriceIn, SurchargeIn, TransportLegIn
 from travelcore.normalize.text import slugify
 
@@ -83,7 +84,8 @@ def write(offer: OfferIn, source_id: int, agency_id: int) -> WriteResult:
                 current_id=existing["accommodation_id"] if existing is not None else None,
             )
 
-        content_hash = offer.content_hash()
+        upper = _child_age_upper(conn, source_id)
+        content_hash = _content_hash(offer, upper)
         # Mesto koje je u međuvremenu prepoznato mora da se upiše i kad se ponuda nije menjala.
         place_found = (
             existing is not None
@@ -103,12 +105,43 @@ def write(offer: OfferIn, source_id: int, agency_id: int) -> WriteResult:
         offer_id = _upsert_offer(
             conn, offer, source_id, agency_id, destination, accommodation_id, content_hash
         )
-        _sync_children(conn, offer_id, offer)
+        _sync_children(conn, offer_id, offer, upper)
         _refresh_denormalized_columns(conn, offer_id)
         price_history.record(conn, offer_id)
         rebuild_offer(conn, offer_id)
 
     return WriteResult(offer_id, Outcome.CREATED if existing is None else Outcome.UPDATED)
+
+
+def _child_age_upper(conn: psycopg.Connection[db.Row], source_id: int) -> ChildAgeUpper:
+    row = conn.execute(
+        "SELECT child_age_upper FROM source WHERE id = %(id)s", {"id": source_id}
+    ).fetchone()
+    if row is None:
+        raise ValueError(f"nema izvora {source_id}")
+    return ChildAgeUpper(row["child_age_upper"])
+
+
+def _content_hash(offer: OfferIn, upper: ChildAgeUpper) -> str:
+    """Otisak ponude. Kad cena nosi napisanu granicu uzrasta, u otisak ulazi i pravilo izvora,
+    pa se posle promene pravila ponuda upiše ponovo i bez promene na sajtu."""
+    content_hash = offer.content_hash()
+    written = any(
+        p.child_age_to_written is not None for d in offer.departures for p in d.prices
+    )
+    if not written:
+        return content_hash
+    return hashlib.sha256(f"{content_hash}:{upper.value}".encode()).hexdigest()
+
+
+def child_age_to(price: PriceIn, upper: ChildAgeUpper) -> int | None:
+    """Najveći uzrast deteta po pravilu izvora (ADR 0006 tačka 32): "do 12" je 11, osim kad
+    izvor izričito kaže da je 12 još dete."""
+    if price.child_age_to_written is None:
+        return price.child_age_to
+    if upper is ChildAgeUpper.INCLUSIVE:
+        return price.child_age_to_written
+    return price.child_age_to_written - 1
 
 
 # ------------------------------------------------------------------ ponuda
@@ -219,7 +252,9 @@ def _departure_keys(offer: OfferIn) -> list[_DepartureKey]:
     return [_key(d.start_date, d.end_date, d.departure_place_raw) for d in offer.departures]
 
 
-def _sync_children(conn: psycopg.Connection[db.Row], offer_id: int, offer: OfferIn) -> None:
+def _sync_children(
+    conn: psycopg.Connection[db.Row], offer_id: int, offer: OfferIn, upper: ChildAgeUpper
+) -> None:
     repeated = [key for key, count in Counter(_departure_keys(offer)).items() if count > 1]
     if repeated:
         start, end, place = repeated[0]
@@ -249,7 +284,7 @@ def _sync_children(conn: psycopg.Connection[db.Row], offer_id: int, offer: Offer
             "price_option",
             offer_id,
             departure_id,
-            [_price_values(price, offer.currency) for price in departure.prices],
+            [_price_values(price, offer.currency, upper) for price in departure.prices],
         )
         _sync_rows(
             conn,
@@ -409,7 +444,7 @@ def _departure_values(
     }
 
 
-def _price_values(price: PriceIn, fallback_currency: str) -> _Values:
+def _price_values(price: PriceIn, fallback_currency: str, upper: ChildAgeUpper) -> _Values:
     return {
         "room_code": price.room_code,
         "room_name": price.room_name,
@@ -421,7 +456,7 @@ def _price_values(price: PriceIn, fallback_currency: str) -> _Values:
         "pricing_basis": price.pricing_basis.value,
         "board_type": price.board_type.value if price.board_type else None,
         "child_age_from": price.child_age_from,
-        "child_age_to": price.child_age_to,
+        "child_age_to": child_age_to(price, upper),
         "amount": price.amount,
         "currency": price.currency or fallback_currency,
         "original_amount": price.original_amount,
