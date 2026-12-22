@@ -119,7 +119,7 @@ docker compose --profile test up -d postgres-test    # test baza na 5433, podaci
 pytest                                               # broj iz izlaza; conftest bira test bazu
 (cd apps/scrapers && ruff check .)
 (cd apps/api && ruff check migrations src/travelapi)
-python -m mypy --strict packages/travelcore/src/travelcore apps/scrapers/src/travelscrape apps/api/migrations apps/api/src/travelapi apps/api/tests
+python -m mypy --strict --no-incremental packages/travelcore/src/travelcore apps/scrapers/src/travelscrape apps/api/migrations apps/api/src/travelapi apps/api/tests
 lint-imports                                         # ocekivano: 3 kept, 0 broken
 cd apps/api && alembic upgrade head                  # jedina staza do baze
 cd apps/api && uvicorn travelapi.app:app --reload --port 8080   # na javnom sajtu pod kudaputujem_api (README)

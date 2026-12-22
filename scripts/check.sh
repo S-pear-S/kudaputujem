@@ -32,8 +32,11 @@ api_types() { strict_pytest apps/api/tests/test_web_types.py; }
 smoke() { (export SMOKE_WEB=1 && strict_pytest apps/api/tests/test_smoke_web.py); }
 ruff_scrapers() { (cd apps/scrapers && ruff check .); }
 ruff_api() { (cd apps/api && ruff check migrations src/travelapi tests); }
+# Bez citanja starog kesa: `from travelcore import safe_logging` zapisan dok modul nije postojao ostaje
+# u kesu kao greska i posle dodavanja modula, jer se `travelcore/__init__.py` nije promenio (ZADATAK 105).
+# Pun prolaz traje oko 25 s i usput osvezi kes.
 mypy_() {
-    python -m mypy --strict packages/travelcore/src/travelcore apps/scrapers/src/travelscrape \
+    python -m mypy --strict --no-incremental packages/travelcore/src/travelcore apps/scrapers/src/travelscrape \
         apps/api/migrations apps/api/src/travelapi apps/api/tests
 }
 lint_imports() { lint-imports; }
