@@ -179,7 +179,7 @@ E2: odredište bez ijedne ponude ne ide u mapu sajta. Prazne strane štete i kor
 |---|---|---|---|---|---|
 | G1 | Merenje pretrage nad bazom stvarne veličine (`EXPLAIN ANALYZE`), pa indeksi | M3 | 2 | 3 | [TEH] |
 | G2 | Keš pretrage u API-ju, sa rokom koji API objavljuje | G1 pokaže potrebu | 1 | 4 | [TEH] |
-| G3 | Granica za veličinu i brzinu strane, proverava se u testovima | D2 | 1 | 4 | [TEH] |
+| G3 | Granica za veličinu i brzinu strane, proverava se u testovima; veličina urađena (`npm run budget` posle `next build`, JS po strani sa gzip, granice u `page-budget.json`, `tests/page-budget.test.ts`), brzina nije merena | D2 | 1 | 4 | [TEH] |
 
 ### 4.5 Tekstualne stranice i pravna pitanja
 
