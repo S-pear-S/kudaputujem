@@ -24,6 +24,7 @@ from ..search.service import (
     HAS_MANDATORY_SURCHARGES,
     VISIBLE,
     WITHOUT_TRANSPORT,
+    SolvedPrices,
     accommodation_out,
     departure_out,
     destination_out,
@@ -254,15 +255,17 @@ def _priced_for(
     conn: psycopg.Connection[db.Row], rows: list[db.Row], party: PartyParams
 ) -> list[db.Row]:
     """Za odrasle red već nosi cenu iz indeksa. Sa decom ili brojem soba cenu daje solver, za
-    svaki termin, kao u pretrazi (search-v2.md, odeljak 4); termin bez rešenja ostaje bez cene."""
+    svaki termin, kao u pretrazi (search-v2.md, odeljak 4); termin bez rešenja ostaje bez cene.
+    Termini sa istim cenama računaju se jednom, kao u pretrazi (`SolvedPrices`)."""
     if not party.has_party:
         return rows
     options = price_options(conn, [row["departure_id"] for row in rows])
     rates: dict[str, Rate | None] = {}
+    solved: SolvedPrices = {}
     priced = []
     for row in rows:
         prices = options.get(row["departure_id"], [])
-        found = party_price(conn, rates, prices, row["child_age_on"], party, row["nights"])
+        found = party_price(conn, rates, prices, row["child_age_on"], party, row["nights"], solved)
         solution, total_rsd = found if found is not None else (None, None)
         priced.append(
             {

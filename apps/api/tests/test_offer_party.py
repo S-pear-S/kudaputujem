@@ -190,3 +190,53 @@ def test_prevoz_druge_agencije_placa_svaki_putnik(client: TestClient) -> None:
     # Tri sedišta, dete po ceni odraslog (search-v2, odeljak 4).
     assert option["price"]["totalAmount"] == "180.00"
     assert option["price"]["childPricing"] == "AS_ADULT"
+
+
+def test_termini_sa_istim_cenama_racunaju_se_jednom(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Tri termina sa istim cenovnikom i jedan sa drugim: solver radi dva puta (ZADATAK 106),
+    a svaki termin ima svoju cenu, istu kao bez keša."""
+    from travelapi.search import service
+
+    _age_on(_MINE, "DEPARTURE")
+    starts = [_START + timedelta(days=7 * week) for week in range(4)]
+    offer = OfferIn(
+        source_slug=_MINE,
+        external_id="sastav-termini",
+        product_kind=ProductKind.PACKAGE,
+        title="Vila Termini",
+        url="https://soleazur.rs/vila-termini",
+        destination_raw="Hanioti",
+        accommodation=AccommodationIn(name="Vila Sastav Plava", kind=AccommodationKind.VILLA),
+        transport_type=TransportType.BUS,
+        departures=[
+            DepartureIn(
+                start_date=start,
+                end_date=start + timedelta(days=10),
+                transport_type=TransportType.BUS,
+                prices=_rooms(child=60) if start == starts[-1] else _rooms(),
+            )
+            for start in starts
+        ],
+    )
+    run_id = client.post("/internal/runs", json={"source_slug": _MINE}).json()["run_id"]
+    batch = IngestBatch(run_id=run_id, source_slug=_MINE, offers=[offer])
+    assert (
+        client.post("/internal/ingest/offers", json=batch.model_dump(mode="json")).json()["failed"]
+        == 0
+    )
+    (row,) = _execute("SELECT id FROM offer WHERE title = 'Vila Termini'")
+
+    calls: list[object] = []
+    solve = service._solver.solve
+
+    def counted(*args: Any) -> Any:
+        calls.append(args)
+        return solve(*args)
+
+    monkeypatch.setattr(service._solver, "solve", counted)
+    departures = _detail(client, row["id"], childAges=5)["departures"]
+    totals = [d["estimate"]["totalAmount"] for d in departures]
+    assert sorted(totals) == ["240.00", "240.00", "240.00", "260.00"]
+    assert len(calls) == 2
