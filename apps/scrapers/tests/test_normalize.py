@@ -165,6 +165,56 @@ def test_detect_currency_default() -> None:
     assert detect_currency("349 dinara") == "RSD"
 
 
+# Valuta iz ćelije (ZADATAK 124): oznaka važi samo kao cela reč ili simbol. Golo "e" važi samo
+# neposredno uz broj ("250e", "250 e"), a ne kao slovo u reči ("cena", "Neto", "noćenja").
+@pytest.mark.parametrize(
+    ("raw", "default", "amount", "currency"),
+    [
+        ("cena 300$", "EUR", "300", "USD"),
+        ("Neto 24500", "RSD", "24500", "RSD"),
+        ("Cena 24.500", "RSD", "24500", "RSD"),
+        ("250e", "RSD", "250", "EUR"),
+        ("250 e", "RSD", "250", "EUR"),
+        ("250 E*", "RSD", "250", "EUR"),
+        ("250e/os", "RSD", "250", "EUR"),
+        ("250 €*", "RSD", "250", "EUR"),
+        ("€ 250", "RSD", "250", "EUR"),
+        ("250 EUR po osobi", "RSD", "250", "EUR"),
+        ("250 evra", "RSD", "250", "EUR"),
+        ("250 KM", "EUR", "250", "BAM"),
+        ("24.500 din.", "EUR", "24500", "RSD"),
+        ("24.500 dinara po osobi", "EUR", "24500", "RSD"),
+        ("24.500 RSD", "EUR", "24500", "RSD"),
+        ("24.500 дин.", "EUR", "24500", "RSD"),
+        ("24.500 динара", "EUR", "24500", "RSD"),
+        ("250 евра", "RSD", "250", "EUR"),
+        ("€ 250 EUR", "RSD", "250", "EUR"),  # ista valuta dva puta
+        ("od 199", "RSD", "199", "RSD"),
+    ],
+)
+def test_parse_price_cell_valuta(raw: str, default: str, amount: str, currency: str) -> None:
+    money = parse_price_cell(raw, default)
+    assert money is not None
+    assert (str(money.amount), money.currency) == (amount, currency)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "300 €/$",  # dve valute
+        "300 EUR ili 24.500",  # dva broja
+        "300 € (KM)",  # dve valute
+        "300 ₺",  # simbol valute koji ne znamo
+        "300 ¥",
+        "₹ 300",
+        "250 dinara/€",
+    ],
+)
+def test_parse_price_cell_ne_pogadja_valutu(raw: str) -> None:
+    with pytest.raises(PriceParseError):
+        parse_price_cell(raw, "RSD")
+
+
 # ---------------------------------------------------------------- board
 
 

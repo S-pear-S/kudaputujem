@@ -13,30 +13,46 @@ Zamke koje smo videli u praksi:
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
-CURRENCY_SYMBOLS = {
-    "€": "EUR",
+#: Simboli valuta; važe bilo gde u tekstu.
+CURRENCY_SYMBOLS = {"€": "EUR", "$": "USD", "£": "GBP"}
+
+#: Oznake valuta koje važe samo kao cela reč ("din." je reč "din" i tačka).
+CURRENCY_WORDS = {
     "eur": "EUR",
+    "eura": "EUR",
     "euro": "EUR",
     "evra": "EUR",
     "evro": "EUR",
-    "e": "EUR",
+    "евра": "EUR",
+    "евро": "EUR",
+    "еур": "EUR",  # noqa: RUF001 - cirilica namerno: oznaka sa sajtova na cirilici
     "rsd": "RSD",
     "din": "RSD",
+    "dinar": "RSD",
     "dinara": "RSD",
-    "din.": "RSD",
+    "dinari": "RSD",
+    "рсд": "RSD",
     "дин": "RSD",
-    "$": "USD",
+    "динар": "RSD",
+    "динара": "RSD",
     "usd": "USD",
-    "£": "GBP",
     "gbp": "GBP",
     "chf": "CHF",
     "hrk": "HRK",
     "bam": "BAM",
     "km": "BAM",
 }
+
+_CURRENCY_WORD = re.compile(
+    r"(?<![^\W\d_])(" + "|".join(sorted(CURRENCY_WORDS, key=len, reverse=True)) + r")(?![^\W\d_])",
+    re.IGNORECASE,
+)
+#: "250e" i "250 e": golo "e" je evro samo neposredno iza broja i kad iza njega nema slova.
+_BARE_E = re.compile(r"(?<=\d)\s?e(?![^\W\d_])", re.IGNORECASE)
 
 _NO_PRICE = re.compile(
     r"\b(na upit|upit|po dogovoru|nema cene|rasprodato|popunjeno|sold ?out)\b",
@@ -60,12 +76,24 @@ class PriceParseError(ValueError):
 
 
 def detect_currency(text: str, default: str = "EUR") -> str:
-    lowered = text.lower()
-    # Duži kodovi prvi, da "eur" ne pogodi pre "euro".
-    for token in sorted(CURRENCY_SYMBOLS, key=len, reverse=True):
-        if token in lowered:
-            return CURRENCY_SYMBOLS[token]
-    return default
+    """Valuta iz teksta, ili `default` kad je tekst ne navodi.
+
+    Oznaka važi kao simbol (€, $, £) ili kao cela reč (EUR, din, KM, дин ...), nikad kao deo
+    reči: "cena" i "Neto" ne nose evro. Dve različite valute ili simbol valute koji ne znamo
+    (Unicode kategorija Sc, npr. ₺) dižu `PriceParseError`, jer se valuta ne pogađa.
+    """
+    found: set[str] = set()
+    for char in text:
+        if unicodedata.category(char) == "Sc":
+            if char not in CURRENCY_SYMBOLS:
+                raise PriceParseError(f"nepoznat simbol valute {char!r}: {text!r}")
+            found.add(CURRENCY_SYMBOLS[char])
+    found.update(CURRENCY_WORDS[m.group(1).lower()] for m in _CURRENCY_WORD.finditer(text))
+    if _BARE_E.search(text):
+        found.add("EUR")
+    if len(found) > 1:
+        raise PriceParseError(f"više valuta ({', '.join(sorted(found))}): {text!r}")
+    return found.pop() if found else default
 
 
 def parse_amount(raw: str) -> Decimal:
@@ -166,7 +194,7 @@ def parse_price_cell(text: str, default_currency: str = "EUR") -> Money | None:
     amount = parse_amount(match.group(0))
     if amount <= 0:
         raise PriceParseError(f"iznos nije pozitivan: {text!r}")
-    return Money(amount, detect_currency(rest, default_currency))
+    return Money(amount, detect_currency(cleaned, default_currency))
 
 
 def parse_price_range(
