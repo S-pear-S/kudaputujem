@@ -111,6 +111,24 @@ Odgovori na pitanja iz `docs/design/brzina-v1.md`, odeljak 10.
     racunata kao za dete od 11 godina". Nema posebnog brojaca, polja ni teksta za bebe. API zadrzava `childAges` (detalji, testovi),
     a web salje samo broj dece (`children`). Menja tacku 3 i deo tacke 32 o uzrastu iz pretrage. PORUKE 089 i 093, ZADATAK 112.
 
+## Predlozi uz prazan rezultat, 23.12.2026
+
+35. **Ispod "Nema ponuda za ovu pretragu." stoje predlozi sa tacnim brojem ponuda**, svaki kao link na tu pretragu (PORUKA 110,
+    ZADATAK 128, nastavak 113). Svaki predlog menja samo jednu stvar i zadrzava sastav, valutu i izbor za poredjenje:
+    1. Datumi, najvise jedan predlog: +/- 1 dan, a ako tu nema ponuda +/- 3 dana; uz vec ukljuceno "+/- 1 dan" odmah +/- 3. U linku
+       idu obicni `dateFrom` i `dateTo`, bez `flexibleDates`. Polazak pre danas se ne nudi. Bez zadatog datuma ovog predloga nema.
+    2. Najblize nadredjeno mesto u kom ima ponuda (Hanioti, pa Halkidiki, pa Grcka). Pretraga po smestaju nema ovaj predlog.
+    3. Drugi prevoz, samo kad (1) i (2) nemaju nijednu ponudu: zadata vrsta prevoza daje "Bilo koji prevoz", a bez nje prevoz
+       agencije daje "Samostalan prevoz" i obrnuto. Prevoz agencije vec obuhvata ponude bez prevoza, pa "Samostalan prevoz" u
+       praksi ima nulu i ne prikazuje se.
+    4. "Bez filtera" (cena, nocenja, usluga, vrsta prevoza odjednom), samo kad ni (3) nema nista.
+    (1) i (2) se prikazuju zajedno, tim redom. Broj je `total` pretrage na koju link vodi, pa je jednak broju na toj stranici; predlog
+    sa nulom se ne prikazuje. Bez ijednog predloga stoji "Probajte drugo mesto ili druge datume.".
+    Tehnicki (PORUKA 103): posebna ruta `GET /api/search/suggestions`, koju web zove samo za praznu prvu stranu. Sve pretrage jednog
+    zahteva dele jedan rok solvera i jedan rok upita, kao jedna pretraga. Predlog koji ne stigne ili je presirok se izostavlja, nikad
+    sa pribliznim brojem, i tada se ne prelazi na (3) i (4); takav odgovor (`complete: false`) se ne kesira. Ruta je u ogranicenju
+    sastava (`_PARTY_PATHS`) i ne upisuje `search_miss`. Greska ove rute ne obara stranicu rezultata: tada stoji isti kratki tekst.
+
 ## Prihvaceno po predlogu
 
 Ostali predlozi iz tabela odluka u ta tri dokumenta, medju njima:
