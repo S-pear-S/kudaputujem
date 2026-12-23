@@ -6,7 +6,7 @@ float.
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
 from typing import Self
@@ -118,6 +118,8 @@ class SearchParams(PartyParams):
     accommodation_id: int | None = Field(default=None, ge=1, le=2**63 - 1)
     date_from: date | None = None
     date_to: date | None = None
+    #: "+/- 1 dan": polazak i dan pre `date_from` ili dan posle `date_to` (ZADATAK 113).
+    flexible_dates: bool = False
     #: Valuta u kojoj su cene, granice filtera cene i napomena o kursu.
     currency: DisplayCurrency = DisplayCurrency.EUR
     transport_mode: TransportMode = TransportMode.AGENCY
@@ -144,11 +146,24 @@ class SearchParams(PartyParams):
             raise ValueError("uz accommodationId se ne zadaje mesto")
         if self.date_from and self.date_to and self.date_from > self.date_to:
             raise ValueError("dateFrom je posle dateTo")
+        if self.flexible_dates and self.date_from is None and self.date_to is None:
+            raise ValueError("flexibleDates traži dateFrom ili dateTo")
         if _is_reversed(self.price_min, self.price_max):
             raise ValueError("priceMin je veće od priceMax")
         if _is_reversed(self.nights_min, self.nights_max):
             raise ValueError("nightsMin je veće od nightsMax")
         return self
+
+    @property
+    def departure_window(self) -> tuple[date | None, date | None]:
+        """Opseg dana polaska, sa danom pre i posle kad je izabrano "+/- 1 dan"."""
+        if not self.flexible_dates:
+            return self.date_from, self.date_to
+        day = timedelta(days=1)
+        return (
+            self.date_from - day if self.date_from else None,
+            self.date_to + day if self.date_to else None,
+        )
 
     @property
     def has_destination(self) -> bool:

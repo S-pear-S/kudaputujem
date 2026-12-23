@@ -1486,6 +1486,7 @@ export interface operations {
                 accommodationId?: number | null;
                 dateFrom?: string | null;
                 dateTo?: string | null;
+                flexibleDates?: boolean;
                 currency?: components["schemas"]["DisplayCurrency"];
                 transportMode?: components["schemas"]["TransportMode"];
                 transportType?: components["schemas"]["TransportType"] | null;

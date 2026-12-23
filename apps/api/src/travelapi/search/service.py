@@ -568,12 +568,13 @@ def _filters(
     if params.accommodation_id is not None:
         conditions.append("o.accommodation_id = %(accommodation_id)s")
         args["accommodation_id"] = params.accommodation_id
-    if params.date_from is not None:
+    date_from, date_to = params.departure_window
+    if date_from is not None:
         conditions.append("d.start_date >= %(date_from)s")
-        args["date_from"] = params.date_from
-    if params.date_to is not None:
+        args["date_from"] = date_from
+    if date_to is not None:
         conditions.append("d.start_date <= %(date_to)s")
-        args["date_to"] = params.date_to
+        args["date_to"] = date_to
     if params.transport_mode is TransportMode.OWN:
         conditions.append(WITHOUT_TRANSPORT)
     if params.transport_type is not None:
