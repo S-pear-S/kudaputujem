@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any, cast
 
 import psycopg
@@ -43,31 +44,74 @@ from .config import settings
 Row = dict[str, Any]
 
 _pool: ConnectionPool[psycopg.Connection[Any]] | None = None
+#: Veze pod korisnikom upisa (bezbednost-v2 B1). Koriste ih samo rute `/internal` (`ingest_role`).
+_ingest_pool: ConnectionPool[psycopg.Connection[Any]] | None = None
+_use_ingest: ContextVar[bool] = ContextVar("use_ingest", default=False)
+
+
+def _open(conninfo: str) -> ConnectionPool[psycopg.Connection[Any]]:
+    return ConnectionPool(
+        conninfo=conninfo,
+        min_size=1,
+        max_size=10,
+        kwargs={"row_factory": dict_row},
+        open=True,
+    )
 
 
 def get_pool() -> ConnectionPool[psycopg.Connection[Any]]:
-    global _pool
+    """Veze javnog dela, a unutar `ingest_role` veze korisnika upisa."""
+    global _pool, _ingest_pool
+    if _use_ingest.get():
+        if _ingest_pool is None:
+            _ingest_pool = _open(settings.ingest_database_url or settings.database_url)
+        return _ingest_pool
     if _pool is None:
-        _pool = ConnectionPool(
-            conninfo=settings.database_url,
-            min_size=1,
-            max_size=10,
-            kwargs={"row_factory": dict_row},
-            open=True,
-        )
+        _pool = _open(settings.database_url)
     return _pool
 
 
+@contextmanager
+def ingest_role() -> Iterator[None]:
+    """Transakcije unutar ovog bloka rade pod korisnikom upisa (`INGEST_DATABASE_URL`).
+
+    Postavlja ga `ApiKeyMiddleware` za rute `/internal`. Vrednost prati zahtev i u nit u kojoj radi
+    ruta, a ne prelazi u nove niti (zagrevanje keša posle kruga samo čita, pod javnim korisnikom).
+    """
+    token = _use_ingest.set(True)
+    try:
+        yield
+    finally:
+        _use_ingest.reset(token)
+
+
 def close_pool() -> None:
-    """Zatvara pool. Poziva se pri gašenju aplikacije (FastAPI lifespan) i posle testova."""
-    global _pool
-    if _pool is not None:
-        _pool.close()
-        _pool = None
+    """Zatvara oba pool-a. Poziva se pri gašenju aplikacije (FastAPI lifespan) i posle testova."""
+    global _pool, _ingest_pool
+    for pool in (_pool, _ingest_pool):
+        if pool is not None:
+            pool.close()
+    _pool = _ingest_pool = None
 
 
 def require_limited_user() -> None:
-    """Javni API ne sme da radi pod vlasnikom baze: rupa u njemu bi tada mogla da obriše tabele."""
+    """Javni API ne sme da radi pod vlasnikom baze: rupa u njemu bi tada mogla da obriše tabele.
+
+    Isto važi za korisnika upisa, a javni deo i upis ne smeju da dele korisnika (bezbednost-v2 B1).
+    """
+    _require_not_owner("DATABASE_URL", "kudaputujem_api")
+    if not settings.ingest_database_url or _user(settings.ingest_database_url) == _user(
+        settings.database_url
+    ):
+        raise RuntimeError(
+            "INGEST_DATABASE_URL javnog API-ja mora da bude korisnik kudaputujem_ingest,"
+            " drugi od onog u DATABASE_URL"
+        )
+    with ingest_role():
+        _require_not_owner("INGEST_DATABASE_URL", "kudaputujem_ingest")
+
+
+def _require_not_owner(name: str, role: str) -> None:
     with transaction() as conn:
         row = conn.execute(
             """
@@ -78,9 +122,11 @@ def require_limited_user() -> None:
             """
         ).fetchone()
     if row is None or row["can_change_schema"]:
-        raise RuntimeError(
-            "DATABASE_URL javnog API-ja mora da bude korisnik kudaputujem_api, ne vlasnik baze"
-        )
+        raise RuntimeError(f"{name} javnog API-ja mora da bude korisnik {role}, ne vlasnik baze")
+
+
+def _user(conninfo: str) -> str:
+    return str(psycopg.conninfo.conninfo_to_dict(conninfo).get("user") or "")
 
 
 @contextmanager

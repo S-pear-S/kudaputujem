@@ -77,3 +77,49 @@ def test_javni_api_se_pokrece_pod_svojim_korisnikom(monkeypatch: pytest.MonkeyPa
 
     with TestClient(_public(monkeypatch)) as client:
         assert client.get("/api/sitemap").status_code == 200
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "CREATE TABLE proba (id INT)",
+        "DROP TABLE offer CASCADE",
+        "TRUNCATE offer CASCADE",
+        "DELETE FROM offer",
+        "DELETE FROM agency",
+        "UPDATE source SET is_enabled = TRUE",
+        "UPDATE source SET tos_verdict = 'ALLOW'",
+        "INSERT INTO agency (slug, name) VALUES ('proba', 'Proba')",
+        "UPDATE alembic_version SET version_num = '0001'",
+        "SET ROLE kudaputujem_test",
+    ],
+)
+def test_korisnik_upisa_nema_pravo(query: LiteralString) -> None:
+    """Ni korisnik za `/internal` (bezbednost-v2 B1) ne menja šemu, dozvole izvora ni agencije."""
+    from travelapi import db
+
+    with (
+        pytest.raises(psycopg.errors.InsufficientPrivilege),
+        db.ingest_role(),
+        db.transaction() as conn,
+    ):
+        conn.execute(query)
+        conn.rollback()
+
+
+@pytest.mark.parametrize("ingest", ["", "isti"])
+def test_javni_api_trazi_posebnog_korisnika_upisa(
+    monkeypatch: pytest.MonkeyPatch, ingest: str
+) -> None:
+    from fastapi.testclient import TestClient
+
+    from travelapi.config import settings
+
+    app = _public(monkeypatch)
+    url = settings.database_url if ingest == "isti" else ""
+    monkeypatch.setattr(settings, "ingest_database_url", url)
+    with (
+        pytest.raises(RuntimeError, match="INGEST_DATABASE_URL"),
+        TestClient(app),
+    ):
+        pass

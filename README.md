@@ -60,14 +60,18 @@ bar 32 znaka (`INGEST_API_KEY`, `ADMIN_API_KEY`; `openssl rand -hex 32`).
 `SITE_URL` je javna adresa samog sajta (npr. `https://primer.rs`), takođe zadata pri `npm run start`. Od nje se prave kanonski
 linkovi i `sitemap.xml`. Bez nje `robots.txt` odbija sve pretraživače, pa probna instalacija ne može greškom da se indeksira.
 
-API na javnom sajtu radi pod korisnikom baze `kudaputujem_api`, koji ne može da menja šemu. Pod vlasnikom baze odbija da se
-pokrene. Korisnika pravi migracija, bez lozinke. Lozinka se zadaje jednom, posle `alembic upgrade head`, kao vlasnik baze:
+API na javnom sajtu radi pod dva korisnika baze, od kojih nijedan ne može da menja šemu: javni deo pod `kudaputujem_api`, koji
+ponude samo čita, a rute `/internal` (upis ponuda, krugova i kursa) pod `kudaputujem_ingest`. Pod vlasnikom baze, ili sa istim
+korisnikom za oba dela, odbija da se pokrene. Korisnike prave migracije, bez lozinke. Lozinke se zadaju jednom, posle
+`alembic upgrade head`, kao vlasnik baze:
 
 ```
 psql "<adresa vlasnika>" -c "ALTER ROLE kudaputujem_api LOGIN" -c "\password kudaputujem_api"
+psql "<adresa vlasnika>" -c "ALTER ROLE kudaputujem_ingest LOGIN" -c "\password kudaputujem_ingest"
 ```
 
-`DATABASE_URL` API-ja je zatim adresa tog korisnika, a za migracije i skripte ostaje adresa vlasnika. Ako hosting ne dozvoljava
+`DATABASE_URL` API-ja je zatim adresa prvog, `INGEST_DATABASE_URL` adresa drugog, a za migracije i skripte ostaje adresa
+vlasnika. Na ovom računaru, pod vlasnikom baze, `INGEST_DATABASE_URL` može da ostane prazan. Ako hosting ne dozvoljava
 migraciji da napravi korisnika, napraviti ga ranije u njegovoj konzoli, pod istim imenom.
 
 ## Dokumentacija

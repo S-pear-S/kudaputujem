@@ -44,11 +44,13 @@ program, možda nad drugim podacima.
 
 ```powershell
 $env:DATABASE_URL = "postgresql://kudaputujem_api:kudaputujem_api@localhost:5435/kudaputujem_preview"
+$env:INGEST_DATABASE_URL = "postgresql://kudaputujem_ingest:kudaputujem_ingest@localhost:5435/kudaputujem_preview"
 $env:PREVIEW_TODAY = "2026-08-16"
 .venv\Scripts\python.exe -m uvicorn travelapi.app:app --port 8080
 ```
 
-API ovde radi pod svojim korisnikom baze, kao na javnom sajtu: može da čita i upisuje ponude, ali ne i da menja šemu.
+API ovde radi pod svojim korisnicima baze, kao na javnom sajtu: javni deo samo čita (i beleži klikove), rute `/internal`
+upisuju ponude pod `kudaputujem_ingest`, a nijedan ne može da menja šemu.
 
 **Ako se vidi `10048`, stati.** API se nije pokrenuo, jer je port zauzet. Sajt bi ipak radio, ali bi pričao sa
 nekim drugim API-jem. Osloboditi port, pa ponoviti komandu. Uspešan start ispisuje `Uvicorn running on http://127.0.0.1:8080`.
@@ -95,7 +97,7 @@ U oba prozora `Ctrl+C`, pa u prvom:
 
 ```powershell
 docker compose --profile preview rm -sf postgres-preview
-Remove-Item Env:DATABASE_URL, Env:PREVIEW_TODAY
+Remove-Item Env:DATABASE_URL, Env:INGEST_DATABASE_URL, Env:PREVIEW_TODAY
 ```
 
 Prva komanda gasi samo bazu za pregled; njeni podaci su u memoriji i nestaju sa kontejnerom. Ne koristiti

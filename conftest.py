@@ -19,9 +19,11 @@ import pytest
 TEST_DATABASE_URL = (
     "postgresql://kudaputujem_test:kudaputujem_test@localhost:5433/kudaputujem_test"
 )
-# Pod ovim korisnikom u testovima radi API, kao na javnom sajtu (docker/api-user.sql).
-API_DATABASE_URL = (
-    "postgresql://kudaputujem_api:kudaputujem_api@localhost:5433/kudaputujem_test"
+# Pod ovim korisnicima u testovima radi API, kao na javnom sajtu (docker/api-user.sql): javni deo
+# i rute /internal.
+API_DATABASE_URLS = (
+    "postgresql://kudaputujem_api:kudaputujem_api@localhost:5433/kudaputujem_test",
+    "postgresql://kudaputujem_ingest:kudaputujem_ingest@localhost:5433/kudaputujem_test",
 )
 # Greške iz testova se ne šalju ni kad je DSN u `.env`.
 os.environ["SENTRY_DSN"] = ""
@@ -57,11 +59,13 @@ def pytest_configure(config: pytest.Config) -> None:
         raise pytest.UsageError(
             f"alembic upgrade head nad test bazom nije uspeo:\n{result.stdout}{result.stderr}"
         )
-    try:
-        psycopg.connect(API_DATABASE_URL, connect_timeout=2).close()
-    except psycopg.OperationalError as exc:
-        raise pytest.UsageError(
-            "Test baza je starija od korisnika kudaputujem_api. Napraviti je ponovo: "
-            "docker compose --profile test up -d --force-recreate --wait postgres-test"
-        ) from exc
+    for url in API_DATABASE_URLS:
+        try:
+            psycopg.connect(url, connect_timeout=2).close()
+        except psycopg.OperationalError as exc:
+            user = psycopg.conninfo.conninfo_to_dict(url)["user"]
+            raise pytest.UsageError(
+                f"Test baza je starija od korisnika {user}. Napraviti je ponovo: "
+                "docker compose --profile test up -d --force-recreate --wait postgres-test"
+            ) from exc
     os.environ["DATABASE_URL"] = TEST_DATABASE_URL

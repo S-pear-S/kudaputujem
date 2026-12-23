@@ -82,7 +82,8 @@ def _ingest(client: TestClient, *places: str) -> int:
 def _execute(query: str, **args: Any) -> None:
     from travelapi import db
 
-    with db.transaction() as conn:
+    # Kao da je podatke promenio krug: upisuje samo korisnik upisa (bezbednost-v2 B1).
+    with db.ingest_role(), db.transaction() as conn:
         conn.execute(query, args)
 
 

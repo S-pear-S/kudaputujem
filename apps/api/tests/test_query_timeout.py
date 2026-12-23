@@ -146,7 +146,7 @@ def test_pretrage_bez_mesta_ostavljaju_tri_veze_ostalim_pretragama(
     from travelapi import db
     from travelapi.config import settings
 
-    with db.transaction() as conn:
+    with db.ingest_role(), db.transaction() as conn:
         row = conn.execute(
             "INSERT INTO accommodation (slug, name) VALUES ('rezervacija', 'Proba') RETURNING id"
         ).fetchone()

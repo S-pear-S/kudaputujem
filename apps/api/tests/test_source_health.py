@@ -19,7 +19,10 @@ from travelapi.crawl import health
 from travelapi.crawl.health import ProblemCode, SourceState
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
-pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="nema DATABASE_URL")
+pytestmark = [
+    pytest.mark.skipif(not DATABASE_URL, reason="nema DATABASE_URL"),
+    pytest.mark.database_ingest,  # kod upisa, zove ga samo /internal (bezbednost-v2 B1)
+]
 
 _SLUG = "oktopod-grcka"
 _NOW = datetime.now(UTC)

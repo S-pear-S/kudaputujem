@@ -19,7 +19,10 @@ from travelcore.models import AccommodationIn, OfferIn
 from travelcore.normalize.text import slugify
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
-pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="nema DATABASE_URL")
+pytestmark = [
+    pytest.mark.skipif(not DATABASE_URL, reason="nema DATABASE_URL"),
+    pytest.mark.database_ingest,  # kod upisa, zove ga samo /internal (bezbednost-v2 B1)
+]
 
 _BUDVA_ID = 47
 _SITONIJA_ID = 71

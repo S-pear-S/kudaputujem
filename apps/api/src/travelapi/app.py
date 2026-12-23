@@ -65,7 +65,9 @@ class ApiKeyMiddleware(BaseHTTPMiddleware):
                 content={"error": "Neispravan ili nedostajući X-Api-Key", "zone": zone},
             )
 
-        return await call_next(request)
+        # Upis ponuda, krugova i kursa radi samo poseban korisnik baze (bezbednost-v2 B1).
+        with db.ingest_role():
+            return await call_next(request)
 
 
 @asynccontextmanager

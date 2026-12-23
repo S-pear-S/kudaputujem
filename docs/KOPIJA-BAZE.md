@@ -33,8 +33,8 @@ kontejner. Prava baza se ne dira. Pokretati jednom nedeljno i pre svake migracij
 
 ## Vraćanje posle kvara
 
-Baza u koju se vraća mora da bude **nova i prazna**, sa istim imenom vlasnika i korisnikom
-`kudaputujem_api` (pravi ga `docker/api-user.sql`). API i skreper su za to vreme ugašeni. Na serveru:
+Baza u koju se vraća mora da bude **nova i prazna**, sa istim imenom vlasnika i korisnicima
+`kudaputujem_api` i `kudaputujem_ingest` (pravi ih `docker/api-user.sql`). API i skreper su za to vreme ugašeni. Na serveru:
 
 ```
 docker exec -i <nov-kontejner> pg_restore --exit-on-error -U <vlasnik> -d <baza> < <kopija>.dump

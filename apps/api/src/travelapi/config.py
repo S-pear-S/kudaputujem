@@ -64,6 +64,9 @@ class Settings(BaseSettings):
     # vrednosti i nisu obavezna. Test kolekcija ne sme da pukne samo zato
     # što neki nepovezan test (npr. test_occupancy.py) uvozi nešto iz travelapi paketa.
     database_url: str = "postgresql://kudaputujem:promeni_me@localhost:5432/kudaputujem"
+    # Korisnik baze za rute /internal (bezbednost-v2 B1): samo on sme da upisuje ponude, krugove
+    # i kurs. Prazno znaci isti kao `database_url`, sto vazi samo na ovom racunaru, pod vlasnikom.
+    ingest_database_url: str = ""
 
     # Zaštita /internal/ i /admin/ (§8 pravilo 16: namerno
     # odvojeni ključevi, skreper koji procuri ne sme da briše agencije).

@@ -156,6 +156,7 @@ def test_uzbuna_kaze_zasto_i_do_kada(client: TestClient, sent: list[Alert]) -> N
     assert [alert.subject for alert in sent[2:]] == [f"Ponovo radi izvor {_SLUG}"]
 
 
+@pytest.mark.database_owner  # pauzu ručno skida komanda koju pokreće vlasnik
 def test_rucno_skidanje_pauze(
     client: TestClient, capsys: pytest.CaptureFixture[str]
 ) -> None:

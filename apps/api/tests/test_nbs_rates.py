@@ -22,6 +22,8 @@ _PUBLISHED = date(2026, 12, 18)
 _TODAY = date(2026, 12, 20)
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 needs_database = pytest.mark.skipif(not DATABASE_URL, reason="nema DATABASE_URL")
+# Kurs upisuje komanda koju pokreće vlasnik baze (`python -m travelapi.pricing.nbs`), ne API.
+pytestmark = pytest.mark.database_owner
 
 
 def test_cita_listu() -> None:

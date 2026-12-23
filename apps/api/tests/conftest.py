@@ -56,16 +56,16 @@ def tests_leave_no_rows() -> Iterator[None]:
     assert not left, f"testovi su ostavili redove u bazi: {left}"
 
 
-def _as_api_user(database_url: str) -> str:
-    return psycopg.conninfo.make_conninfo(
-        database_url, user="kudaputujem_api", password="kudaputujem_api"
-    )
+def _as_user(database_url: str, user: str) -> str:
+    return psycopg.conninfo.make_conninfo(database_url, user=user, password=user)
 
 
 @pytest.fixture(autouse=True)
 def database_user(request: pytest.FixtureRequest) -> Iterator[None]:
-    """API u testovima radi pod svojim korisnikom, pa pravo koje mu fali obara test. Modul sa
-    `pytestmark = pytest.mark.database_owner` proverava ono što se pokreće pod vlasnikom."""
+    """API u testovima radi pod svojim korisnicima, javnim i za upis (`/internal`), pa pravo koje
+    fali obara test. Modul sa `pytestmark = pytest.mark.database_owner` proverava ono što se
+    pokreće pod vlasnikom, a sa `database_ingest` kod koji zove samo `/internal` (upis ponuda,
+    provera kruga), pa i bez `db.ingest_role()` radi pod korisnikom upisa."""
     from travelapi import db
     from travelapi.config import settings
 
@@ -74,10 +74,14 @@ def database_user(request: pytest.FixtureRequest) -> Iterator[None]:
         yield
         return
     is_owner = request.node.get_closest_marker("database_owner") is not None
-    wanted = database_url if is_owner else _as_api_user(database_url)
-    if settings.database_url != wanted:
+    is_ingest = request.node.get_closest_marker("database_ingest") is not None
+    ingest = database_url if is_owner else _as_user(database_url, "kudaputujem_ingest")
+    public = _as_user(database_url, "kudaputujem_api")
+    wanted = database_url if is_owner else ingest if is_ingest else public
+    if (settings.database_url, settings.ingest_database_url) != (wanted, ingest):
         db.close_pool()
         settings.database_url = wanted
+        settings.ingest_database_url = ingest
     yield
 
 

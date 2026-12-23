@@ -61,8 +61,12 @@ def install(config: Settings = settings) -> None:
 
 
 def _secrets(config: Settings) -> list[str]:
-    password = conninfo_to_dict(config.database_url).get("password")
-    found = {config.ingest_api_key, config.admin_api_key, str(password or "")}
+    passwords = {
+        str(conninfo_to_dict(url).get("password") or "")
+        for url in (config.database_url, config.ingest_database_url)
+        if url
+    }
+    found = {config.ingest_api_key, config.admin_api_key, *passwords}
     return sorted((secret for secret in found if secret), key=len, reverse=True)
 
 

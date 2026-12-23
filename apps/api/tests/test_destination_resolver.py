@@ -8,7 +8,10 @@ import uuid
 import pytest
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
-pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="nema DATABASE_URL")
+pytestmark = [
+    pytest.mark.skipif(not DATABASE_URL, reason="nema DATABASE_URL"),
+    pytest.mark.database_ingest,  # kod upisa, zove ga samo /internal (bezbednost-v2 B1)
+]
 
 
 def test_exact_name_match() -> None:

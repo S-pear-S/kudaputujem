@@ -154,19 +154,25 @@ def test_kes_se_brise_na_kraju_uspesnog_kruga(
 
 
 def test_kes_se_brise_kad_se_primeni_nov_kurs(client: TestClient, offer_id: int) -> None:
+    from travelapi import db
     from travelapi.pricing.price_index import apply_latest_rates
 
-    apply_latest_rates()
+    def apply() -> dict[str, Any]:
+        # Nov kurs primenjuje krug, pod korisnikom upisa (bezbednost-v2 B1).
+        with db.ingest_role():
+            return dict(apply_latest_rates())
+
+    apply()
     assert _titles(client, offer_id) == _OLD
     _rename()
-    assert apply_latest_rates() == {}
+    assert apply() == {}
     assert _titles(client, offer_id) == _OLD  # kurs je isti
     _execute(
         "INSERT INTO exchange_rate (currency, rate_date, rate_rsd) "
         "VALUES ('EUR', DATE '2097-01-01', 118)"
     )
     try:
-        assert "EUR" in apply_latest_rates()
+        assert "EUR" in apply()
         assert _titles(client, offer_id) == _NEW
     finally:
         _execute("DELETE FROM exchange_rate WHERE rate_date = DATE '2097-01-01'")
@@ -336,7 +342,7 @@ def test_odgovor_racunat_preko_kraja_kruga_se_ne_pamti() -> None:
     cache, calls = ResponseCache(), list[str]()
 
     def slow() -> _Body:
-        with db.transaction() as conn:
+        with db.ingest_role(), db.transaction() as conn:
             data_changed(conn)
         cache.get_or_make("drugi", lambda: _Body(text="drugi posetilac vidi novu verziju"))
         return _count(calls, "staro")

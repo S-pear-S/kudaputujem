@@ -227,3 +227,13 @@ def test_neispravan_dsn_obara_pokretanje() -> None:
 )
 def test_sta_se_sklanja_iz_teksta(text: str, expected: str) -> None:
     assert error_reporting.scrub(text, []) == expected
+
+
+def test_lozinka_korisnika_upisa_je_tajna() -> None:
+    """I lozinka iz `INGEST_DATABASE_URL` se briše iz izveštaja (bezbednost-v2 B1)."""
+    config = Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        database_url=f"postgresql://kudaputujem_api:{_PASSWORD}@localhost/kudaputujem",
+        ingest_database_url="postgresql://kudaputujem_ingest:lozinka-upisa@localhost/kudaputujem",
+    )
+    assert {_PASSWORD, "lozinka-upisa"} <= set(error_reporting._secrets(config))

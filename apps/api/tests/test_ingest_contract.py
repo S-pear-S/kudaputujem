@@ -339,7 +339,9 @@ def test_bad_offer_does_not_roll_back_earlier_offers_in_batch(
 
     monkeypatch.setattr(writer, "write", flaky_write)
 
-    result = ingest_service.ingest(batch)
+    # Servis inače zove ruta `/internal`, pod korisnikom upisa (bezbednost-v2 B1).
+    with db.ingest_role():
+        result = ingest_service.ingest(batch)
 
     assert result.created == 1
     assert result.failed == 1

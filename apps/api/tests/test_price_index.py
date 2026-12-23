@@ -26,7 +26,10 @@ from travelscrape.adapters.oktopod import parse_hotel_page
 from travelscrape.adapters.soleazur import parse_price_page
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
-pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="nema DATABASE_URL")
+pytestmark = [
+    pytest.mark.skipif(not DATABASE_URL, reason="nema DATABASE_URL"),
+    pytest.mark.database_ingest,  # kod upisa, zove ga samo /internal (bezbednost-v2 B1)
+]
 
 _FIXTURES = Path(__file__).resolve().parents[3] / "apps" / "scrapers" / "tests" / "fixtures"
 _START = date(2027, 5, 20)

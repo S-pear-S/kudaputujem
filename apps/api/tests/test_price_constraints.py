@@ -34,7 +34,10 @@ from travelcore.enums import (
 from travelcore.models import AccommodationIn, DepartureIn, OfferIn, PriceIn, SurchargeIn
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
-pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="nema DATABASE_URL")
+pytestmark = [
+    pytest.mark.skipif(not DATABASE_URL, reason="nema DATABASE_URL"),
+    pytest.mark.database_ingest,  # kod upisa, zove ga samo /internal (bezbednost-v2 B1)
+]
 
 _CHILD = {"slot": "CHILD", "child_age_from": 2, "child_age_to": 11}
 _UNIT = {"slot": "UNIT", "pricing_basis": "PER_UNIT_PER_STAY"}
