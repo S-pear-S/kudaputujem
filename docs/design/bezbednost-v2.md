@@ -36,7 +36,7 @@ Predlog: (a) cene termina pročitati u transakciji, a solver pustiti posle nje, 
 detalje. Test: N istovremenih detalja sa decom ne zauzima više od zadatog broja veza.
 
 **A2. Isto ograničenje za jeftine i skupe zahteve.**
-*Ispravljeno (ZADATAK 111):* rok solvera u pretrazi počinje pre čitanja cena (commit 5982057); pretraga, detalji i poređenje sa decom ili sobama imaju i posebno ograničenje, 30 u minuti po adresi, `api_party_rate_limit_per_minute` (commit 21baad4); 422 `search_too_broad` se pamti u kešu API-ja po istom ključu 10 minuta, `response_cache_error_seconds` (commit 7e8a457).
+*Ispravljeno (ZADATAK 111):* rok solvera u pretrazi počinje pre čitanja cena (commit 5982057); pretraga, detalji i poređenje sa decom ili sobama imaju i posebno ograničenje, 30 u minuti po adresi, `api_party_rate_limit_per_minute` (commit 21baad4); 422 `search_too_broad` se pamti u kešu API-ja po istom ključu 10 minuta, `response_cache_error_seconds` (commit 7e8a457). Dopuna (ZADATAK 117): keš više ne čuva sam izuzetak, jer njegov trag drži lokalne promenljive funkcije (u pretrazi sve pročitane cene), nego samo klasu, poruku, `code` i status; svaki pogodak diže nov izuzetak. Svaki unos se u granici veličine računa i sa stalnim dodatkom od 512 bajtova, pa mnogo malih unosa ne prolazi ispod nje.
 Pretraga sa decom čita do 5.000 termina sa cenama (`search/service.py:384`, do 200.000 redova uz granicu od 40 cena po terminu) i do 2 s radi solver.
 Tek posle toga, ako rok istekne, vraća 422 (`:395`). Jedna adresa sme 120 takvih zahteva u minuti, kao i za predloge mesta. Uz to: (1) čitanje
 cena je pre roka i nije pod njim; (2) 422 se ne čuva (`response_cache.py:175`, greška se nigde ne čuva), pa ponovljen isti upit svaki put troši

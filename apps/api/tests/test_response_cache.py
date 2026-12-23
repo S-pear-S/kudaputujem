@@ -247,7 +247,7 @@ def _count(calls: list[str], text: str) -> _Body:
 
 def test_rok_i_velicina(monkeypatch: pytest.MonkeyPatch) -> None:
     from travelapi.config import settings
-    from travelapi.response_cache import ResponseCache
+    from travelapi.response_cache import _ENTRY_OVERHEAD, ResponseCache
 
     now = 1000.0
     monkeypatch.setattr("travelapi.response_cache.time.monotonic", lambda: now)
@@ -264,14 +264,14 @@ def test_rok_i_velicina(monkeypatch: pytest.MonkeyPatch) -> None:
     get("a")
     assert len(calls) == 2
 
-    # Staje dva od tri: izlazi onaj koji najduže nije tražen.
-    monkeypatch.setattr(settings, "response_cache_max_bytes", 250)
+    # Staje dva od tri: izlazi onaj koji najduže nije tražen. Svaki unos nosi i stalni dodatak.
+    monkeypatch.setattr(settings, "response_cache_max_bytes", 250 + 2 * _ENTRY_OVERHEAD)
     calls.clear()
     cache.clear()
     for key in ("a", "b", "a", "c", "a", "c", "b"):
         get(key, 100)
     assert [call[0] for call in calls] == ["a", "b", "c", "b"]
-    get("d", 1000)  # veći od celog keša: ne ulazi i ne izbacuje ostale
+    get("d", 3000)  # veći od celog keša: ne ulazi i ne izbacuje ostale
     get("b", 100)
     assert len(calls) == 5
 
@@ -402,3 +402,74 @@ def test_cekanje_na_tudj_odgovor_ima_rok(monkeypatch: pytest.MonkeyPatch) -> Non
         assert cache.get_or_make("c", lambda: _Body(text="c")).body == b'{"text":"c"}'
         finish.set()
         first.result()
+
+
+def test_zapamcena_greska_ne_drzi_okvire_funkcije() -> None:
+    """Keš ne čuva izuzetak sa tragom, jer trag drži lokalne promenljive (ZADATAK 117).
+
+    U pretrazi su to sve pročitane cene, a kod različitih upita ostaju u memoriji do isteka.
+    """
+    import gc
+    import weakref
+
+    from travelapi.errors import SearchTooBroadError
+    from travelapi.response_cache import ResponseCache
+
+    cache = ResponseCache()
+
+    class _Prices:
+        pass
+
+    alive: list[weakref.ref[_Prices]] = []
+
+    def too_broad() -> _Body:
+        prices = _Prices()
+        alive.append(weakref.ref(prices))
+        raise SearchTooBroadError
+
+    with pytest.raises(SearchTooBroadError) as first:
+        cache.get_or_make("a", too_broad, remember=(SearchTooBroadError,))
+    del first
+    gc.collect()
+    assert alive[0]() is None
+
+
+def test_svaki_pogodak_dobija_nov_izuzetak() -> None:
+    from travelapi.errors import SearchTooBroadError
+    from travelapi.response_cache import ResponseCache
+
+    cache, calls = ResponseCache(), list[str]()
+
+    def too_broad() -> _Body:
+        calls.append("422")
+        raise SearchTooBroadError
+
+    with pytest.raises(SearchTooBroadError):
+        cache.get_or_make("a", too_broad, remember=(SearchTooBroadError,))
+    hits = []
+    for _ in range(2):
+        with pytest.raises(SearchTooBroadError) as raised:
+            cache.get_or_make("a", too_broad, remember=(SearchTooBroadError,))
+        assert raised.value.code == "search_too_broad"
+        assert raised.value.status_code == 422
+        hits.append(raised.value)
+    assert calls == ["422"]
+    assert hits[0] is not hits[1]
+
+
+def test_mnogo_malih_unosa_ne_prolazi_ispod_granice(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Uz dužinu tela svaki unos nosi i stalni dodatak (ključ, zapis), pa granica važi."""
+    from travelapi.config import settings
+    from travelapi.errors import SearchTooBroadError
+    from travelapi.response_cache import ResponseCache
+
+    monkeypatch.setattr(settings, "response_cache_max_bytes", 5_000)
+    cache = ResponseCache()
+
+    def too_broad() -> _Body:
+        raise SearchTooBroadError("kratko")
+
+    for key in range(100):
+        with pytest.raises(SearchTooBroadError):
+            cache.get_or_make(key, too_broad, remember=(SearchTooBroadError,))
+    assert len(cache._entries) < 20

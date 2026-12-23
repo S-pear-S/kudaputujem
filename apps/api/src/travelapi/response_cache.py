@@ -19,6 +19,7 @@ from collections.abc import Callable, Hashable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from threading import Lock
+from typing import NoReturn
 
 import psycopg
 from fastapi import Response
@@ -31,6 +32,10 @@ from .errors import ApiError, QueryTimeoutError
 log = logging.getLogger(__name__)
 
 _Version = tuple[int, tuple[int, ...]]
+
+#: Ono sto unos zauzima pored tela: kljuc, zapis i mesto u recniku. Bez ovoga bi mnogo malih unosa
+#: (zapamcene greske) proslo ispod granice velicine.
+_ENTRY_OVERHEAD = 512
 
 
 def data_changed(conn: psycopg.Connection[db.Row]) -> None:
@@ -52,6 +57,33 @@ def _read_version() -> _Version | None:
     return None if row is None else (row["version"], tuple(row["sources"]))
 
 
+@dataclass(frozen=True)
+class _Remembered:
+    """Zapamcena greska bez samog izuzetka (ZADATAK 117).
+
+    Izuzetak nosi trag, a trag drzi okvire funkcija i njihove lokalne promenljive: u pretrazi sve
+    procitane cene. Zato se pamti samo ono od cega se pravi odgovor, a svaki pogodak dobija nov
+    izuzetak, pa niti ne dele isti objekat.
+    """
+
+    kind: type[ApiError]
+    message: str
+    code: str
+    status_code: int
+
+    @classmethod
+    def of(cls, error: ApiError) -> _Remembered:
+        return cls(type(error), error.message, error.code, error.status_code)
+
+    def raise_new(self) -> NoReturn:
+        # Bez `__init__` podklase, jer one primaju razlicite argumente; poruka je vec gotova.
+        error = self.kind.__new__(self.kind)
+        ApiError.__init__(error, self.message)
+        error.code = self.code
+        error.status_code = self.status_code
+        raise error
+
+
 @dataclass
 class _Making:
     """Odgovor koji se upravo računa."""
@@ -66,7 +98,7 @@ class ResponseCache:
         self._version: _Version | None = None
         self._checked_at = float("-inf")
         #: Od najdavnije traženog: (kad je nastao, telo odgovora ili zapamćena greška).
-        self._entries: OrderedDict[Hashable, tuple[float, bytes | ApiError]] = OrderedDict()
+        self._entries: OrderedDict[Hashable, tuple[float, bytes | _Remembered]] = OrderedDict()
         self._size = 0
         self._making: dict[Hashable, _Making] = {}
 
@@ -98,15 +130,14 @@ class ResponseCache:
                     try:
                         result = make()
                     except remember as error:
-                        self._put(key, error, version)
+                        self._put(key, _Remembered.of(error), version)
                         raise
                     body = _render(result)
                     if keep is not None and not keep(result):
                         return _response(body, stored=False)
                     self._put(key, body, version)
-        if isinstance(body, ApiError):
-            # Bez starog traga, da ne raste sa svakim ponavljanjem.
-            raise body.with_traceback(None)
+        if isinstance(body, _Remembered):
+            body.raise_new()
         return _response(body)
 
     def refresh(self, key: Hashable, make: Callable[[], BaseModel], *, timeout: float) -> None:
@@ -158,7 +189,7 @@ class ResponseCache:
                 self._version = version
             return version
 
-    def _get(self, key: Hashable) -> bytes | ApiError | None:
+    def _get(self, key: Hashable) -> bytes | _Remembered | None:
         with self._lock:
             entry = self._entries.get(key)
             if entry is None:
@@ -166,7 +197,7 @@ class ResponseCache:
             created_at, body = entry
             limit = (
                 settings.response_cache_error_seconds
-                if isinstance(body, ApiError)
+                if isinstance(body, _Remembered)
                 else settings.response_cache_seconds
             )
             if time.monotonic() - created_at >= limit:
@@ -175,7 +206,7 @@ class ResponseCache:
             self._entries.move_to_end(key)
             return body
 
-    def _put(self, key: Hashable, body: bytes | ApiError, version: _Version | None) -> None:
+    def _put(self, key: Hashable, body: bytes | _Remembered, version: _Version | None) -> None:
         if _size(body) > settings.response_cache_max_bytes:
             return
         with self._lock:
@@ -197,8 +228,8 @@ class ResponseCache:
         self._size = 0
 
 
-def _size(body: bytes | ApiError) -> int:
-    return len(body) if isinstance(body, bytes) else len(body.message)
+def _size(body: bytes | _Remembered) -> int:
+    return _ENTRY_OVERHEAD + (len(body) if isinstance(body, bytes) else len(body.message))
 
 
 def _render(result: BaseModel) -> bytes:
