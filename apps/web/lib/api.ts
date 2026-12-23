@@ -145,7 +145,7 @@ export async function fetchSitemap(): Promise<Sitemap> {
 }
 
 export type CompareOutcome =
-  | { ok: true; items: ComparedItem[]; exchangeRate: ExchangeRate }
+  | { ok: true; items: ComparedItem[]; exchangeRate: ExchangeRate; estimatesIncomplete: boolean }
   | { ok: false };
 
 /** `ids` su oznake iz `lib/compare.ts`, najviše četiri. Jedan zahtev za sve ponude. */
@@ -166,8 +166,17 @@ export async function fetchComparison(
       console.error(`Poređenje: API je vratio ${res.status} za ${url}`);
       return { ok: false };
     }
-    const body = (await res.json()) as { data: ComparedItem[]; exchangeRate: ExchangeRate };
-    return { ok: true, items: body.data, exchangeRate: body.exchangeRate };
+    const body = (await res.json()) as {
+      data: ComparedItem[];
+      exchangeRate: ExchangeRate;
+      estimatesIncomplete?: boolean;
+    };
+    return {
+      ok: true,
+      items: body.data,
+      exchangeRate: body.exchangeRate,
+      estimatesIncomplete: body.estimatesIncomplete === true,
+    };
   } catch (err) {
     console.error(`Poređenje: API nije dostupan na ${API_BASE_URL}`, err);
     reportError(err, 'Poređenje: API nije dostupan');

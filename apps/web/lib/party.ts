@@ -64,3 +64,8 @@ export function partyText(adults: number, children: number): string {
   const grown = `${adults} ${adults === 1 ? 'odraslog' : 'odraslih'}`;
   return children > 0 ? `${grown} i ${children} ${plural(children, 'dete', 'deteta', 'dece')}` : grown;
 }
+
+/** Solver nije stigao sve termine u roku (ZADATAK 107, PORUKA 087). Termin bez procene ima isti tekst
+ * kao termin u koji sastav ne staje; ova napomena kaže zašto ih može biti više. */
+export const ESTIMATES_INCOMPLETE =
+  'Procena nije izračunata za sve termine; probajte manji sastav ili drugi termin.';

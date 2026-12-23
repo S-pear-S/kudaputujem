@@ -110,6 +110,17 @@ describe('aktivna ponuda', () => {
   it('termin bez procene to i kaže', async () => {
     await open(detail({ departures: [departure({ estimate: null })] }));
     expect(term().textContent).toContain('Nema procene za traženi sastav putnika');
+    expect(screen.queryByText(/nije izračunata za sve termine/)).toBeNull();
+  });
+
+  it('kad solver nije stigao sve termine, strana to kaže jednom', async () => {
+    await open(
+      detail({ departures: [departure({ estimate: null })], estimatesIncomplete: true }),
+    );
+    expect(term().textContent).toContain('Nema procene za traženi sastav putnika');
+    expect(screen.getByRole('status').textContent).toBe(
+      'Procena nije izračunata za sve termine; probajte manji sastav ili drugi termin.',
+    );
   });
 
   it('link koji nije http se ne prikazuje', async () => {

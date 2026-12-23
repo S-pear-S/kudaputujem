@@ -5,7 +5,7 @@ import RateNote from '@/components/RateNote';
 import { fetchComparison } from '@/lib/api';
 import { MAX_COMPARED, idsIn } from '@/lib/compare';
 import { requestedCurrency } from '@/lib/currency';
-import { partyOf, partyParams } from '@/lib/party';
+import { ESTIMATES_INCOMPLETE, partyOf, partyParams } from '@/lib/party';
 import { NO_INDEX } from '@/lib/seo';
 
 type PageProps = {
@@ -65,6 +65,11 @@ export default async function PorediPage({ searchParams }: PageProps) {
       )}
       {outcome?.ok && (
         <>
+          {outcome.estimatesIncomplete && (
+            <p role="status" className="mb-4 text-sm text-amber-800">
+              {ESTIMATES_INCOMPLETE}
+            </p>
+          )}
           <Comparison items={outcome.items} party={partyOf(params)} />
           {outcome.items.some((item) => item.offer?.departure?.estimate) && (
             <div className="mt-4">

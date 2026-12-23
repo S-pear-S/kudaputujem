@@ -272,6 +272,20 @@ describe('strana poređenja', () => {
     expect(screen.getByText(/Procena za 2 odraslih,/)).toBeTruthy();
   });
 
+  it('kad solver nije stigao sve termine, strana to kaže', async () => {
+    goTo('/poredi?ids=1-10');
+    answer({ data: [compared()], exchangeRate: RATE, estimatesIncomplete: true });
+    render(await PorediPage({ searchParams: Promise.resolve(params()) }));
+    expect(screen.getByRole('status').textContent).toBe(
+      'Procena nije izračunata za sve termine; probajte manji sastav ili drugi termin.',
+    );
+  });
+
+  it('bez te oznake nema napomene', async () => {
+    await open('/poredi?ids=1-10', [compared()]);
+    expect(screen.queryByText(/nije izračunata za sve termine/)).toBeNull();
+  });
+
   it('greška API-ja nije prazno poređenje', async () => {
     goTo('/poredi?ids=1-10');
     fetchMock.mockImplementation(async () => new Response(null, { status: 503 }));

@@ -8,7 +8,7 @@ import SiteLink from '@/components/SiteLink';
 import TransportOptions from '@/components/TransportOptions';
 import type { OfferDeparture, OfferDetail, RoomPrice, Surcharge } from '@/lib/types';
 import { compareId } from '@/lib/compare';
-import { partyText } from '@/lib/party';
+import { ESTIMATES_INCOMPLETE, partyText } from '@/lib/party';
 import {
   BASIS_LABEL,
   BOARD_LABEL,
@@ -108,6 +108,11 @@ export default function OfferDetails({
             <p className="text-xs text-slate-500 mb-4">
               Procena služi za poređenje i ne sadrži doplate. Konačnu cenu potvrđuje agencija.
             </p>
+            {offer.estimatesIncomplete && (
+              <p role="status" className="text-sm text-amber-800 mb-4">
+                {ESTIMATES_INCOMPLETE}
+              </p>
+            )}
             <div className="space-y-4">
               {offer.departures.map((departure) => (
                 <Departure
