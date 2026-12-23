@@ -156,14 +156,17 @@ class SearchParams(PartyParams):
 
     @property
     def departure_window(self) -> tuple[date | None, date | None]:
-        """Opseg dana polaska, sa danom pre i posle kad je izabrano "+/- 1 dan"."""
+        """Opseg dana polaska, sa danom pre i posle kad je izabrano "+/- 1 dan". Na najmanjem i
+        najvećem datumu opseg staje, jer dan pre ili posle ne postoji (ZADATAK 121)."""
         if not self.flexible_dates:
             return self.date_from, self.date_to
         day = timedelta(days=1)
-        return (
-            self.date_from - day if self.date_from else None,
-            self.date_to + day if self.date_to else None,
-        )
+        date_from, date_to = self.date_from, self.date_to
+        if date_from is not None and date_from > date.min:
+            date_from -= day
+        if date_to is not None and date_to < date.max:
+            date_to += day
+        return date_from, date_to
 
     @property
     def has_destination(self) -> bool:

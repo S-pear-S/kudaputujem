@@ -99,3 +99,23 @@ def test_bez_datuma_opcija_nema_smisla(client: TestClient) -> None:
     )
     assert response.status_code == 422, response.text
     assert "flexibleDates" in response.text
+
+
+@pytest.mark.parametrize("party", [{}, {"children": "1"}])
+@pytest.mark.parametrize(
+    "dates",
+    [
+        {"dateFrom": "0001-01-01"},
+        {"dateTo": "9999-12-31"},
+        {"dateFrom": "0001-01-01", "dateTo": "9999-12-31"},
+        {"dateFrom": "0001-01-01", "dateTo": "0001-01-01"},
+        {"dateFrom": "9999-12-31", "dateTo": "9999-12-31"},
+    ],
+)
+def test_krajnji_datumi_se_ne_pomeraju_preko_granice(
+    client: TestClient, party: dict[str, str], dates: dict[str, str]
+) -> None:
+    """Dan pre 0001-01-01 i dan posle 9999-12-31 ne postoje: opseg staje na granici, a ruta
+    odgovara kao i bez "+/- 1 dan", a ne 500 (ZADATAK 121)."""
+    expected = _found(client, **dates, **party)
+    assert _found(client, **dates, **party, flexibleDates="true") == expected
