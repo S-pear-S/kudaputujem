@@ -289,6 +289,27 @@ def test_u_memoriji_nema_adrese_a_so_se_menja_svakog_dana() -> None:
     assert not old & seen._seen
 
 
+def test_skup_vidjenih_ima_granicu(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Pun skup ne raste dalje: nov klik se ne broji, upozorenje ide jednom (bezbednost-v2 A4).
+    Već viđen par i dalje važi kao viđen, a nov dan počinje praznim skupom."""
+    from travelapi.click.seen import SeenToday
+    from travelapi.config import settings
+
+    monkeypatch.setattr(settings, "seen_max_keys", 2)
+    seen, day = SeenToday(), date(2026, 7, 1)
+    assert seen.is_first("1.1.1.1", 1, day)
+    assert seen.is_first("2.2.2.2", 1, day)
+    with caplog.at_level("WARNING", logger="travelapi.click.seen"):
+        assert not seen.is_first("3.3.3.3", 1, day)
+        assert not seen.is_first("4.4.4.4", 1, day)
+    assert len(seen._seen) == 2
+    assert len([r for r in caplog.records if "pun" in r.getMessage()]) == 1
+    assert not seen.is_first("1.1.1.1", 1, day)
+    assert seen.is_first("3.3.3.3", 1, day + timedelta(days=1))
+
+
 @pytest.mark.parametrize(
     "headers",
     [

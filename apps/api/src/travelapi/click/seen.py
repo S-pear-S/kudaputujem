@@ -8,6 +8,8 @@ OGRANIČENJA, prihvaćena za sada:
 * Skup je u memoriji procesa. Svaki uvicorn worker broji za sebe i restart ga briše.
 * Ljudi iza iste adrese (firma, mobilna mreža) broje se kao jedan posetilac. Broj je zato pre
   manji nego veći od stvarnog.
+* Skup ima gornju granicu (`seen_max_keys`). Posle nje se do kraja dana nov klik ne broji, a u
+  log ide jedno upozorenje (bezbednost-v2 A4). Broj je tada manji od stvarnog, nikad veći.
 * Iza proxy-ja važi isto što i za ograničenje zahteva (`rate_limit.py`): bez
   `--forwarded-allow-ips` svi posetioci izgledaju kao jedan.
 """
@@ -15,9 +17,14 @@ OGRANIČENJA, prihvaćena za sada:
 from __future__ import annotations
 
 import hashlib
+import logging
 import secrets
 from datetime import date
 from threading import Lock
+
+from ..config import settings
+
+log = logging.getLogger(__name__)
 
 
 class SeenToday:
@@ -26,6 +33,7 @@ class SeenToday:
         self._day: date | None = None
         self._salt = b""
         self._seen: set[bytes] = set()
+        self._full_warned = False
 
     def is_first(self, client: str, offer_id: int, day: date) -> bool:
         """Da li je ovo prvi klik te adrese na tu ponudu tog dana. Poziv ga i pamti."""
@@ -34,10 +42,19 @@ class SeenToday:
                 self._day = day
                 self._salt = secrets.token_bytes(32)
                 self._seen.clear()
+                self._full_warned = False
             digest = hashlib.blake2b(
                 f"{offer_id} {client}".encode(), key=self._salt, digest_size=16
             ).digest()
             if digest in self._seen:
+                return False
+            if len(self._seen) >= settings.seen_max_keys:
+                if not self._full_warned:
+                    self._full_warned = True
+                    log.warning(
+                        "Skup viđenih je pun (%d); novi se do kraja dana ne broje",
+                        settings.seen_max_keys,
+                    )
                 return False
             self._seen.add(digest)
             return True
