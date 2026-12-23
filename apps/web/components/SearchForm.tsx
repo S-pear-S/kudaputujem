@@ -37,6 +37,9 @@ export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName 
   const [destinationError, setDestinationError] = useState(false);
   const [dateFrom, setDateFrom] = useState(defaults.dateFrom ?? '');
   const [dateTo, setDateTo] = useState(defaults.dateTo ?? '');
+  // "+/- 1 dan": polazak i dan ranije ili kasnije (ZADATAK 113). Bez datuma nema šta da pomeri.
+  const [flexible, setFlexible] = useState(defaults.flexibleDates === 'true');
+  const hasDate = dateFrom !== '' || dateTo !== '';
   // Stara adresa može da nosi i više uzrasta, iako je tip parametra jedan string.
   const [party, setParty] = useState<Party>(() =>
     partyOf(defaults as SearchParams & { childAges?: string | string[] }),
@@ -58,6 +61,7 @@ export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName 
     for (const [key, value] of Object.entries(destination.chosen ?? {})) params.set(key, value);
     if (dateFrom) params.set('dateFrom', dateFrom);
     if (dateTo) params.set('dateTo', dateTo);
+    if (flexible && hasDate) params.set('flexibleDates', 'true');
     for (const [key, value] of partySearch(party)) params.append(key, value);
     params.set('transportMode', transportMode);
     const ids = currentIds();
@@ -118,6 +122,18 @@ export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName 
             className="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:border-blue-500"
           />
         </div>
+        <label className="sm:col-span-2 flex items-center gap-2 text-sm text-slate-700 has-[:disabled]:text-slate-400">
+          <input
+            type="checkbox"
+            checked={flexible && hasDate}
+            disabled={!hasDate}
+            onChange={(e) => setFlexible(e.target.checked)}
+            aria-describedby={`${id}-flexible`}
+            className="h-6 w-6"
+          />
+          +/- 1 dan
+        </label>
+        <span id={`${id}-flexible`} className="sr-only">polazak i dan ranije ili kasnije</span>
       </div>
 
       {/* Red 3: putnici i prevoz */}

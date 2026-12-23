@@ -296,3 +296,35 @@ it('nova pretraga čuva izbor za poređenje kakav je u trenutku klika', async ()
   await submit();
   expect(pushed().get('ids')).toBe('1-10,2-20');
 });
+
+describe('"+/- 1 dan" (ZADATAK 113)', () => {
+  const flexible = () => screen.getByRole('checkbox', { name: '+/- 1 dan' }) as HTMLInputElement;
+
+  it('uz datum šalje polazak i dan ranije ili kasnije', async () => {
+    render(<SearchForm apiBaseUrl={API} />);
+    expect(flexible().disabled).toBe(true); // bez datuma nema šta da se pomeri
+    await userEvent.type(screen.getByLabelText(/^Od/), '2099-07-10');
+    expect(flexible().disabled).toBe(false);
+    await userEvent.click(flexible());
+    await submit();
+    const sent = pushed();
+    expect(sent.get('dateFrom')).toBe('2099-07-10');
+    expect(sent.get('flexibleDates')).toBe('true');
+  });
+
+  it('bez izbora i bez datuma adresa ga ne nosi', async () => {
+    render(<SearchForm apiBaseUrl={API} defaults={{ flexibleDates: 'true' }} />);
+    await submit();
+    expect(pushed().has('flexibleDates')).toBe(false);
+  });
+
+  it('izbor iz adrese ostaje', async () => {
+    render(
+      <SearchForm apiBaseUrl={API} defaults={{ dateTo: '2099-07-20', flexibleDates: 'true' }} />,
+    );
+    expect(flexible().checked).toBe(true);
+    await userEvent.click(flexible());
+    await submit();
+    expect(pushed().has('flexibleDates')).toBe(false);
+  });
+});

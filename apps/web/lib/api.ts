@@ -18,6 +18,7 @@ const QUERY_KEYS: Record<keyof SearchParams, true> = {
   accommodationId: true,
   dateFrom: true,
   dateTo: true,
+  flexibleDates: true,
   adults: true,
   // Prosleđuju se i kad su neispravni: bez njih bi stigla cena za pogrešan sastav putnika, bez
   // ikakvog upozorenja, a ovako API vraća 422. Stara adresa sa uzrastima daje samo broj dece.
