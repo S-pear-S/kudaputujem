@@ -16,7 +16,7 @@ import pytest
 
 from travelscrape import cli
 from travelscrape.core import contact
-from travelscrape.core.fetch import HttpFetcher
+from travelscrape.core.fetch import HttpFetcher, RobotsDisallowedError
 from travelscrape.core.settings import Settings
 
 _MIN_DELAY = 2.0
@@ -149,14 +149,22 @@ def test_crawl_delay_vazi_vec_za_prvu_stranicu(site: _Site) -> None:
 
 
 def test_preusmeravanje_je_nov_zahtev(site: _Site) -> None:
-    """`www` je isti sajt, pa prelazak na njega ne preskače čekanje."""
+    """`www` je isti sajt, pa prelazak na njega ne preskače čekanje.
+
+    Po RFC 9309 `robots.txt` vazi za jedan host, pa se posle preusmeravanja cita i
+    `robots.txt` od `www` (nalaz C2); i taj zahtev ceka razmak.
+    """
     target = "https://www.primer.rs/ponude"
     site.responses["https://primer.rs/ponude"] = [
         httpx.Response(301, headers={"Location": target})
     ]
     _with_fetcher(lambda f: f.get("https://primer.rs/ponude"))
-    assert site.urls[-1] == target
-    assert len(site.requests) == 3
+    assert site.urls == [
+        "https://primer.rs/robots.txt",
+        "https://primer.rs/ponude",
+        "https://www.primer.rs/robots.txt",
+        target,
+    ]
     assert min(site.gaps) >= _MIN_DELAY
 
 
@@ -193,3 +201,32 @@ def test_najvise_dva_zahteva_odjednom(site: _Site) -> None:
     _with_fetcher(work)
     assert site.max_parallel == 2
     assert min(site.gaps) >= _MIN_DELAY
+
+
+# Nalaz C2 (ZADATAK 114): posle preusmeravanja se proverava i `robots.txt` nove adrese.
+
+
+def test_preusmeravanje_na_zabranjenu_putanju_se_ne_prati(site: _Site) -> None:
+    site.robots = "User-agent: *\nDisallow: /privatno/"
+    site.responses["https://primer.rs/ponude"] = [
+        httpx.Response(302, headers={"Location": "/privatno/1"})
+    ]
+    with pytest.raises(RobotsDisallowedError):
+        _with_fetcher(lambda f: f.get("https://primer.rs/ponude"))
+    assert "https://primer.rs/privatno/1" not in site.urls
+
+
+def test_preusmeravanje_na_drugi_domen_cita_njegov_robots(site: _Site) -> None:
+    site.responses["https://primer.rs/ponude"] = [
+        httpx.Response(301, headers={"Location": "https://drugi.rs/ponude"})
+    ]
+    site.responses["https://drugi.rs/robots.txt"] = [
+        httpx.Response(200, text="User-agent: *\nDisallow: /")
+    ]
+    with pytest.raises(RobotsDisallowedError):
+        _with_fetcher(lambda f: f.get("https://primer.rs/ponude"))
+    assert site.urls == [
+        "https://primer.rs/robots.txt",
+        "https://primer.rs/ponude",
+        "https://drugi.rs/robots.txt",
+    ]

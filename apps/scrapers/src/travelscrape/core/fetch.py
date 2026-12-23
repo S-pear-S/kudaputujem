@@ -475,24 +475,35 @@ class HttpFetcher:
         Provera je obaveza fetchera, ne opcija pozivaoca (nalaz S1), pa se ne moze
         iskljuciti. Za sadrzaj samog `robots.txt`-a postoji `robots_text`.
         """
-        assert self._client is not None, "HttpFetcher mora biti korisćen kao context manager"
+        client = self._client
+        assert client is not None, "HttpFetcher mora biti korisćen kao context manager"
 
-        limiter = self._get_limiter(httpx.URL(url).host)
+        # Preusmeravanje se prati ovde, korak po korak, a ne u httpx-u: svaka nova adresa
+        # prolazi istu proveru `robots.txt`-a kao prva (nalaz C2), i domena u `_on_request`.
+        current, query = url, params
+        for _ in range(client.max_redirects + 1):
+            limiter = await self._allowed_by_robots(current)
+            async with limiter.slot():
+                resp = await self._do_get(current, params=query, headers=headers)
+            if resp.next_request is None:
+                resp.raise_for_status()
+                return resp
+            current, query = str(resp.next_request.url), None
+        raise httpx.TooManyRedirects(f"Previse preusmeravanja: {url}", request=resp.request)
 
+    async def _allowed_by_robots(self, url: str) -> _DomainLimiter:
+        """Digne gresku ako `robots.txt` zabranjuje `url`; vraca ogranicenje njegovog domena."""
         if not await self.check_robots(url):
             if self.blocked:  # `robots.txt` je prvi zahtev, pa odbijanje cesto stigne bas na njemu
                 raise self.blocked
             raise RobotsDisallowedError(f"robots.txt zabranjuje: {url}")
+        limiter = self._get_limiter(httpx.URL(url).host)
         # `Crawl-delay` sajta ima prednost nad nasim minimumom kad je veci.
         # Cita se posle `is_allowed`, jer je tek tada `robots.txt` u kesu.
         requested = self._robots.crawl_delay(url)
         if requested is not None:
             limiter.raise_min_delay(requested)
-
-        async with limiter.slot():
-            resp = await self._do_get(url, params=params, headers=headers)
-            resp.raise_for_status()
-            return resp
+        return limiter
 
     async def get_page(self, url: str) -> httpx.Response | None:
         """Jedna od mnogo stranica sa ponudama. `None` znači da je preskočiti.
@@ -588,4 +599,6 @@ class HttpFetcher:
     ) -> httpx.Response:
         assert self._client is not None
         log.debug("GET %s", url)
-        return await self._client.get(url, params=params, headers=headers)
+        return await self._client.get(
+            url, params=params, headers=headers, follow_redirects=False
+        )
