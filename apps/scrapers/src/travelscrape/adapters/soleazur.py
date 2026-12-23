@@ -91,6 +91,7 @@ from travelcore.normalize.rooms import parse_room_code
 from travelcore.normalize.text import slugify
 
 from travelscrape.core import BaseAdapter, HttpFetcher, register
+from travelscrape.core import cells as tally
 
 log = logging.getLogger(__name__)
 
@@ -205,6 +206,7 @@ def _parse_header(table: Node, year: int) -> list[_Period | None]:
                 SoleAzurAdapter.source_slug,
                 text,
             )
+        tally.column(dated=period is not None)
         periods.append(period)
     return periods
 
@@ -215,19 +217,20 @@ def _parse_header(table: Node, year: int) -> list[_Period | None]:
 
 
 def _amount(raw: str, cell: str) -> Decimal | None:
-    """Iznos u evrima, ili `None`. Broj koji ne ume da se pročita ide u log."""
+    """Iznos u evrima, ili `None` kad broja nema. Broj koji ne ume da se pročita, ili nije
+    u evrima, ide u log i diže `PriceParseError`, da bi se ćelija brojala kao nepročitana."""
     try:
         money = parse_price_cell(raw)
     except PriceParseError as exc:
         log.warning("%s: cena nije pročitana iz %r (%s)", SoleAzurAdapter.source_slug, cell, exc)
-        return None
+        raise
     if money is None:
         return None
     if money.currency != "EUR":
         log.warning(
             "%s: cena nije u EUR u %r (%s)", SoleAzurAdapter.source_slug, cell, money.currency
         )
-        return None
+        raise PriceParseError(f"valuta {money.currency}")
     return money.amount
 
 
@@ -243,7 +246,8 @@ def _parse_price_cell(text: str, period: _Period) -> list[_Price]:
     out: list[_Price] = []
 
     # Višak se ne pogađa (ne zna se čiji je), ali ne sme da nestane bez traga.
-    if any(char.isdigit() for part in parts[len(period.transports) :] for char in part):
+    lost = any(tally.has_digits(part) for part in parts[len(period.transports) :])
+    if lost:
         log.warning(
             "%s: termin %s do %s, više cena nego prevoza u zaglavlju, višak odbačen iz %r",
             SoleAzurAdapter.source_slug,
@@ -258,12 +262,23 @@ def _parse_price_cell(text: str, period: _Period) -> list[_Price]:
         if not part:
             continue
         original = _ORIGINAL.search(part)
-        amount = _amount(_ORIGINAL.sub(" ", part), text)
+        try:
+            amount = _amount(_ORIGINAL.sub(" ", part), text)
+        except PriceParseError:
+            lost = True
+            continue
         if amount is None:
             continue
-        full_amount = _amount(original.group(1), text) if original else None
+        full_amount = None
+        if original:
+            try:
+                full_amount = _amount(original.group(1), text)
+            except PriceParseError:
+                lost = True
         out.append(_Price(transport, amount, full_amount))
 
+    if lost or out:
+        tally.price_cell(read=not lost)
     return out
 
 
@@ -352,6 +367,9 @@ def _parse_body(table: Node, periods: list[_Period | None]) -> list[_Object]:
                 room_raw,
                 current.name,
             )
+            for period, cell in zip(periods, price_cells, strict=False):
+                if period is not None and tally.has_digits(_cell_text(cell)):
+                    tally.price_cell(read=False)
             continue
         room = _Room(
             raw=room_raw,

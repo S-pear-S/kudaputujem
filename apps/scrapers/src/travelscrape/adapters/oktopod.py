@@ -90,6 +90,7 @@ from travelcore.normalize.rooms import RoomCapacity, parse_room_code
 from travelcore.normalize.text import slugify
 
 from travelscrape.core import BaseAdapter, HttpFetcher, register
+from travelscrape.core import cells as tally
 
 log = logging.getLogger(__name__)
 
@@ -222,8 +223,10 @@ def _parse_periods(header_row: Node, dates_row: Node, reference: date) -> list[_
                 date_text,
                 nights_text,
             )
+            tally.column(dated=False)
             periods.append(None)
             continue
+        tally.column(dated=True)
         start, end = date_range
         periods.append(_Period(start_date=start, end_date=end, nights=int(nights_text.strip())))
     return periods
@@ -249,11 +252,13 @@ def _room_code(raw: str) -> str:
 
 
 def _parse_price_cell(text: str) -> tuple[Decimal, bool] | None:
-    """`170*` -> (170, uslovan period). Broj koji ne ume da se pročita ide u log."""
+    """`170*` -> (170, uslovan period). Broj koji ne ume da se pročita ide u log i u broj
+    nepročitanih ćelija."""
     try:
         money = parse_price_cell(text)
     except PriceParseError as exc:
         log.warning("%s: cena nije pročitana iz %r (%s)", OktopodAdapter.source_slug, text, exc)
+        tally.price_cell(read=False)
         return None
     if money is None:
         return None
@@ -261,7 +266,9 @@ def _parse_price_cell(text: str) -> tuple[Decimal, bool] | None:
         log.warning(
             "%s: cena nije u EUR u %r (%s)", OktopodAdapter.source_slug, text, money.currency
         )
+        tally.price_cell(read=False)
         return None
+    tally.price_cell(read=True)
     return (money.amount, "*" in text)
 
 
@@ -320,6 +327,9 @@ def _parse_table(
                 room_raw,
                 _cell_text(cells[2]),
             )
+            for period, cell in zip(periods, cells[3:], strict=False):
+                if period is not None and tally.has_digits(_cell_text(cell)):
+                    tally.price_cell(read=False)
             continue
         extra_beds = _extra_beds(room_raw, label, _parse_int(_cell_text(cells[1])), payable)
 
@@ -328,7 +338,8 @@ def _parse_table(
 
         row_prices: list[_RoomPrice | None] = []
         for index in range(len(periods)):
-            if index >= len(price_cells):
+            # Kolona bez termina je već izbrojana; njena ćelija ne ulazi u ponudu.
+            if index >= len(price_cells) or periods[index] is None:
                 row_prices.append(None)
                 continue
             parsed = _parse_price_cell(_cell_text(price_cells[index]))

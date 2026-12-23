@@ -360,6 +360,24 @@ class IngestResult(BaseModel):
     errors: list[str] = Field(default_factory=list)
 
 
+class CellCounts(BaseModel):
+    """Šta je adapter video u tabelama cena, a ponude to ne pokazuju.
+
+    Ćelija sa ciframa koja nije dala cenu (i zbog druge valute) i kolona bez pročitanog
+    termina ne ostavljaju ponudu bez cene, pa ih `offers_without_price` ne vidi. Ćelija se
+    broji jednom; kad je bar jedan broj u njoj izgubljen, broji se kao nepročitana.
+    """
+
+    price_cells: int = 0
+    unread_price_cells: int = 0
+    columns: int = 0
+    undated_columns: int = 0
+
+    @property
+    def lost(self) -> bool:
+        return bool(self.unread_price_cells or self.undated_columns)
+
+
 class RunMetrics(BaseModel):
     """Zbir celog kruga. API ga poredi sa prethodnim dobrim krugom pre nego što se išta upiše."""
 
@@ -368,9 +386,11 @@ class RunMetrics(BaseModel):
     departures: int
     # Po valuti, samo cene odraslih i celih jedinica: dečje cene i popusti bi sakrili promenu.
     average_price: dict[str, Decimal]
+    # Nema ga u krugu upisanom pre nego što su adapteri brojali ćelije: tada nema osnove.
+    cells: CellCounts | None = None
 
     @classmethod
-    def of(cls, offers: Iterable[OfferIn]) -> RunMetrics:
+    def of(cls, offers: Iterable[OfferIn], cells: CellCounts | None = None) -> RunMetrics:
         count = without_price = departures = 0
         amounts: dict[str, list[Decimal]] = {}
         for offer in offers:
@@ -389,6 +409,7 @@ class RunMetrics(BaseModel):
                 currency: (sum(values, Decimal(0)) / len(values)).quantize(Decimal("0.01"))
                 for currency, values in amounts.items()
             },
+            cells=cells,
         )
 
 
@@ -416,3 +437,4 @@ class RunSummary(BaseModel):
     avg_completeness: float = 0.0
     error_message: str | None = None
     site_block: SiteBlock | None = None
+    cells: CellCounts | None = None

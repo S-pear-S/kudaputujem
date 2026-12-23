@@ -11,7 +11,7 @@ import logging
 
 import psycopg
 from psycopg.types.json import Jsonb
-from travelcore.models import RunMetrics
+from travelcore.models import CellCounts, RunMetrics
 
 from .. import db
 from ..config import settings
@@ -58,6 +58,7 @@ def _problems(now: RunMetrics, before: RunMetrics | None) -> list[str]:
         problems.append(
             f"ponuda bez cene: {now.offers_without_price} od {now.offers}, ranije {usual:.0%}"
         )
+    problems.extend(_lost_cells(now.cells, before.cells if before else None))
     if before is None:
         return problems
 
@@ -75,3 +76,34 @@ def _problems(now: RunMetrics, before: RunMetrics | None) -> list[str]:
 
 def _no_price_ratio(metrics: RunMetrics) -> float:
     return metrics.offers_without_price / metrics.offers if metrics.offers else 0.0
+
+
+def _lost_cells(now: CellCounts | None, before: CellCounts | None) -> list[str]:
+    """Ćelije i kolone koje adapter nije pročitao, kao `offers_without_price`: odnos sme da
+    poraste najviše za isti prag. Krug pre brojanja nema `cells`, pa je njegova osnova nula;
+    bez `cells` u ovom krugu (stari skreper) nema ni provere."""
+    if now is None:
+        return []
+    before = before or CellCounts()
+    checks = [
+        (
+            "ćelija sa ciframa bez cene",
+            (now.unread_price_cells, now.price_cells),
+            (before.unread_price_cells, before.price_cells),
+        ),
+        (
+            "kolona bez termina",
+            (now.undated_columns, now.columns),
+            (before.undated_columns, before.columns),
+        ),
+    ]
+    problems = []
+    for name, (lost, read), (lost_before, read_before) in checks:
+        usual = _ratio(lost_before, read_before)
+        if _ratio(lost, read) > usual + settings.check_no_price_increase:
+            problems.append(f"{name}: {lost} od {lost + read}, ranije {usual:.0%}")
+    return problems
+
+
+def _ratio(lost: int, read: int) -> float:
+    return lost / (lost + read) if lost + read else 0.0

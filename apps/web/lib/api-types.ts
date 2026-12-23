@@ -341,6 +341,36 @@ export interface components {
             /** Warm */
             warm: boolean;
         };
+        /**
+         * CellCounts
+         * @description Šta je adapter video u tabelama cena, a ponude to ne pokazuju.
+         *
+         *     Ćelija sa ciframa koja nije dala cenu (i zbog druge valute) i kolona bez pročitanog
+         *     termina ne ostavljaju ponudu bez cene, pa ih `offers_without_price` ne vidi. Ćelija se
+         *     broji jednom; kad je bar jedan broj u njoj izgubljen, broji se kao nepročitana.
+         */
+        CellCounts: {
+            /**
+             * Price Cells
+             * @default 0
+             */
+            price_cells: number;
+            /**
+             * Unread Price Cells
+             * @default 0
+             */
+            unread_price_cells: number;
+            /**
+             * Columns
+             * @default 0
+             */
+            columns: number;
+            /**
+             * Undated Columns
+             * @default 0
+             */
+            undated_columns: number;
+        };
         /** CheckRunResponse */
         CheckRunResponse: {
             /** Problems */
@@ -1031,6 +1061,7 @@ export interface components {
             average_price: {
                 [key: string]: number | string;
             };
+            cells?: components["schemas"]["CellCounts"] | null;
         };
         /** SameAccommodationOut */
         SameAccommodationOut: {

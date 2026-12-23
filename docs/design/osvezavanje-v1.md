@@ -203,12 +203,17 @@ krug staje, da se sajt koji je pao ne obilazi do kraja.
 | Provera | Podešavanje | Prag | Šta se radi |
 |---|---|---|---|
 | **Pre upisa:** udeo ponuda bez cene | `check_no_price_increase` | 10 procentnih poena više nego ranije; za prvi krug 10% | SUSPECT, ništa se ne upisuje i ne gasi |
+| Ćelije sa ciframa bez cene, kolone bez termina | `check_no_price_increase` | udeo raste za više od 10 procentnih poena; krug bez tog broja (pre ZADATKA 126) je osnova nula, a krug koji ga ne šalje se ne proverava | isto |
 | Broj termina | `check_departures_drop` | pad veći od 50% | isto |
 | Prosečna cena, po valuti | `check_price_change` | promena veća od 50%, naviše ili naniže; ili valuta koje više nema | isto |
 | **Pri zatvaranju:** viđene ponude | `suspect_ratio` | ispod 50% proseka poslednjih 5 dobrih krugova, ili ispod `expected_min_items` | SUSPECT, ništa se ne gasi; upis je već gotov |
 | Pale stranice | `suspect_failed_pages_ratio` | više od 20% | isto |
 
 Pragovi osim 50% za viđene ponude su pretpostavke i podešavaju se posle prvih 14 krugova.
+
+Ćelije i kolone broje adapteri (`travelscrape/core/cells.py`) na istom mestu gde pišu upozorenje; ćelija se broji jednom, kao
+nepročitana čim se bar jedan broj iz nje izgubi (druga valuta, nečitljiv broj, višak cena, preskočena soba). Ponuda pri tome ne
+ostaje bez cene, pa ih udeo ponuda bez cene ne vidi. Dnevni zbir navodi oba broja uz izvor kad nisu nula, i kad je krug OK.
 
 **Šta ovo ne hvata:** promenu koja prosek pomeri za manje od pola, na primer zamenjene kolone za dve slične sobe. Poređenje po ponudi (koliko ponuda je
 promenilo cenu za više od 50%) bilo bi oštrije, i dodaje se ako merenje pokaže potrebu.

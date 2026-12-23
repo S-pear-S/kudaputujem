@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import pathlib
 from collections.abc import AsyncIterator, Callable
 from typing import Any, ClassVar
 
@@ -13,6 +14,7 @@ from travelcore.models import OfferIn
 from typer.testing import CliRunner
 
 from travelscrape import cli
+from travelscrape.adapters.soleazur import SoleAzurAdapter
 from travelscrape.core import contact, registry
 from travelscrape.core.adapter import BaseAdapter
 from travelscrape.core.daily import _LOCK
@@ -62,6 +64,8 @@ class _World:
         self.health = [{"source_slug": "lazni-prvi", "health": "OK", "problems": []}]
         self.blocked: set[str] = set()
         self.robots = "User-agent: *\nAllow: /"
+        self.pages: dict[str, str] = {}
+        self.checked: list[dict[str, Any]] = []
         self.api_is_starting = 0
 
     def site(self, request: httpx.Request) -> httpx.Response:
@@ -69,6 +73,9 @@ class _World:
         self.visited_at.append(self.clock())
         if request.url.path == "/robots.txt":
             return httpx.Response(200, text=self.robots)
+        if request.url.path in self.pages:
+            html = self.pages[request.url.path].encode("utf-8")
+            return httpx.Response(200, content=html, headers={"content-type": "text/html"})
         return httpx.Response(403 if request.url.path in self.blocked else 200)
 
     def api(self, request: httpx.Request) -> httpx.Response:
@@ -89,6 +96,7 @@ class _World:
             self.started.append(json.loads(request.content))
             answer = {"run_id": 7}
         elif path == "runs/7/check":
+            self.checked.append(json.loads(request.content))
             answer = {"problems": []}
         elif path == "runs/7/finish":
             body = json.loads(request.content)
@@ -271,3 +279,52 @@ def test_dva_dnevna_kruga_ne_idu_uporedo(
     assert exit_code == 1
     assert "već u toku" in output
     assert (world.visited, world.calls) == ([], [])
+
+
+_FIXTURE = pathlib.Path(__file__).parent / "fixtures" / "soleazur" / "display_prices.html"
+_SOLEAZUR = _FIXTURE.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "line", "cells"),
+    [
+        pytest.param(
+            "<td>359€ (449€)</td>",
+            "<td>359 din (449 din)</td>",
+            "soleazur-grcka: OK, ponuda: 7, neprocitanih celija sa cenom: 1\n",
+            {"price_cells": 12, "unread_price_cells": 1, "columns": 5, "undated_columns": 0},
+            id="celija",
+        ),
+        pytest.param(
+            "Termin boravka 07.09.-17.09.",
+            "Termin boravka uskoro",
+            "soleazur-grcka: OK, ponuda: 7, kolona bez termina: 1\n",
+            {"price_cells": 12, "unread_price_cells": 0, "columns": 4, "undated_columns": 1},
+            id="kolona",
+        ),
+        pytest.param(
+            "<td>359€ (449€)</td>",
+            "<td>359€ (449€)</td>",
+            "soleazur-grcka: OK, ponuda: 7\n",
+            {"price_cells": 13, "unread_price_cells": 0, "columns": 5, "undated_columns": 0},
+            id="ispravna",
+        ),
+    ],
+)
+def test_pokvarena_celija_stize_do_reda_u_zbiru(
+    world: _World,
+    monkeypatch: pytest.MonkeyPatch,
+    old: str,
+    new: str,
+    line: str,
+    cells: dict[str, int],
+) -> None:
+    """Pravi adapter nad pokvarenim fixture-om: broj ide u proveru kruga i u dnevni zbir."""
+    assert _SOLEAZUR.count(old) == 1
+    world.pages["/lm/display_prices.php"] = _SOLEAZUR.replace(old, new)
+    world.sources = ["soleazur-grcka"]
+    monkeypatch.setitem(registry._registry, "soleazur-grcka", SoleAzurAdapter)
+    exit_code, output = _daily(monkeypatch)
+    assert exit_code == 0, output
+    assert [check["cells"] for check in world.checked] == [cells]
+    assert f"krug    {line}" in output

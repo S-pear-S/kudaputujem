@@ -17,8 +17,9 @@ import logging
 import time
 from itertools import batched
 
-from travelcore.models import OfferIn, RunMetrics, RunSummary, SiteBlock
+from travelcore.models import CellCounts, OfferIn, RunMetrics, RunSummary, SiteBlock
 
+from . import cells
 from .adapter import BaseAdapter
 from .contact import require_contact
 from .fetch import DomainPace, HttpFetcher, RobotsDisallowedError, SiteBlockedError
@@ -76,6 +77,7 @@ class PipelineRunner:
         pages_fetched = 0
         failed_pages: list[str] = []
         site_block: SiteBlock | None = None
+        counts = CellCounts()
 
         with IngestClient(self._cfg) as ingest:
             run_id = ingest.start_run(source_slug, trigger)
@@ -95,8 +97,9 @@ class PipelineRunner:
                             )
 
                     try:
-                        async for offer in adapter.scrape(fetcher):
-                            offers.append(offer)
+                        with cells.counting() as counts:
+                            async for offer in adapter.scrape(fetcher):
+                                offers.append(offer)
                     finally:
                         pages_fetched = fetcher.pages_fetched
                         failed_pages = fetcher.failed_pages
@@ -105,7 +108,7 @@ class PipelineRunner:
 
                 # Upis pocinje tek kad je ceo krug procitan i proveren: pogresna cena koja je
                 # vec upisana se vidi u pretrazi, ma kakav status krug posle dobio.
-                problems = ingest.check_run(run_id, RunMetrics.of(offers))
+                problems = ingest.check_run(run_id, RunMetrics.of(offers, counts))
                 if problems and not force:
                     status = "SUSPECT"
                     error_msg = "; ".join(problems)
@@ -154,6 +157,7 @@ class PipelineRunner:
                 avg_completeness=round(avg_completeness, 3),
                 error_message=error_msg,
                 site_block=site_block,
+                cells=counts,
                 # Probni krug nista ne upisuje, pa bi `force` ugasio ceo katalog.
                 force=force and not dry_run,
             )

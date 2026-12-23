@@ -9,6 +9,8 @@ import logging
 import time
 from dataclasses import dataclass, field
 
+from travelcore.models import RunSummary
+
 from . import registry
 from .contact import require_contact
 from .ingest import IngestClient
@@ -76,7 +78,20 @@ def _crawl(runner: PipelineRunner, slug: str, report: DailyReport) -> None:
     if summary.status != "OK":
         report.failed.append(slug)
     reason = f" ({summary.error_message})" if summary.error_message else ""
-    report.runs[slug] = f"{summary.status}, ponuda: {summary.items_found}{reason}"
+    report.runs[slug] = f"{summary.status}, ponuda: {summary.items_found}{_lost(summary)}{reason}"
+
+
+def _lost(summary: RunSummary) -> str:
+    """Cena izgubljena u tabeli ne ostavlja ponudu bez cene, pa se navodi posebno."""
+    counts = summary.cells
+    if counts is None or not counts.lost:
+        return ""
+    parts = []
+    if counts.unread_price_cells:
+        parts.append(f"neprocitanih celija sa cenom: {counts.unread_price_cells}")
+    if counts.undated_columns:
+        parts.append(f"kolona bez termina: {counts.undated_columns}")
+    return ", " + ", ".join(parts)
 
 
 def _wait_for_cache(api: IngestClient, cfg: Settings, report: DailyReport) -> None:

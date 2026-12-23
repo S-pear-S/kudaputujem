@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from travelcore.enums import ProductKind
 from travelcore.models import (
     AccommodationIn,
+    CellCounts,
     DepartureIn,
     IngestBatch,
     OfferIn,
@@ -106,16 +107,22 @@ def test_too_many_failed_pages_make_the_run_suspect(
     assert day == (status, 0)
 
 
-def _check(client: TestClient, offers: list[OfferIn]) -> tuple[int, list[str]]:
+def _check(
+    client: TestClient, offers: list[OfferIn], cells: CellCounts | None = None
+) -> tuple[int, list[str]]:
     run_id = _start(client)
-    metrics = RunMetrics.of(offers).model_dump(mode="json")
+    metrics = RunMetrics.of(offers, cells).model_dump(mode="json")
+    if cells is None:
+        del metrics["cells"]  # krug pre nego što su adapteri brojali ćelije
     response = client.post(f"/internal/runs/{run_id}/check", json=metrics)
     assert response.status_code == 200, response.text
     return run_id, response.json()["problems"]
 
 
-def _good_run(client: TestClient, offers: list[OfferIn]) -> None:
-    run_id, _ = _check(client, offers)
+def _good_run(
+    client: TestClient, offers: list[OfferIn], cells: CellCounts | None = None
+) -> None:
+    run_id, _ = _check(client, offers, cells)
     body = {"status": "OK", "items_found": len(offers), "force": True}
     assert client.post(f"/internal/runs/{run_id}/finish", json=body).json()["status"] == "OK"
 
@@ -173,3 +180,50 @@ def test_suspect_run_is_not_the_next_baseline(client: TestClient) -> None:
 def test_check_of_unknown_run_returns_404(client: TestClient) -> None:
     metrics = RunMetrics.of([]).model_dump(mode="json")
     assert client.post("/internal/runs/999999999/check", json=metrics).status_code == 404
+
+
+def _cells(unread: int = 0, read: int = 50, undated: int = 0, columns: int = 10) -> CellCounts:
+    return CellCounts(
+        price_cells=read, unread_price_cells=unread, columns=columns, undated_columns=undated
+    )
+
+
+@pytest.mark.parametrize(
+    ("now", "problem"),
+    [
+        pytest.param(_cells(), None, id="sve-procitano"),
+        pytest.param(_cells(unread=5, read=45), None, id="10-posto-celija"),
+        pytest.param(
+            _cells(unread=6, read=44), "ćelija sa ciframa bez cene: 6 od 50", id="12-posto"
+        ),
+        pytest.param(_cells(undated=2, columns=8), "kolona bez termina: 2 od 10", id="kolone"),
+    ],
+)
+def test_old_baseline_without_cells_counts_as_zero(
+    client: TestClient, now: CellCounts, problem: str | None
+) -> None:
+    """Krug upisan pre brojanja nema `cells`; poređenje ga čita kao nulu i ne pada."""
+    _good_run(client, _offers(range(50)))
+    problems = _check(client, _offers(range(50)), now)[1]
+    assert problems == ([f"{problem}, ranije 0%"] if problem else [])
+
+
+@pytest.mark.parametrize(
+    ("unread", "problem"),
+    [(10, False), (19, False), (21, True)],
+    ids=["isto", "malo-vise", "previse"],
+)
+def test_lost_cells_are_compared_with_the_last_good_run(
+    client: TestClient, unread: int, problem: bool
+) -> None:
+    """Uobičajeno je 10 od 100 ćelija; prag je deset poena iznad toga, kao za ponude bez cene."""
+    _good_run(client, _offers(range(50)), _cells(unread=10, read=90))
+    problems = _check(client, _offers(range(50)), _cells(unread=unread, read=100 - unread))[1]
+    expected = [f"ćelija sa ciframa bez cene: {unread} od 100, ranije 10%"] if problem else []
+    assert problems == expected
+
+
+def test_run_without_cells_skips_the_cell_check(client: TestClient) -> None:
+    """Skreper koji još ne broji ćelije ne sme da dobije SUSPECT zbog toga."""
+    _good_run(client, _offers(range(50)), _cells(unread=0, read=50))
+    assert _check(client, _offers(range(50)))[1] == []
