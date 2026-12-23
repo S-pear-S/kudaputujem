@@ -103,7 +103,9 @@ describe('strane', () => {
 describe('prazan rezultat', () => {
   it('predlaže širu pretragu', async () => {
     await open(results({ data: [] }));
-    expect(screen.getByText('Nema rezultata za zadate kriterijume')).toBeTruthy();
+    // Na vrhu, pre svega ostalog (PORUKA 089, odluka 2).
+    const box = screen.getByText('Nema ponuda za ovu pretragu.').parentElement as HTMLElement;
+    expect(box.firstElementChild?.textContent).toBe('Nema ponuda za ovu pretragu.');
     expect(screen.getByText(/Probajte druge datume/)).toBeTruthy();
     expect(pages()).toBeNull();
   });

@@ -106,7 +106,7 @@ function Results({
     return (
       <div className="border border-slate-200 rounded-xl p-6 text-sm text-slate-600">
         <p className="font-semibold text-slate-900 mb-1">
-          {listed === 0 ? 'Nema rezultata za zadate kriterijume' : 'Ova strana ne postoji'}
+          {listed === 0 ? 'Nema ponuda za ovu pretragu.' : 'Ova strana ne postoji'}
         </p>
         {listed === 0 ? (
           <p>{unpriced || 'Probajte druge datume, širu destinaciju, drugi način prevoza ili manje filtera.'}</p>
