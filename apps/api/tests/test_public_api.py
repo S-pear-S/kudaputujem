@@ -88,6 +88,72 @@ def test_sastav_ima_strozije_ogranicenje(api: TestClient, monkeypatch: pytest.Mo
     assert api.get("/api/offers/0").status_code == 422
 
 
+#: Pretraga, detalji i poređenje; neispravan upit prolazi kroz sve slojeve, a ne dira bazu.
+_PARTY_ROUTES = [_INVALID, "/api/offers/0?adults=2", "/api/compare?ids=0"]
+
+
+def _party_codes(api: TestClient, monkeypatch: pytest.MonkeyPatch, url: str) -> list[int]:
+    """Tri ista zahteva uz ograničenje sastava od dva u minuti."""
+    from travelapi.config import settings
+
+    monkeypatch.setattr(settings, "api_rate_limit_per_minute", 100)
+    monkeypatch.setattr(settings, "api_party_rate_limit_per_minute", 2)
+    monkeypatch.setattr("travelapi.rate_limit.time.monotonic", lambda: 1000.0)
+    return [api.get(url).status_code for _ in range(3)]
+
+
+@pytest.mark.parametrize("route", _PARTY_ROUTES)
+@pytest.mark.parametrize(
+    "query", ["children=2", "children=x", "children=-1", "children=0&children=3"]
+)
+def test_broj_dece_ulazi_u_ogranicenje_sastava(
+    api: TestClient, monkeypatch: pytest.MonkeyPatch, route: str, query: str
+) -> None:
+    """Web šalje broj dece (ZADATAK 112), pa i on uključuje solver (bezbednost-v2 A2).
+    Neispravna vrednost se broji kao sastav, jer se broji pre provere."""
+    assert _party_codes(api, monkeypatch, f"{route}&{query}") == [422, 422, 429]
+
+
+@pytest.mark.parametrize("route", _PARTY_ROUTES)
+@pytest.mark.parametrize("query", ["children=0", "children=", "children=00", "children=%200"])
+def test_nula_dece_nije_sastav(
+    api: TestClient, monkeypatch: pytest.MonkeyPatch, route: str, query: str
+) -> None:
+    assert _party_codes(api, monkeypatch, f"{route}&{query}") == [422] * 3
+
+
+#: Primer vrednosti za svako polje sastava, kako stoji u upitu. Kad `PartyParams` dobije novo
+#: polje, test ispod pada dok se ovde ne doda, pa i `_is_party` mora da ga razvrsta.
+_PARTY_SAMPLES = {"adults": "3", "childAges": "5", "children": "1", "rooms": "1"}
+
+
+def test_ogranicenje_sastava_zna_sva_polja_koja_ukljucuju_solver() -> None:
+    from starlette.requests import Request
+    from starlette.types import Scope
+
+    from travelapi.offer.models import CompareParams, OfferParams
+    from travelapi.rate_limit import _is_party
+    from travelapi.search.models import PartyParams, SearchParams
+
+    fields = {field.alias or name for name, field in PartyParams.model_fields.items()}
+    assert fields == set(_PARTY_SAMPLES)
+    for params in (SearchParams, OfferParams, CompareParams):
+        assert params.has_party is PartyParams.has_party
+
+    for path in ("/api/search", "/api/offers/1", "/api/compare"):
+        for key, value in _PARTY_SAMPLES.items():
+            raw: object = [value] if key == "childAges" else value
+            solver = PartyParams.model_validate({key: raw}).has_party
+            scope: Scope = {
+                "type": "http",
+                "method": "GET",
+                "path": path,
+                "query_string": f"{key}={value}".encode(),
+                "headers": [],
+            }
+            assert _is_party(Request(scope)) is solver, (path, key)
+
+
 def test_ogranicenje_vazi_samo_za_javne_rute(
     api: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

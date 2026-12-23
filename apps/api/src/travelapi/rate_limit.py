@@ -20,6 +20,7 @@ import time
 from collections import Counter
 from collections.abc import Awaitable, Callable
 
+from pydantic import TypeAdapter, ValidationError
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
@@ -60,13 +61,33 @@ limiter = FixedWindowLimiter()
 _PARTY_PATHS = ("/api/search", "/api/offers/", "/api/compare")
 
 
+#: Broj dece se čita kao u `PartyParams` (blago: "00", "+0" i " 0" su nula).
+_COUNT = TypeAdapter(int)
+
+
+def _has_children(value: str) -> bool:
+    """`children` uključuje solver osim kad je prazan ili nula; neispravan se broji."""
+    if not value.strip():
+        return False
+    try:
+        return _COUNT.validate_python(value) != 0
+    except ValidationError:
+        return True
+
+
 def _is_party(request: Request) -> bool:
-    """Zahtev za koji radi solver: sa decom ili sa zadatim brojem soba (`PartyParams.has_party`).
-    Neispravna vrednost se broji isto, jer se broji pre provere."""
+    """Zahtev za koji radi solver: sa decom (uzrastom ili brojem) ili sa zadatim brojem soba
+    (`PartyParams.has_party`). Neispravna vrednost se broji isto, jer se broji pre provere.
+    Test `test_ogranicenje_sastava_zna_sva_polja_koja_ukljucuju_solver` pada kad `PartyParams`
+    dobije polje koje ovde nije razvrstano."""
     if not request.url.path.startswith(_PARTY_PATHS):
         return False
     query = request.query_params
-    return any(query.getlist("childAges")) or any(query.getlist("rooms"))
+    return (
+        any(query.getlist("childAges"))
+        or any(_has_children(value) for value in query.getlist("children"))
+        or any(query.getlist("rooms"))
+    )
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
