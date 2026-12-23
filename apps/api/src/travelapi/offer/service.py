@@ -492,7 +492,14 @@ def _nearest_for_party(others: _Others, party: PartyParams, budget: _SolverBudge
 
 
 def _estimate(row: db.Row, party: PartyParams, display: Display) -> PriceOut:
-    return price_out(row, party.adults, display, party.child_ages, row.get("child_pricing"))
+    return price_out(
+        row,
+        party.adults,
+        display,
+        party.ages,
+        row.get("child_pricing"),
+        party.assumed_child_age,
+    )
 
 
 def _other_offer(
@@ -502,7 +509,14 @@ def _other_offer(
     difference = None
     if row["total_amount"] is not None:
         price = BasePriceOut(
-            **price_fields(row, party.adults, display, party.child_ages, row.get("child_pricing"))
+            **price_fields(
+                row,
+                party.adults,
+                display,
+                party.ages,
+                row.get("child_pricing"),
+                party.assumed_child_age,
+            )
         )
         # Samo kad obe agencije pišu u istoj valuti, pa je razlika ista kao kod njih, i bez cene
         # koja više ne važi. Oduzimaju se prikazani iznosi, da se razlika slaže sa njima.

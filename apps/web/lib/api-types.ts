@@ -300,6 +300,8 @@ export interface components {
             childAges: number[];
             childPricing?: components["schemas"]["ChildPricing"] | null;
             childAgeOn?: components["schemas"]["ChildAgeOn"] | null;
+            /** Assumedchildage */
+            assumedChildAge?: number | null;
             /** Hasmandatorysurcharges */
             hasMandatorySurcharges: boolean;
         };
@@ -923,6 +925,8 @@ export interface components {
             childAges: number[];
             childPricing?: components["schemas"]["ChildPricing"] | null;
             childAgeOn?: components["schemas"]["ChildAgeOn"] | null;
+            /** Assumedchildage */
+            assumedChildAge?: number | null;
             /** Hasmandatorysurcharges */
             hasMandatorySurcharges: boolean;
             /** Rooms */
@@ -1475,6 +1479,7 @@ export interface operations {
             query?: {
                 adults?: number;
                 childAges?: number[];
+                children?: number;
                 rooms?: number | null;
                 destinationId?: number | null;
                 destinationSlug?: string | null;
@@ -1556,6 +1561,7 @@ export interface operations {
             query?: {
                 adults?: number;
                 childAges?: number[];
+                children?: number;
                 rooms?: number | null;
                 currency?: components["schemas"]["DisplayCurrency"];
                 departureId?: number | null;
@@ -1593,6 +1599,7 @@ export interface operations {
             query: {
                 adults?: number;
                 childAges?: number[];
+                children?: number;
                 rooms?: number | null;
                 ids: string;
                 currency?: components["schemas"]["DisplayCurrency"];

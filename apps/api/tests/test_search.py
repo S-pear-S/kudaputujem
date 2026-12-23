@@ -147,6 +147,7 @@ def test_vila_penny_za_dvoje(client: TestClient) -> None:
         "childAges": [],
         "childPricing": None,
         "childAgeOn": None,
+        "assumedChildAge": None,
         "rooms": [{"roomCode": "1/2-std", "roomName": "1/2 STD", "count": 1}],
         "hasMandatorySurcharges": False,
     }
@@ -650,6 +651,7 @@ def test_prevoz_druge_agencije_za_dete_je_jos_jedno_sediste(
             "childAges": [5],
             "childPricing": "AS_ADULT",
             "childAgeOn": None,
+            "assumedChildAge": None,
             "hasMandatorySurcharges": False,
         }
 
@@ -742,6 +744,7 @@ def test_prevoz_druge_agencije_uz_smestaj(client: TestClient, without_ridos_bus:
         "childAges": [],
         "childPricing": None,
         "childAgeOn": None,
+        "assumedChildAge": None,
         "hasMandatorySurcharges": False,
     }
 

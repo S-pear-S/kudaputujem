@@ -468,7 +468,10 @@ def party_price(
     istim cenama i istim sastavom ne računaju se ponovo (brzina-v1.md, 3.3); redosled pretrage
     u solveru se ne menja.
     """
-    adults, ages = party.ages_for(child_age_on, params.adults, params.child_ages)
+    if params.assumed_child_age is None:
+        adults, ages = party.ages_for(child_age_on, params.adults, params.child_ages)
+    else:  # uzrast nije poznat, pa ni rođendan tokom boravka (ADR 0006 tačka 34)
+        adults, ages = params.adults, params.ages
     who = Party(adults=adults, child_ages=party.compress_ages(prices, ages), rooms=params.rooms)
     if solved is None:
         solution = _solver.solve(prices, who, nights)
@@ -720,9 +723,16 @@ def transport_options(
                 "total_amount": row["total_amount"] * params.party_size,
                 "total_rsd": row["total_rsd"] * params.party_size,
             }
-            child_pricing = ChildPricing.AS_ADULT if params.child_ages else None
+            child_pricing = ChildPricing.AS_ADULT if params.ages else None
             price = BasePriceOut(
-                **price_fields(seats, params.adults, display, params.child_ages, child_pricing)
+                **price_fields(
+                    seats,
+                    params.adults,
+                    display,
+                    params.ages,
+                    child_pricing,
+                    params.assumed_child_age,
+                )
             )
         elif row["total_amount"] is not None:
             price = BasePriceOut(**price_fields(row, params.adults, display))
@@ -758,6 +768,7 @@ def price_fields(
     display: Display,
     child_ages: Sequence[int] = (),
     child_pricing: ChildPricing | None = None,
+    assumed_child_age: int | None = None,
 ) -> dict[str, Any]:
     """Iznos u izabranoj valuti; red nosi `total_amount`, `currency` i `total_rsd` iz indeksa.
 
@@ -774,7 +785,9 @@ def price_fields(
         "adults": adults,
         "child_ages": list(child_ages),
         "child_pricing": child_pricing,
-        "child_age_on": row.get("child_age_on") if child_ages else None,
+        # Kod pretpostavljenog uzrasta dan uzrasta nije primenjen (`party_price`).
+        "child_age_on": row.get("child_age_on") if child_ages and not assumed_child_age else None,
+        "assumed_child_age": assumed_child_age if child_ages else None,
         "has_mandatory_surcharges": row["has_mandatory_surcharges"],
     }
 
@@ -808,9 +821,10 @@ def price_out(
     display: Display,
     child_ages: Sequence[int] = (),
     child_pricing: ChildPricing | None = None,
+    assumed_child_age: int | None = None,
 ) -> PriceOut:
     return PriceOut(
-        **price_fields(row, adults, display, child_ages, child_pricing),
+        **price_fields(row, adults, display, child_ages, child_pricing, assumed_child_age),
         rooms=[RoomOut(**room) for room in row["plan"]],
     )
 
@@ -833,7 +847,14 @@ def _card(
         destination=destination_out(row),
         departure=departure_out(row),
         matching_departures=row["matching_departures"],
-        price=price_out(row, params.adults, display, params.child_ages, row.get("child_pricing")),
+        price=price_out(
+            row,
+            params.adults,
+            display,
+            params.ages,
+            row.get("child_pricing"),
+            params.assumed_child_age,
+        ),
         clicks=row["clicks"],
         transport_included=row["transport_included"],
         transport_options=transport_options,

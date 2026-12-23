@@ -57,6 +57,11 @@ class TransportMode(StrEnum):
     OWN = "OWN"  # samostalan prevoz, cena bez prevoza
 
 
+#: Uzrast svakog deteta zadatog samo brojem: najstarije dete u opsegu "do 12 godina" iz forme
+#: (ADR 0006 tačka 34).
+ASSUMED_CHILD_AGE = 11
+
+
 class PartyParams(BaseModel):
     """Sastav putnika, isti u pretrazi, na detaljima i u poređenju.
 
@@ -69,6 +74,9 @@ class PartyParams(BaseModel):
     adults: int = Field(default=2, ge=1, le=MAX_ADULTS)
     #: Uzrast svakog deteta na dan polaska. Torka, jer parametri čine ključ keša.
     child_ages: tuple[int, ...] = Field(default=(), max_length=MAX_CHILDREN)
+    #: Broj dece bez uzrasta, kako ih zadaje forma na sajtu: svako se računa kao dete od
+    #: `ASSUMED_CHILD_AGE` na dan polaska, bez pomeranja za dan povratka (ADR 0006 tačka 34).
+    children: int = Field(default=0, ge=0, le=MAX_CHILDREN)
     #: Tačno toliko soba; `None` je "nije bitno".
     rooms: int | None = Field(default=None, ge=1, le=MAX_ROOMS)
 
@@ -76,6 +84,8 @@ class PartyParams(BaseModel):
     def _possible_party(self) -> Self:
         if not all(0 <= age <= 17 for age in self.child_ages):
             raise ValueError("uzrast deteta je od 0 do 17")
+        if self.children and self.child_ages:
+            raise ValueError("deca se zadaju brojem (children) ili uzrastom (childAges), ne oba")
         if self.rooms is not None and self.rooms > self.adults:
             raise ValueError("svaka soba traži odraslog, pa soba ne može biti više od odraslih")
         return self
@@ -83,11 +93,21 @@ class PartyParams(BaseModel):
     @property
     def has_party(self) -> bool:
         """Sastav za koji indeks nema cenu: sa decom ili sa zadatim brojem soba."""
-        return bool(self.child_ages) or self.rooms is not None
+        return bool(self.ages) or self.rooms is not None
+
+    @property
+    def ages(self) -> tuple[int, ...]:
+        """Uzrast svakog deteta: zadat, ili pretpostavljen kad je zadat samo broj dece."""
+        return self.child_ages or (ASSUMED_CHILD_AGE,) * self.children
+
+    @property
+    def assumed_child_age(self) -> int | None:
+        """Uzrast kojim je računato svako dete kad uzrast nije zadat; inače `None`."""
+        return ASSUMED_CHILD_AGE if self.children else None
 
     @property
     def party_size(self) -> int:
-        return self.adults + len(self.child_ages)
+        return self.adults + len(self.ages)
 
 
 class SearchParams(PartyParams):
@@ -211,6 +231,9 @@ class BasePriceOut(ApiOut):
     #: Dan na koji agencija računa uzrast; `None` bez dece. Kod `RETURN` dete može napuniti godine
     #: tokom boravka, pa je računato kao godinu starije (ADR 0006 tačka 32).
     child_age_on: ChildAgeOn | None = None
+    #: Uzrast kojim je računato svako dete kad je zadat samo broj dece (`children`), pa uzrast i
+    #: dan uzrasta nisu poznati (`child_age_on` je tada `None`). `None` kad su uzrasti zadati.
+    assumed_child_age: int | None = None
     has_mandatory_surcharges: bool
 
 
