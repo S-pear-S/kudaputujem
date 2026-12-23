@@ -26,7 +26,7 @@ from pydantic import BaseModel
 
 from . import db
 from .config import settings
-from .errors import QueryTimeoutError
+from .errors import ApiError, QueryTimeoutError
 
 log = logging.getLogger(__name__)
 
@@ -65,8 +65,8 @@ class ResponseCache:
         self._lock = Lock()  # rute rade u više niti
         self._version: _Version | None = None
         self._checked_at = float("-inf")
-        #: Od najdavnije traženog: (kad je nastao, telo odgovora).
-        self._entries: OrderedDict[Hashable, tuple[float, bytes]] = OrderedDict()
+        #: Od najdavnije traženog: (kad je nastao, telo odgovora ili zapamćena greška).
+        self._entries: OrderedDict[Hashable, tuple[float, bytes | ApiError]] = OrderedDict()
         self._size = 0
         self._making: dict[Hashable, _Making] = {}
 
@@ -76,11 +76,15 @@ class ResponseCache:
         make: Callable[[], BaseModel],
         *,
         keep: Callable[[BaseModel], bool] | None = None,
+        remember: tuple[type[ApiError], ...] = (),
     ) -> Response:
         """Odgovor iz keša, ili nov. `key` mora da sadrži sve od čega odgovor zavisi.
 
         Odgovor za koji `keep` kaže `False` ne čuva se nigde: ni ovde ni na CDN-u ni u pregledaču
         (nepotpuna procena, bezbednost-v2 A3). Sledeći isti zahtev ga računa ponovo.
+
+        Greška iz `remember` se pamti kraće (`response_cache_error_seconds`) i isti zahtev je do
+        tada dobija bez računanja (preširoka pretraga, bezbednost-v2 A2). Ostale greške se ne pamte.
         """
         if settings.response_cache_seconds <= 0:
             result = make()
@@ -91,11 +95,18 @@ class ResponseCache:
             with self._only_one(key, settings.public_query_timeout_seconds):
                 body = self._get(key)
                 if body is None:
-                    result = make()
+                    try:
+                        result = make()
+                    except remember as error:
+                        self._put(key, error, version)
+                        raise
                     body = _render(result)
                     if keep is not None and not keep(result):
                         return _response(body, stored=False)
                     self._put(key, body, version)
+        if isinstance(body, ApiError):
+            # Bez starog traga, da ne raste sa svakim ponavljanjem.
+            raise body.with_traceback(None)
         return _response(body)
 
     def refresh(self, key: Hashable, make: Callable[[], BaseModel], *, timeout: float) -> None:
@@ -147,38 +158,47 @@ class ResponseCache:
                 self._version = version
             return version
 
-    def _get(self, key: Hashable) -> bytes | None:
+    def _get(self, key: Hashable) -> bytes | ApiError | None:
         with self._lock:
             entry = self._entries.get(key)
             if entry is None:
                 return None
             created_at, body = entry
-            if time.monotonic() - created_at >= settings.response_cache_seconds:
+            limit = (
+                settings.response_cache_error_seconds
+                if isinstance(body, ApiError)
+                else settings.response_cache_seconds
+            )
+            if time.monotonic() - created_at >= limit:
                 self._remove(key)
                 return None
             self._entries.move_to_end(key)
             return body
 
-    def _put(self, key: Hashable, body: bytes, version: _Version | None) -> None:
-        if len(body) > settings.response_cache_max_bytes:
+    def _put(self, key: Hashable, body: bytes | ApiError, version: _Version | None) -> None:
+        if _size(body) > settings.response_cache_max_bytes:
             return
         with self._lock:
             if version != self._version:
                 return  # podaci su se promenili dok je odgovor računat
             self._remove(key)
             self._entries[key] = (time.monotonic(), body)
-            self._size += len(body)
+            self._size += _size(body)
             while self._size > settings.response_cache_max_bytes:
                 self._remove(next(iter(self._entries)))
 
     def _remove(self, key: Hashable) -> None:
         entry = self._entries.pop(key, None)
         if entry is not None:
-            self._size -= len(entry[1])
+            self._size -= _size(entry[1])
 
     def _drop_all(self) -> None:
         self._entries.clear()
         self._size = 0
+
+
+def _size(body: bytes | ApiError) -> int:
+    return len(body) if isinstance(body, bytes) else len(body.message)
 
 
 def _render(result: BaseModel) -> bytes:

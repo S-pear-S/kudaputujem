@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, Query, Response
 
 from ..config import settings
+from ..errors import SearchTooBroadError
 from ..response_cache import cache
 from . import misses, service
 from .models import SearchParams, SearchResponse
@@ -26,6 +27,8 @@ def search(
     params: Annotated[SearchParams, Query()],
     today: Annotated[date, Depends(today_in_belgrade)],
 ) -> Response:
-    response = cache.get_or_make((params, today), lambda: service.search(params, today))
+    response = cache.get_or_make(
+        (params, today), lambda: service.search(params, today), remember=(SearchTooBroadError,)
+    )
     misses.record(params, response, today)
     return response

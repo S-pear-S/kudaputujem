@@ -1099,3 +1099,35 @@ def test_rok_solvera_obuhvata_citanje_cena(
     response = client.get("/api/search", params={"childAges": 8, "adults": 2})
     assert response.status_code == 422, response.text[:300]
     assert response.json()["code"] == "search_too_broad"
+
+
+@pytest.mark.usefixtures("catalog")
+def test_presiroka_pretraga_se_ne_racuna_ponovo(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Isti preširok upit drugi put dobija 422 iz keša, bez nove pretrage (bezbednost-v2 A2)."""
+    from travelapi.config import settings
+    from travelapi.response_cache import cache
+    from travelapi.search import service
+
+    monkeypatch.setattr(settings, "response_cache_seconds", 1500)
+    monkeypatch.setattr(settings, "response_cache_check_seconds", 0)
+    monkeypatch.setattr(settings, "search_party_max_candidates", 1)
+    cache.clear()
+    calls: list[object] = []
+    search = service.search
+
+    def counted(*args: Any) -> Any:
+        calls.append(args)
+        return search(*args)
+
+    monkeypatch.setattr(service, "search", counted)
+    try:
+        for _ in range(2):
+            response = client.get("/api/search", params={"childAges": 7, "adults": 2})
+            assert response.status_code == 422
+            assert response.json()["code"] == "search_too_broad"
+            assert "cache-control" not in response.headers
+        assert len(calls) == 1
+    finally:
+        cache.clear()

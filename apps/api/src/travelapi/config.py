@@ -125,6 +125,8 @@ class Settings(BaseSettings):
     # Keš odgovora javnih ruta. Posetilac sme da vidi odgovor star najviše sat i po
     # (docs/decisions/0006, tačka 19), pa zbir prva tri roka ne sme da pređe 5400 s.
     response_cache_seconds: int = 1500  # u memoriji API-ja; 0 isključuje keš
+    # Preširoka pretraga (422) se pamti kraće, samo u API-ju (bezbednost-v2 A2).
+    response_cache_error_seconds: int = 600
     cdn_cache_seconds: int = 300
     cdn_stale_seconds: int = 3600  # CDN još toliko sme da da star odgovor dok traži nov
     response_cache_max_bytes: int = 32 * 1024 * 1024

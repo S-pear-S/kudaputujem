@@ -290,6 +290,42 @@ def test_greska_se_ne_pamti() -> None:
     assert calls == ["a"]
 
 
+def test_presiroka_pretraga_se_pamti_krace(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Greška iz `remember` se pamti 10 minuta (bezbednost-v2 A2); ostale greške ne."""
+    from travelapi.errors import NotFoundError, SearchTooBroadError
+    from travelapi.response_cache import ResponseCache
+
+    now = 1000.0
+    monkeypatch.setattr("travelapi.response_cache.time.monotonic", lambda: now)
+    cache, calls = ResponseCache(), list[str]()
+
+    def too_broad() -> _Body:
+        calls.append("422")
+        raise SearchTooBroadError
+
+    def ask() -> None:
+        with pytest.raises(SearchTooBroadError) as raised:
+            cache.get_or_make("a", too_broad, remember=(SearchTooBroadError,))
+        assert raised.value.code == "search_too_broad"
+
+    ask()
+    now += 599
+    ask()
+    assert calls == ["422"]
+    now += 2
+    ask()
+    assert calls == ["422", "422"]
+
+    def missing() -> _Body:
+        calls.append("404")
+        raise NotFoundError("Ponuda")
+
+    for _ in range(2):
+        with pytest.raises(NotFoundError):
+            cache.get_or_make("b", missing, remember=(SearchTooBroadError,))
+    assert calls.count("404") == 2
+
+
 def test_odgovor_racunat_preko_kraja_kruga_se_ne_pamti() -> None:
     """Upit je pročitao staro stanje, a krug je završen pre nego što je odgovor upisan u keš."""
     from travelapi import db
