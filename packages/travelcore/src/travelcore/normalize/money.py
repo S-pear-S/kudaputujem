@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
@@ -48,12 +49,56 @@ CURRENCY_WORDS = {
     "km": "BAM",
 }
 
-_CURRENCY_WORD = re.compile(
-    r"(?<![^\W\d_])(" + "|".join(sorted(CURRENCY_WORDS, key=len, reverse=True)) + r")(?![^\W\d_])",
-    re.IGNORECASE,
+#: Oznake drugih valuta koje ne citamo, kao cela rec: dizu gresku umesto da cena tiho dobije valutu
+#: izvora (PORUKA 112). Samo oznake koje u celiji sa cenom nisu obicna rec: zato nema "all" (lek)
+#: ni "kr" (kruna).
+FOREIGN_CURRENCY_WORDS = frozenset(
+    {
+        "pln",
+        "zl",
+        "zł",
+        "huf",
+        "ft",
+        "try",
+        "tl",
+        "kn",
+        "kuna",
+        "czk",
+        "kč",
+        "ron",
+        "lei",
+        "bgn",
+        "lv",
+        "mkd",
+        "den",
+        "rub",
+        "uah",
+        "sek",
+        "nok",
+        "dkk",
+        "jpy",
+        "cny",
+        "aud",
+        "cad",
+        "inr",
+        "лв",
+        "ден",
+        "руб",  # noqa: RUF001 - cirilica namerno: oznaka sa sajtova na cirilici
+    }
 )
-#: "250e" i "250 e": golo "e" je evro samo neposredno iza broja i kad iza njega nema slova.
-_BARE_E = re.compile(r"(?<=\d)\s?e(?![^\W\d_])", re.IGNORECASE)
+
+
+def _words(words: Iterable[str]) -> re.Pattern[str]:
+    """Cela rec: ni slovo ispred ni slovo iza ("cena" ne nosi "en", "Neto" ne nosi "eur")."""
+    alternatives = "|".join(sorted(words, key=len, reverse=True))
+    return re.compile(r"(?<![^\W\d_])(" + alternatives + r")(?![^\W\d_])", re.IGNORECASE)
+
+
+_CURRENCY_WORD = _words(CURRENCY_WORDS)
+_FOREIGN_WORD = _words(FOREIGN_CURRENCY_WORDS)
+#: "250e" i "250 e": golo "e" je evro samo neposredno iza broja i kad iza njega nema slova. Vazi i
+#: cirilicno e (U+0435).
+_BARE_E = re.compile(r"(?<=\d)\s?[eе](?![^\W\d_])", re.IGNORECASE)  # noqa: RUF001
 
 @dataclass(frozen=True)
 class Money:
@@ -72,8 +117,9 @@ def detect_currency(text: str, default: str = "EUR") -> str:
     """Valuta iz teksta, ili `default` kad je tekst ne navodi.
 
     Oznaka važi kao simbol (€, $, £) ili kao cela reč (EUR, din, KM, дин ...), nikad kao deo
-    reči: "cena" i "Neto" ne nose evro. Dve različite valute ili simbol valute koji ne znamo
-    (Unicode kategorija Sc, npr. ₺) dižu `PriceParseError`, jer se valuta ne pogađa.
+    reči: "cena" i "Neto" ne nose evro. Dve različite valute, simbol valute koji ne znamo
+    (Unicode kategorija Sc, npr. ₺) ili oznaka druge valute slovima (PLN, kn, лв) dižu
+    `PriceParseError`, jer se valuta ne pogađa.
     """
     found: set[str] = set()
     for char in text:
@@ -81,6 +127,8 @@ def detect_currency(text: str, default: str = "EUR") -> str:
             if char not in CURRENCY_SYMBOLS:
                 raise PriceParseError(f"nepoznat simbol valute {char!r}: {text!r}")
             found.add(CURRENCY_SYMBOLS[char])
+    if foreign := _FOREIGN_WORD.search(text):
+        raise PriceParseError(f"valuta koju ne citamo ({foreign.group(1)}): {text!r}")
     found.update(CURRENCY_WORDS[m.group(1).lower()] for m in _CURRENCY_WORD.finditer(text))
     if _BARE_E.search(text):
         found.add("EUR")

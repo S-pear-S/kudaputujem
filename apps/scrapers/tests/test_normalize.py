@@ -185,6 +185,58 @@ def test_parse_price_cell_ne_pogadja_valutu(raw: str) -> None:
         parse_price_cell(raw, "RSD")
 
 
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "300 PLN",
+        "300 HUF",
+        "300 TL",
+        "300 kn",
+        "300 zł",
+        "300 zl",
+        "300 Ft",
+        "300 den",
+        "300 лв",
+        "300 ден",
+        "300 CZK",
+        "300 RON",
+        "300 BGN",
+        "300 MKD",
+        "300 TRY",
+        "300 Lei",
+        "od 300 Kč",
+    ],
+)
+def test_strana_valuta_slovima_nije_valuta_izvora(raw: str) -> None:
+    """Oznaka strane valute koju ne citamo ne postaje tiho valuta izvora (PORUKA 112)."""
+    with pytest.raises(PriceParseError):
+        parse_price_cell(raw, "EUR")
+
+
+@pytest.mark.parametrize(
+    ("raw", "currency"),
+    [
+        ("od 300", "RSD"),
+        ("Neto 300", "RSD"),
+        ("300 po osobi", "RSD"),
+        ("Cena 300 (all inclusive)", "RSD"),  # "all" je i oznaka leka, ali ovde je obicna rec
+        ("300 дин", "RSD"),
+        ("300е", "EUR"),  # noqa: RUF001 - cirilicno e (U+0435) uz broj je evro
+        ("300 Е", "EUR"),  # noqa: RUF001
+    ],
+)
+def test_obicne_reci_prolaze_a_cirilicno_e_je_evro(raw: str, currency: str) -> None:
+    money = parse_price_cell(raw, "RSD")
+    assert money is not None
+    assert (str(money.amount), money.currency) == ("300", currency)
+
+
+def test_den_nije_dinar() -> None:
+    """Dinar se ne pise "den", pa je i "den." strana valuta (denar)."""
+    with pytest.raises(PriceParseError):
+        parse_price_cell("300 den.", "RSD")
+
+
 # ---------------------------------------------------------------- board
 
 
