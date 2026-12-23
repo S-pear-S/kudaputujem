@@ -110,7 +110,7 @@ spolja.
 | B2 | niska, **ispravljeno** | API5 (funkcije bez provere ovlašćenja) | `crawl/models.py:76`, `crawl/service.py:192-210` i `:285` | Ključ skrepera važi za sve izvore. `start` pa `finish` sa `force: true`, bez ijedne serije, gasi sve aktivne ponude izvora |
 | B3 | niska, **ispravljeno** | API4 (neograničena potrošnja) | `models.py` u travelcore (`OfferIn`, `AccommodationIn`, `DepartureIn`), `crawl/models.py:70-74` | Tekstualna polja i liste nemaju gornju granicu dužine. Jedna ponuda može da nosi opis od više MiB koji ide u bazu i u javni odgovor detalja |
 | B4 | niska, **ispravljeno** | (ispravnost cene) | `models.py:98` u travelcore | Cena nema gornju granicu. Pogrešno pročitana ćelija, na primer spojene cifre dve cene, ulazi u solver i u pretragu kao najskuplja ili kao realna cena |
-| B5 | beleška | — | `crawl/service.py:220` | `stats || %(stats)s` na kraju kruga može da prepiše ključ `batches` koji pamti upisane serije |
+| B5 | beleška, **ispravljeno** | — | `crawl/service.py:220` | `stats || %(stats)s` na kraju kruga može da prepiše ključ `batches` koji pamti upisane serije |
 | B6 | beleška | — | `ingest/writer.py:215`, `models.py:224` i `:266` u travelcore | Adrese slika se ne proveravaju (šema, domen). Sajt ih danas ne prikazuje |
 
 **B1. Jedna uloga za javni i interni deo.**
@@ -168,6 +168,8 @@ važi u indeksu. Preko nje ponuda ide u `failed` sa razlogom. Valuta bez kursa n
 Skreper šalje `stats` po svom izboru. Ključ `batches` iz zahteva zamenjuje zapis upisanih serija. Krug je posle toga zatvoren i nova serija se odbija
 (`require_running`), pa ponovo poslata serija ne može da se upiše dvaput. Gubi se samo trag u istoriji kruga.
 *Predlog:* ključeve iz zahteva upisati pod `stats -> 'scraper'`, ili odbiti ključ `batches`.
+*Ispravljeno (ZADATAK 123):* `FinishRunRequest.stats` ne sme da nosi ključ koji API sam piše u `crawl_run.stats` (`API_STATS_KEYS` u `crawl/models.py`): `batches` (ishod serija, `ingest/service.py`), `metrics` (zbir kruga koji `crawl/check.py` uzima kao poređenje za sledeći krug, pa je lažan `metrics` gori od izgubljenog traga) i `failed_pages` (upisuje ga `crawl/service.py` iz polja zahteva). Takav zahtev se odbija kao svaki neispravan zahtev na `/internal` (400 `validation_failed`), pre bilo kakvog upisa, pa krug ostaje otvoren. Skreper `stats` ne šalje (`RunSummary` ga nema), pa ispravan krug ne pada. Test pušta pun krug (provera, serija sa ključem, kraj) i poredi ključeve koje API upiše sa spiskom, pa nov ključ ne može da ostane nezaštićen.
+
 
 **B6. Adrese slika.**
 `images` se upisuju kakve stignu. Pregledač ih danas ne prikazuje (`grep images` u `apps/web` nalazi samo `lib/api-types.ts`). Kad počne, adresa mora

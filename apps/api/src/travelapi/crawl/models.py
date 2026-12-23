@@ -9,9 +9,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from travelcore.enums import SourceHealth
 from travelcore.models import SiteBlock
+
+#: Ključevi koje u `crawl_run.stats` piše sam API: ishod serija (`ingest/service.py`), zbir kruga
+#: koji sledeći krug poredi (`crawl/check.py`) i adrese palih stranica (`crawl/service.py`).
+#: `stats` iz zahteva ih ne sme prepisati (bezbednost-v2 B5); test_finish_stats proverava spisak.
+API_STATS_KEYS = frozenset({"batches", "metrics", "failed_pages"})
 
 
 class PausedSource(BaseModel):
@@ -76,6 +81,13 @@ class FinishRunRequest(BaseModel):
     force: bool = False
     # Sajt nas je odbio; izvor se pauzira.
     site_block: SiteBlock | None = None
+
+    @field_validator("stats")
+    @classmethod
+    def _no_api_keys(cls, value: dict[str, Any]) -> dict[str, Any]:
+        if taken := sorted(API_STATS_KEYS & value.keys()):
+            raise ValueError(f"stats ne sme da nosi ključ koji piše API: {', '.join(taken)}")
+        return value
 
 
 class FinishRunResponse(BaseModel):
