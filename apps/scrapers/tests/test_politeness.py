@@ -91,12 +91,14 @@ def site(monkeypatch: pytest.MonkeyPatch) -> _Site:
     return site
 
 
-def _with_fetcher(work: Callable[[HttpFetcher], Awaitable[object]]) -> None:
+def _with_fetcher(
+    work: Callable[[HttpFetcher], Awaitable[object]], allowed: set[str] | None = None
+) -> None:
     cfg = Settings(_env_file=None, contact_email="kontakt@kudaputujem.rs")
     assert cfg.min_request_delay_s == _MIN_DELAY
 
     async def main() -> None:
-        async with HttpFetcher(allowed_domains=None, settings=cfg) as fetcher:
+        async with HttpFetcher(allowed_domains=allowed, settings=cfg) as fetcher:
             await work(fetcher)
 
     with asyncio.Runner(loop_factory=_VirtualTimeLoop) as runner:
@@ -232,7 +234,7 @@ def test_preusmeravanje_na_drugi_domen_cita_njegov_robots(site: _Site) -> None:
     ]
 
 
-# ZADATAK 118: parametri adrese su deo proverene adrese (D2).
+# ZADATAK 118: parametri adrese (D2) i zabranjeno preusmeravanje jedne stranice (D3).
 
 
 def test_parametri_su_deo_proverene_adrese(site: _Site) -> None:
@@ -240,3 +242,42 @@ def test_parametri_su_deo_proverene_adrese(site: _Site) -> None:
     with pytest.raises(RobotsDisallowedError):
         _with_fetcher(lambda f: f.get("https://primer.rs/", params={"s": "grcka"}))
     assert site.urls == ["https://primer.rs/robots.txt"]
+
+
+def test_zabranjeno_preusmeravanje_preskace_samo_tu_stranicu(site: _Site) -> None:
+    site.robots = "User-agent: *\nDisallow: /privatno/"
+    site.responses["https://primer.rs/ponuda/1"] = [
+        httpx.Response(302, headers={"Location": "/privatno/1"})
+    ]
+    pages: list[httpx.Response | None] = []
+
+    async def work(fetcher: HttpFetcher) -> None:
+        pages.append(await fetcher.get_page("https://primer.rs/ponuda/1"))
+        pages.append(await fetcher.get_page("https://primer.rs/ponuda/2"))
+        assert fetcher.failed_pages == ["https://primer.rs/ponuda/1"]
+
+    _with_fetcher(work)
+    assert pages[0] is None
+    assert pages[1] is not None
+    assert "https://primer.rs/privatno/1" not in site.urls
+
+
+def test_preusmeravanje_van_spiska_domena_preskace_samo_tu_stranicu(site: _Site) -> None:
+    site.responses["https://primer.rs/ponuda/1"] = [
+        httpx.Response(302, headers={"Location": "https://drugi.rs/ponuda/1"})
+    ]
+    failed: list[str] = []
+
+    async def work(fetcher: HttpFetcher) -> None:
+        assert await fetcher.get_page("https://primer.rs/ponuda/1") is None
+        failed.extend(fetcher.failed_pages)
+
+    _with_fetcher(work, allowed={"primer.rs"})
+    assert failed == ["https://primer.rs/ponuda/1"]
+    assert not any("drugi.rs" in url for url in site.urls)
+
+
+def test_zabrana_trazene_stranice_i_dalje_prekida_krug(site: _Site) -> None:
+    site.robots = "User-agent: *\nDisallow: /privatno/"
+    with pytest.raises(RobotsDisallowedError):
+        _with_fetcher(lambda f: f.get_page("https://primer.rs/privatno/1"))

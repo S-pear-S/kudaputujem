@@ -62,6 +62,14 @@ class RobotsDisallowedError(FetchError):
     """robots.txt zabranjuje scrapovanje ovog URL-a."""
 
 
+class RedirectDisallowedError(RobotsDisallowedError):
+    """Trazena adresa je dozvoljena, ali preusmerava na zabranjenu (robots ili domen van spiska).
+
+    Zabranjena adresa se ne trazi. `get_page` takvu stranicu broji kao palu i ide dalje (nalaz D3),
+    a za ostale pozivaoce je to i dalje zabrana po `robots.txt`-u.
+    """
+
+
 class SiteDownError(FetchError):
     """Previše stranica zaredom je palo."""
 
@@ -497,8 +505,16 @@ class HttpFetcher:
         # Parametri su deo adrese koja se proverava, i salje se bas ta adresa (nalaz D2): inace
         # `Disallow: *?s=` ne bi vazilo za `get(url, params={"s": ...})`.
         current = str(httpx.URL(url).copy_merge_params(params)) if params else url
-        for _ in range(client.max_redirects + 1):
-            limiter = await self._allowed_by_robots(current)
+        for hop in range(client.max_redirects + 1):
+            try:
+                if hop:
+                    _check_domain(httpx.URL(current).host, self._allowed)
+                limiter = await self._allowed_by_robots(current)
+            except (RobotsDisallowedError, SsrfError) as exc:
+                if not hop:
+                    raise
+                message = f"{url} preusmerava na zabranjenu adresu {current}"
+                raise RedirectDisallowedError(message) from exc
             async with limiter.slot():
                 resp = await self._do_get(current, headers=headers)
             if resp.next_request is None:
@@ -529,10 +545,17 @@ class HttpFetcher:
         ponude mora da bude adresa stranice sa koje je pročitana. 404 i 410 nisu pad,
         stranica je uklonjena.
 
-        Sve ostalo (403, 429, `Retry-After`, `robots.txt`) je zabrana i prekida krug, kao i `get`.
+        Preusmeravanje na adresu koju `robots.txt` ili spisak domena zabranjuje je pad te
+        stranice, ne celog kruga: zabranjena adresa se ne trazi.
+
+        Sve ostalo (403, 429, `Retry-After`, `robots.txt` za trazenu adresu) je zabrana i prekida
+        krug, kao i `get`.
         """
         try:
             resp = await self.get(url)
+        except RedirectDisallowedError as exc:
+            self._count_failed(url, exc)
+            return None
         except httpx.HTTPStatusError as exc:
             status = exc.response.status_code
             if status in (httpx.codes.NOT_FOUND, httpx.codes.GONE):
