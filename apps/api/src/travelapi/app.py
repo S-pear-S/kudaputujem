@@ -65,7 +65,8 @@ class ApiKeyMiddleware(BaseHTTPMiddleware):
                 content={"error": "Neispravan ili nedostajući X-Api-Key", "zone": zone},
             )
 
-        # Upis ponuda, krugova i kursa radi samo poseban korisnik baze (bezbednost-v2 B1).
+        # Upis ponuda, krugova i stanja izvora radi samo poseban korisnik baze (bezbednost-v2 B1).
+        # Kurs ne upisuje: to radi samo vlasnik baze (`pricing/nbs.py`).
         with db.ingest_role():
             return await call_next(request)
 
