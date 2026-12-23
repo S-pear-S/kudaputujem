@@ -124,6 +124,12 @@ Bez njih ide isti upit nad indeksom kao do sada.
 
 * Test poredi dva puta: za odrasle, kad se kroz solver pusti ceo slučajni skup, odgovor je isti kao iz indeksa. Proverava se zbir, ponude, termini, cene i redosled, za sve kombinacije sortiranja i filtera.
 * Granice iz 3.2 su u podešavanjima (`search_party_max_candidates`, `search_party_max_solver_seconds`), a odgovor preko njih je 422 `search_too_broad`.
+* Detalji ponude i poređenje imaju svoj rok solvera (`offer_party_max_solver_seconds`, 2 s; ZADATAK 107, PORUKA 087). Preko njega strana radi
+  dalje: termin do koga se nije stiglo nema procenu, kao termin u koji sastav ne staje, a odgovor nosi `estimatesIncomplete` i strana piše
+  „Procena nije izračunata za sve termine; probajte manji sastav ili drugi termin“. Izmereno: najveći sastav (8 odraslih i 4 dece) traži
+  oko 12 ms po tipu sobe za jedan termin, pa bi ponuda sa 100 termina i 16 tipova soba bez roka trajala oko 20 s.
+* Pri upisu se odbija ponuda sa više od 100 termina ili termin sa više od 40 cena (`max_departures_per_offer`, `max_prices_per_departure`):
+  10 puta najviše viđeno u sačuvanim stranicama (10 termina, 4 cene). Ide u `failed` uz razlog, kao druge greške u podacima.
 * Sedište tuđeg prevoza plaća svaki putnik, i dete, po ceni za jednog odraslog, uz `childPricing = AS_ADULT`.
 * `roomsUsed` nije posebno polje, jer ga daje zbir `count` u `rooms`.
 * Link sa `childAges` sastavljen rukom ostaje kako jeste (odluka 22.12.2026): cena sa decom je tačna, kartica navodi decu i napomenu kad je dete po ceni odraslog. Ne odbija se.
