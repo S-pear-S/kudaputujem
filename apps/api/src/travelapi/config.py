@@ -97,6 +97,9 @@ class Settings(BaseSettings):
     # toliko.
     max_departures_per_offer: int = 100
     max_prices_per_departure: int = 40
+    # Najveca cena jedne stavke (i puna cena pre popusta), za drugu valutu po kursu. Veca je skoro
+    # sigurno pogresno procitan broj (pravilo 5); ponuda ide u neuspele (bezbednost-v2 B4).
+    max_price_eur: Decimal = Decimal("50000.00")
 
     # Sentry ili GlitchTip (error_reporting.py). Prazno: ništa se ne šalje.
     sentry_dsn: str = ""

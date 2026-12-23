@@ -18,6 +18,7 @@ jednom. Ishod po ključu stoji u `crawl_run.stats`, upisan zajedno sa brojačima
 from __future__ import annotations
 
 import logging
+from decimal import ROUND_HALF_UP, Decimal
 
 import psycopg
 from psycopg.types.json import Jsonb
@@ -29,6 +30,7 @@ from ..common.offer_link import leads_to_agency
 from ..config import settings
 from ..crawl.service import find_source, require_running
 from ..errors import BadRequestError, ConflictError, NotFoundError
+from ..pricing.price_index import current_rate
 from . import writer
 
 log = logging.getLogger(__name__)
@@ -52,6 +54,35 @@ def _check_size(offer: OfferIn) -> None:
         raise ValueError("; ".join(problems[:3]))
 
 
+def _price_ceilings(batch: IngestBatch) -> dict[str, Decimal]:
+    """Najveca cena u svakoj valuti iz serije: `max_price_eur` preracunat po kursu koji vazi u
+    indeksu. Valuta bez kursa nema granicu; njene cene ionako ne ulaze u indeks."""
+    currencies = {
+        price.currency for offer in batch.offers for d in offer.departures for price in d.prices
+    }
+    ceilings: dict[str, Decimal] = {"EUR": settings.max_price_eur}
+    with db.transaction() as conn:
+        eur = current_rate(conn, "EUR")
+        for currency in currencies - {"EUR"}:
+            rate = current_rate(conn, currency)
+            if eur is not None and rate is not None:
+                ceiling = settings.max_price_eur * eur.rsd / rate.rsd
+                ceilings[currency] = ceiling.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return ceilings
+
+
+def _check_prices(offer: OfferIn, ceilings: dict[str, Decimal]) -> None:
+    for departure in offer.departures:
+        for price in departure.prices:
+            ceiling = ceilings.get(price.currency)
+            for amount in (price.amount, price.original_amount):
+                if ceiling is not None and amount is not None and amount > ceiling:
+                    raise ValueError(
+                        f"termin {departure.start_date} {price.room_code}: {amount} "
+                        f"{price.currency} je više od granice {ceiling} {price.currency}"
+                    )
+
+
 def ingest(batch: IngestBatch) -> IngestResult:
     if len(batch.offers) > settings.max_offers_per_batch:
         raise BadRequestError(
@@ -65,6 +96,7 @@ def ingest(batch: IngestBatch) -> IngestResult:
     if previous is not None:
         log.info("Serija %s runde %d je već upisana", batch.batch_key, batch.run_id)
         return previous
+    ceilings = _price_ceilings(batch)
     errors: list[str] = []
     created = updated = unchanged = failed = 0
     completeness_sum = 0.0
@@ -78,6 +110,7 @@ def ingest(batch: IngestBatch) -> IngestResult:
             if not leads_to_agency(offer.url, source.base_url, source.link_domains):
                 raise ValueError(f"link ne vodi na sajt agencije: {offer.url}")
             _check_size(offer)
+            _check_prices(offer, ceilings)
             result = writer.write(offer, source.id, source.agency_id)
         except psycopg.Error:
             failed += 1

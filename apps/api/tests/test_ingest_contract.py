@@ -496,3 +496,44 @@ def test_predugacak_tekst_ide_u_neuspele_sa_razlogom(client: TestClient) -> None
     result = resp.json()
     assert (result["created"], result["failed"]) == (1, 1)
     assert result["errors"] == [f"{too_long.external_id}: title: 501 znakova, najviše je 500"]
+
+
+def _priced(amount: str, currency: str = "EUR", original: str | None = None) -> OfferIn:
+    offer = _sized_offer(1, 1)
+    price = offer.departures[0].prices[0].model_copy(
+        update={
+            "amount": Decimal(amount),
+            "currency": currency,
+            "original_amount": None if original is None else Decimal(original),
+        }
+    )
+    departure = offer.departures[0].model_copy(update={"prices": [price]})
+    return offer.model_copy(update={"departures": [departure], "currency": currency})
+
+
+@pytest.mark.parametrize(
+    ("too_high", "reason"),
+    [
+        (("50000.01", "EUR"), "1/2: 50000.01 EUR je više od granice 50000.00 EUR"),
+        (("100.00", "EUR", "50001"), "1/2: 50001 EUR je više od granice 50000.00 EUR"),
+        (("100000000", "RSD"), "1/2: 100000000 RSD je više od granice"),
+    ],
+    ids=["eur", "puna-cena", "rsd"],
+)
+def test_cena_preko_granice_ide_u_neuspele(
+    client: TestClient, too_high: tuple[str, ...], reason: str
+) -> None:
+    """Gornja granica cene (bezbednost-v2 B4): 50.000 EUR po stavci, za RSD po kursu."""
+    rejected = _priced(*too_high)
+    accepted = [_priced("50000.00"), _priced("1000000", "RSD")]
+    batch = IngestBatch(
+        run_id=_start_run(client), source_slug="soleazur-grcka", offers=[rejected, *accepted]
+    )
+    resp = client.post(
+        "/internal/ingest/offers", json=batch.model_dump(mode="json"), headers=_auth_headers()
+    )
+    assert resp.status_code == 200, resp.text
+    result = resp.json()
+    assert (result["created"], result["failed"]) == (2, 1), result
+    [error] = result["errors"]
+    assert error.startswith(f"{rejected.external_id}: termin 2097-06-01 {reason}"), error
