@@ -7,66 +7,128 @@ Upis radi samo `/internal`, pod korisnikom `kudaputujem_ingest`.
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Any
 
 import psycopg
 import pytest
+from fastapi.testclient import TestClient
+from psycopg import sql
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
 
 pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="nema DATABASE_URL")
 
-#: Tabele koje menja samo upis ponuda i kursa, i prava koja javni deo vise nema.
-_WRITTEN_BY_INGEST = [
-    ("offer", "INSERT"),
-    ("offer", "UPDATE"),
+#: Jedini upis javnog dela: ono sto stvara posetilac.
+_PUBLIC_WRITES = {
+    ("offer_click", "INSERT"),
+    ("search_miss", "INSERT"),
+    ("search_miss", "UPDATE"),
+}
+
+#: Upis ponuda, krugova i stanja izvora. Nova tabela ili novo pravo mora ovde svesno da se doda.
+_INGEST_WRITES = {
+    ("accommodation", "INSERT"),
+    ("accommodation", "UPDATE"),
+    ("accommodation_alias", "INSERT"),
+    ("accommodation_alias", "UPDATE"),
+    ("accommodation_proposal", "INSERT"),
+    ("accommodation_proposal", "UPDATE"),
+    ("crawl_run", "INSERT"),
+    ("crawl_run", "UPDATE"),
+    ("data_version", "UPDATE"),
     ("departure", "INSERT"),
     ("departure", "UPDATE"),
-    ("price_option", "INSERT"),
-    ("price_option", "DELETE"),
-    ("exchange_rate", "INSERT"),
-    ("exchange_rate", "UPDATE"),
+    ("departure_price_index", "DELETE"),
     ("departure_price_index", "INSERT"),
-    ("crawl_run", "INSERT"),
+    ("departure_price_index", "UPDATE"),
+    ("destination_alias", "INSERT"),
+    ("destination_alias", "UPDATE"),
+    ("offer", "INSERT"),
+    ("offer", "UPDATE"),
     ("price_history", "INSERT"),
-    ("data_version", "UPDATE"),
+    ("price_history", "UPDATE"),
+    ("price_option", "DELETE"),
+    ("price_option", "INSERT"),
     ("source", "UPDATE"),
-]
+    ("surcharge", "DELETE"),
+    ("surcharge", "INSERT"),
+    ("transport_leg", "DELETE"),
+    ("transport_leg", "INSERT"),
+}
+
+# Svaka tabela, pogled i niz u semi, i svako pravo kojim se nesto menja. Pravo nad bar jednom
+# kolonom se racuna (UPDATE nad `source` i `price_history` je po kolonama).
+_WRITES = """
+SELECT c.relname AS name, p.privilege
+FROM pg_class c
+CROSS JOIN (VALUES ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('TRIGGER'), ('REFERENCES'))
+    AS p(privilege)
+WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+  AND (has_table_privilege(%(role)s, c.oid, p.privilege)
+       OR (p.privilege IN ('INSERT', 'UPDATE', 'REFERENCES')
+           AND has_any_column_privilege(%(role)s, c.oid, p.privilege)))
+UNION ALL
+SELECT c.relname, 'UPDATE'
+FROM pg_class c
+WHERE c.relnamespace = 'public'::regnamespace
+  -- CASE, jer AND ne cuva redosled, a funkcija pada nad tabelom
+  AND CASE WHEN c.relkind = 'S' THEN has_sequence_privilege(%(role)s, c.oid, 'UPDATE') END
+"""
 
 
-def _privileges(role: str, checks: list[tuple[str, str]]) -> dict[tuple[str, str], bool]:
-    """Pravo nad celom tabelom ili nad bar jednom kolonom (UPDATE nad `source` je po kolonama)."""
+def _writes(role: str) -> set[tuple[str, str]]:
     assert DATABASE_URL is not None
     with psycopg.connect(DATABASE_URL) as conn:
-        found = {}
-        for table, privilege in checks:
-            query = (
-                "SELECT has_table_privilege(%(role)s, %(table)s, %(privilege)s)"
-                if privilege == "DELETE"  # nema ga nad kolonom
-                else "SELECT has_any_column_privilege(%(role)s, %(table)s, %(privilege)s)"
-            )
-            row = conn.execute(
-                query, {"role": role, "table": table, "privilege": privilege}
-            ).fetchone()
-            found[(table, privilege)] = bool(row and row[0])
-        return found
+        rows = conn.execute(_WRITES, {"role": role}).fetchall()
+    return {(name, privilege) for name, privilege in rows}
 
 
-def test_javni_deo_ne_moze_da_pise_ponude_ni_cene() -> None:
-    allowed = _privileges("kudaputujem_api", _WRITTEN_BY_INGEST)
-    assert [check for check, granted in allowed.items() if granted] == []
+def test_javni_deo_pise_samo_klik_i_pretragu_bez_rezultata() -> None:
+    assert _writes("kudaputujem_api") == _PUBLIC_WRITES
 
 
-def test_interni_deo_moze_da_pise_ponude_i_cene() -> None:
-    allowed = _privileges("kudaputujem_ingest", _WRITTEN_BY_INGEST)
-    assert [check for check, granted in allowed.items() if not granted] == []
+def test_korisnik_upisa_pise_samo_ponude_krugove_i_stanje_izvora() -> None:
+    assert _writes("kudaputujem_ingest") == _INGEST_WRITES
 
 
-def test_javni_deo_i_dalje_belezi_klik_i_pretragu_bez_rezultata() -> None:
-    allowed = _privileges(
-        "kudaputujem_api",
-        [("offer_click", "INSERT"), ("search_miss", "INSERT"), ("search_miss", "UPDATE")],
-    )
-    assert all(allowed.values()), allowed
+def _statement(table: str, privilege: str) -> sql.Composed:
+    """Naredba koja trazi samo to pravo i nista ne menja: baza proverava pravo pre prvog reda."""
+    target = sql.Identifier(table)
+    if privilege == "INSERT":
+        return sql.SQL("INSERT INTO {} DEFAULT VALUES").format(target)
+    if privilege == "DELETE":
+        return sql.SQL("DELETE FROM {} WHERE false").format(target)
+    assert DATABASE_URL is not None
+    with psycopg.connect(DATABASE_URL) as conn:  # kolona koju korisnik upisa sme da menja
+        row = conn.execute(
+            """
+            SELECT column_name FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = %(table)s
+              AND has_column_privilege('kudaputujem_ingest', %(table)s, column_name, 'UPDATE')
+            ORDER BY ordinal_position LIMIT 1
+            """,
+            {"table": table},
+        ).fetchone()
+    assert row is not None, table
+    column = sql.Identifier(row[0])
+    return sql.SQL("UPDATE {} SET {} = {} WHERE false").format(target, column, column)
+
+
+@pytest.mark.parametrize(("table", "privilege"), sorted(_INGEST_WRITES))
+def test_javni_deo_dobija_odbijanje(table: str, privilege: str) -> None:
+    """Svako pravo oduzeto javnom delu (REVOKE u V29), probano pravom naredbom."""
+    from travelapi import db
+
+    statement = _statement(table, privilege)
+    with (
+        pytest.raises(psycopg.errors.InsufficientPrivilege),
+        db.transaction() as conn,
+    ):
+        assert conn.execute("SELECT current_user AS who").fetchone() == {"who": "kudaputujem_api"}
+        conn.execute(statement)
+        conn.rollback()  # kad pravo ipak postoji, baza ostaje cela
 
 
 def test_interne_rute_rade_pod_korisnikom_upisa() -> None:
@@ -79,3 +141,57 @@ def test_interne_rute_rade_pod_korisnikom_upisa() -> None:
 
     assert public is not None and public["who"] == "kudaputujem_api"
     assert internal is not None and internal["who"] == "kudaputujem_ingest"
+
+
+class _SpyPool:
+    """Pool koji za svaku pozajmljenu vezu zapamti pod kojim korisnikom radi."""
+
+    def __init__(self, pool: Any, seen: list[str]) -> None:
+        self._pool, self._seen = pool, seen
+
+    @contextmanager
+    def connection(self, *args: Any, **kwargs: Any) -> Iterator[Any]:
+        with self._pool.connection(*args, **kwargs) as conn:
+            row = conn.execute("SELECT current_user AS who").fetchone()
+            self._seen.append(row["who"])
+            yield conn
+
+
+def test_http_interne_rute_pod_korisnikom_upisa_javne_pod_javnim(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Pravi zahtevi, naizmenicno: veza korisnika upisa nikad ne sluzi javnoj ruti, ni obrnuto."""
+    from travelapi import db
+    from travelapi.app import app
+    from travelapi.config import settings
+    from travelapi.response_cache import cache
+
+    seen: list[str] = []
+    real = db.get_pool
+    monkeypatch.setattr(db, "get_pool", lambda: _SpyPool(real(), seen))
+    client = TestClient(app)
+    headers = {"X-Api-Key": settings.ingest_api_key}
+
+    def users(method: str, path: str, **kwargs: Any) -> tuple[set[str], Any]:
+        seen.clear()
+        cache.clear()  # javni odgovor iz kesa ne bi isao u bazu
+        response = client.request(method, path, **kwargs)
+        assert response.status_code == 200, response.text
+        assert seen, path
+        return set(seen), response
+
+    run_id = None
+    try:
+        who, response = users(
+            "POST", "/internal/runs", json={"source_slug": "soleazur-grcka"}, headers=headers
+        )
+        run_id = response.json()["run_id"]  # upis u crawl_run je uspeo
+        assert who == {"kudaputujem_ingest"}
+        assert users("GET", "/api/destinations", params={"q": "hanioti"})[0] == {"kudaputujem_api"}
+        assert users("GET", "/internal/sources", headers=headers)[0] == {"kudaputujem_ingest"}
+        assert users("GET", "/api/destinations", params={"q": "hanioti"})[0] == {"kudaputujem_api"}
+    finally:
+        if run_id is not None:
+            assert DATABASE_URL is not None
+            with psycopg.connect(DATABASE_URL) as conn:
+                conn.execute("DELETE FROM crawl_run WHERE id = %(id)s", {"id": run_id})
