@@ -16,10 +16,10 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
-from urllib.robotparser import RobotFileParser
 
 import httpcore
 import httpx
+from protego import Protego
 from tenacity import (
     retry,
     retry_if_exception_type,
@@ -194,7 +194,7 @@ class _RobotsCache:
         # "nesto je poslo naopako" — tacno ta dvosmislenost je bila nalaz S1.
         # 5xx, timeout i mrezna greska se NE kesiraju, jer su prolazni: jedan
         # mrezni problem ne sme da ugasi izvor do kraja procesa.
-        self._cache: dict[str, RobotFileParser | RobotsVerdict] = {}
+        self._cache: dict[str, Protego | RobotsVerdict] = {}
         self._texts: dict[str, str] = {}
 
     @staticmethod
@@ -217,10 +217,10 @@ class _RobotsCache:
         if entry is RobotsVerdict.ALLOW_NO_ROBOTS:
             return RobotsVerdict.ALLOW_NO_ROBOTS
 
-        assert isinstance(entry, RobotFileParser)
+        assert isinstance(entry, Protego)
         # `can_fetch` prima pun URL, pa se proverava putanja koja se stvarno
         # dohvata — ne koren domena (bivsi preflight je proveravao samo `/`).
-        if entry.can_fetch(USER_AGENT, url):
+        if entry.can_fetch(url, USER_AGENT):
             return RobotsVerdict.ALLOW_EXPLICIT
         return RobotsVerdict.DENY
 
@@ -235,7 +235,7 @@ class _RobotsCache:
         pozivalac tada ostaje na podrazumevanom minimumu iz podesavanja.
         """
         entry = self._cache.get(self._base(url))
-        if not isinstance(entry, RobotFileParser):
+        if not isinstance(entry, Protego):
             return None
         delay = entry.crawl_delay(USER_AGENT)
         return None if delay is None else float(delay)
@@ -246,7 +246,7 @@ class _RobotsCache:
 
     async def _load(
         self, base: str, client: httpx.AsyncClient
-    ) -> RobotFileParser | RobotsVerdict:
+    ) -> Protego | RobotsVerdict:
         """Dohvata `robots.txt`. `DENY` znaci "ne smemo i ne kesiraj"."""
         robots_url = f"{base}/robots.txt"
         try:
@@ -258,7 +258,7 @@ class _RobotsCache:
             return RobotsVerdict.DENY
 
         # 404 je odgovor, ne neuspeh: sajt nije izrazio zelju. Telo se NE parsira
-        # (stranica greske je cesto HTML koji `RobotFileParser` tiho procita kao
+        # (stranica greske je cesto HTML koji citac tiho procita kao
         # "nema pravila"), ali ishod je dozvola po standardu.
         if resp.status_code == httpx.codes.NOT_FOUND:
             log.info("robots.txt ne postoji na %s (404) — ALLOW_NO_ROBOTS", base)
@@ -272,8 +272,9 @@ class _RobotsCache:
             )
             return RobotsVerdict.DENY
 
-        parser = RobotFileParser()
-        parser.parse(resp.text.splitlines())
+        # Citac po RFC 9309 (nalaz C1): `urllib.robotparser` ne zna `*` i `$` i
+        # primenjuje prvo pravilo umesto najduzeg, pa su zabrane tipa `/*.asmx` prolazile.
+        parser = Protego.parse(resp.text)
         self._texts[base] = resp.text
         log.debug("robots.txt ucitan: %s", robots_url)
         return parser

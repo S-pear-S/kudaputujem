@@ -325,3 +325,61 @@ async def test_user_agent_je_nas_bot() -> None:
     """`robots.txt` se čita za naše ime, ne za `*` — pravilo 7 traži jasan UA."""
     assert "KudaPutujemBot" in USER_AGENT
     assert "kudaputujem.rs/bot" in USER_AGENT
+
+
+# ---------------------------------------------------------------------------
+# 6. Citac po RFC 9309: dzoker `*`, sidro `$` i najduze pravilo (nalaz C1, ZADATAK 114)
+# ---------------------------------------------------------------------------
+# `urllib.robotparser` ne zna `*` ni `$` i primenjuje prvo pravilo koje se poklapa,
+# a ne najduze. Cetiri probe su iz `docs/design/bezbednost-v2.md` (C1): pravila su
+# prepisana sa javnih `robots.txt`, domen je zamenjen neutralnim.
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("robots", "url"),
+    [
+        (
+            "User-agent: *\nAllow:*\nDisallow: /*.asmx\nDisallow: /*.ashx\n",
+            "https://primer.rs/Services/Search.asmx/Find",
+        ),
+        ("User-agent: *\nDisallow: /*.asmx\n", "https://primer.rs/Services/Search.asmx/Find"),
+        ("User-agent: *\nDisallow: *?s=\n", "https://primer.rs/?s=grcka"),
+        ("User-agent: *\nAllow: /\nDisallow: /privatno/\n", "https://primer.rs/privatno/1"),
+    ],
+)
+async def test_rfc9309_zabrane_vaze(robots: str, url: str) -> None:
+    cache = _RobotsCache()
+    client = _FakeClient(body=robots)
+
+    assert await cache.verdict(url, client) is RobotsVerdict.DENY  # type: ignore[arg-type]
+
+
+@pytest.mark.asyncio
+async def test_najduze_pravilo_pobedjuje() -> None:
+    """Duze `Allow` pobedjuje krace `Disallow` iznad njega, i obrnuto."""
+    robots = "User-agent: *\nDisallow: /ponude/\nAllow: /ponude/grcka/\n"
+    cache = _RobotsCache()
+    client = _FakeClient(body=robots)
+
+    assert await cache.verdict("https://primer.rs/ponude/grcka/1", client) is (  # type: ignore[arg-type]
+        RobotsVerdict.ALLOW_EXPLICIT
+    )
+    assert await cache.verdict("https://primer.rs/ponude/turska/1", client) is (  # type: ignore[arg-type]
+        RobotsVerdict.DENY
+    )
+
+
+@pytest.mark.asyncio
+async def test_sidro_kraja_putanje() -> None:
+    """`$` vezuje pravilo za kraj putanje: `/*.pdf$` ne zabranjuje `/a.pdf.html`."""
+    robots = "User-agent: *\nDisallow: /*.pdf$\n"
+    cache = _RobotsCache()
+    client = _FakeClient(body=robots)
+
+    assert await cache.verdict("https://primer.rs/cenovnik.pdf", client) is (  # type: ignore[arg-type]
+        RobotsVerdict.DENY
+    )
+    assert await cache.verdict("https://primer.rs/cenovnik.pdf.html", client) is (  # type: ignore[arg-type]
+        RobotsVerdict.ALLOW_EXPLICIT
+    )

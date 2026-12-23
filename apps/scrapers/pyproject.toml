@@ -19,6 +19,7 @@ dependencies = [
     "rapidfuzz>=3.9",
     "tenacity>=8.4",
     "PyYAML>=6.0",
+    "protego>=0.7",
     "structlog>=24.1",
 ]
 

@@ -50,6 +50,7 @@ packaging==26.3
 pathspec==1.1.1
 pip==26.2
 pluggy==1.6.0
+protego==0.7.0
 psycopg==3.3.4
 psycopg-binary==3.3.4
 psycopg-pool==3.3.1
