@@ -1,7 +1,8 @@
 """Broj pretraga bez rezultata po danu i odredištu (I3, `docs/design/funkcije-v1.md`).
 
 Bez oznake posetioca: upisuje se samo dan, odredište i zbir. Govori koja odredišta i agencije
-treba dodati sledeće. Broji se svaki zahtev, i onaj na koji odgovori keš.
+treba dodati sledeće. Broji se i zahtev na koji odgovori keš, ali jedan posetilac (ista adresa,
+od IPv6 mreža /64) samo jednom po mestu i danu, kao klik (`click/seen.py`, bezbednost-v2 A5).
 """
 
 from __future__ import annotations
@@ -13,9 +14,12 @@ from datetime import date
 from fastapi import Response
 
 from .. import db
+from ..click.seen import SeenToday
 from .models import SearchParams
 
 log = logging.getLogger(__name__)
+
+searched = SeenToday()
 
 _COUNT = """
     INSERT INTO search_miss (day, destination_id)
@@ -34,8 +38,13 @@ def is_miss(params: SearchParams, response: Response) -> bool:
     return total == 0
 
 
-def record(params: SearchParams, response: Response, today: date) -> None:
+def record(params: SearchParams, response: Response, today: date, client: str) -> None:
+    """`client` je `visitor_key` posetioca. Ne upisuje se; do kraja dana se pamti samo heš."""
     if not is_miss(params, response):
+        return
+    destination = json.loads(bytes(response.body))["destination"]
+    place = destination["id"] if destination else params.destination_slug or params.destination_id
+    if place is None or not searched.is_first(client, f"mesto {place}", today):
         return
     try:
         with db.public_transaction() as conn:

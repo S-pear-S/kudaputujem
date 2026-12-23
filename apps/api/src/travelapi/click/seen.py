@@ -1,4 +1,5 @@
-"""Zaštita od napumpavanja: ista adresa se za jednu ponudu broji jednom dnevno.
+"""Zaštita od napumpavanja: ista adresa se za jednu ponudu broji jednom dnevno. Isti mehanizam
+broji pretragu bez rezultata jednom po adresi, mestu i danu (`search/misses.py`).
 
 Adresa se ne čuva ni ovde: u memoriji stoji samo heš sa slučajnom solju, koja se menja svakog
 dana i nigde se ne upisuje. Bez soli se iz heša adresa ne može dobiti probanjem svih adresa.
@@ -35,8 +36,9 @@ class SeenToday:
         self._seen: set[bytes] = set()
         self._full_warned = False
 
-    def is_first(self, client: str, offer_id: int, day: date) -> bool:
-        """Da li je ovo prvi klik te adrese na tu ponudu tog dana. Poziv ga i pamti."""
+    def is_first(self, client: str, item: int | str, day: date) -> bool:
+        """Da li je ovo prvi put da ta adresa tog dana traži `item` (ponudu, mesto). Poziv ga i
+        pamti."""
         with self._lock:
             if day != self._day:
                 self._day = day
@@ -44,7 +46,7 @@ class SeenToday:
                 self._seen.clear()
                 self._full_warned = False
             digest = hashlib.blake2b(
-                f"{offer_id} {client}".encode(), key=self._salt, digest_size=16
+                f"{item} {client}".encode(), key=self._salt, digest_size=16
             ).digest()
             if digest in self._seen:
                 return False

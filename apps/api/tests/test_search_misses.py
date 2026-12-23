@@ -87,9 +87,29 @@ def _ingest(client: TestClient) -> None:
 
 def test_pretraga_bez_rezultata_se_broji_po_odredistu_i_danu(client: TestClient) -> None:
     assert _search(client, destinationSlug="neos-marmaras")["total"] == 0
-    _search(client, destinationSlug="neos-marmaras")
     _search(client, destinationSlug="pefkohori")
-    assert _misses() == {"neos-marmaras": 2, "pefkohori": 1}
+    assert _misses() == {"neos-marmaras": 1, "pefkohori": 1}
+
+
+def test_posetilac_se_broji_jednom_po_mestu_i_danu(client: TestClient) -> None:
+    """Isti posetilac (ista adresa, od IPv6 mreža /64) broji se jednom po mestu i danu, i kad
+    traži po slugu pa po broju mesta (bezbednost-v2 A5). Drugi posetilac se broji posebno."""
+    from travelapi.app import app
+    from travelapi.search.router import today_in_belgrade
+
+    (row,) = _execute("SELECT id FROM destination WHERE slug = 'neos-marmaras'")
+    app.dependency_overrides[today_in_belgrade] = lambda: _DAY
+
+    def visitor(address: str) -> TestClient:
+        return TestClient(app, client=(address, 50000))
+
+    for _ in range(3):
+        _search(visitor("2001:db8:1:1::1"), destinationSlug="neos-marmaras")
+    _search(visitor("2001:db8:1:1::2"), destinationId=row["id"])
+    assert _misses() == {"neos-marmaras": 1}
+    _search(visitor("2001:db8:1:2::1"), destinationSlug="neos-marmaras")
+    _search(visitor("198.51.100.7"), destinationSlug="neos-marmaras")
+    assert _misses() == {"neos-marmaras": 3}
 
 
 def test_po_id_odredista_isto(client: TestClient) -> None:
@@ -109,14 +129,16 @@ def test_ne_broji_se_pretraga_sa_rezultatom_bez_odredista_ni_druga_strana(
 
 
 def test_broji_se_i_odgovor_iz_kesa(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Drugi posetilac dobija odgovor iz keša, a ipak se broji."""
+    from travelapi.app import app
     from travelapi.config import settings
     from travelapi.response_cache import cache
 
     monkeypatch.setattr(settings, "response_cache_seconds", 1500)
     cache.clear()
     try:
-        for _ in range(3):
-            _search(client, destinationSlug="neos-marmaras")
+        for address in ("198.51.100.1", "198.51.100.2", "198.51.100.3"):
+            _search(TestClient(app, client=(address, 50000)), destinationSlug="neos-marmaras")
     finally:
         cache.clear()
     assert _misses() == {"neos-marmaras": 3}

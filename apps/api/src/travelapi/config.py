@@ -147,7 +147,8 @@ class Settings(BaseSettings):
     # Pretraga, detalji i poređenje sa decom ili sobama, uz opšte ograničenje: solver košta i do
     # sto puta više od obične pretrage (bezbednost-v2 A2).
     api_party_rate_limit_per_minute: int = 30
-    # Najviše parova (posetilac, ponuda) koje `click/seen.py` pamti u danu (bezbednost-v2 A4).
+    # Najviše parova (posetilac, ponuda ili mesto) koje `click/seen.py` pamti u danu, po skupu
+    # (bezbednost-v2 A4).
     seen_max_keys: int = 100_000
 
     # Koliko RSD za jedinicu valute kad u `exchange_rate` nema kursa. Služi SAMO za
