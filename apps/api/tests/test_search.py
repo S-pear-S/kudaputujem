@@ -1076,3 +1076,26 @@ def test_podesavanja_strane() -> None:
     fields = Settings.model_fields
     assert fields["search_default_page_size"].default == 20
     assert fields["search_max_page_size"].default == 100
+
+
+@pytest.mark.usefixtures("catalog")
+def test_rok_solvera_obuhvata_citanje_cena(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Sporo čitanje cena troši isti rok kao solver (bezbednost-v2 A2): posle njega je 422."""
+    import time
+
+    from travelapi.config import settings
+    from travelapi.search import service
+
+    read = service.price_options
+
+    def slow(*args: Any) -> Any:
+        time.sleep(0.2)
+        return read(*args)
+
+    monkeypatch.setattr(settings, "search_party_max_solver_seconds", 0.1)
+    monkeypatch.setattr(service, "price_options", slow)
+    response = client.get("/api/search", params={"childAges": 8, "adults": 2})
+    assert response.status_code == 422, response.text[:300]
+    assert response.json()["code"] == "search_too_broad"

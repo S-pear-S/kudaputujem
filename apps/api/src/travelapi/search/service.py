@@ -380,11 +380,12 @@ def _priced(
     conn: psycopg.Connection[db.Row], params: SearchParams, candidates: list[party.Candidate]
 ) -> list[party.Candidate]:
     """Cena svakog termina za traženi sastav, u RSD po kursu iz indeksa. Rad solvera ima
-    granicu: preko nje odgovor je 422, nikad deo rezultata."""
+    granicu: preko nje odgovor je 422, nikad deo rezultata. Granica obuhvata i čitanje cena
+    (bezbednost-v2 A2)."""
+    deadline = time.monotonic() + settings.search_party_max_solver_seconds
     by_departure = price_options(conn, [c.departure_id for c in candidates])
     rates: dict[str, Rate | None] = {}
     solved: SolvedPrices = {}
-    deadline = time.monotonic() + settings.search_party_max_solver_seconds
     priced = []
     for candidate in candidates:
         prices = by_departure.get(candidate.departure_id, [])
