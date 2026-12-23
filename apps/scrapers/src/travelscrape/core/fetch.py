@@ -29,6 +29,7 @@ from tenacity import (
 from travelcore.enums import RobotsVerdict
 from travelcore.models import SiteBlock
 
+from .blocked import blocked_domain
 from .contact import require_contact
 from .settings import Settings
 from .settings import settings as default_settings
@@ -56,6 +57,10 @@ class FetchError(RuntimeError):
 
 class SsrfError(FetchError):
     """URL je odbijen zbog SSRF zastite."""
+
+
+class BlockedDomainError(SsrfError):
+    """Host je jedan od trajno iskljucenih izvora ili njegov poddomen (`core/blocked.py`)."""
 
 
 class RobotsDisallowedError(FetchError):
@@ -315,8 +320,15 @@ def _is_forbidden_ip(ip_str: str) -> bool:
     return not addr.is_global or addr.is_multicast
 
 
+def _refuse_blocked(host: str) -> None:
+    """Trajno iskljucen izvor se ne dohvata ni kad nema spiska domena (recon)."""
+    if domain := blocked_domain(host):
+        raise BlockedDomainError(f"{host!r} je trajno iskljucen izvor ({domain})")
+
+
 def _check_domain(host: str, allowed_domains: set[str] | None) -> None:
-    """Baca SsrfError ako je host izvan allowliste."""
+    """Baca SsrfError ako je host trajno iskljucen ili izvan allowliste."""
+    _refuse_blocked(host)
     if allowed_domains is not None and host not in allowed_domains:
         raise SsrfError(
             f"Domen {host!r} nije u allowlistu za ovaj izvor. "
@@ -365,6 +377,7 @@ class _PublicNetwork(httpcore.AsyncNetworkBackend):
         local_address: str | None = None,
         socket_options: Iterable[httpcore.SOCKET_OPTION] | None = None,
     ) -> httpcore.AsyncNetworkStream:
+        _refuse_blocked(host)  # i ovde, pre DNS-a, ako zahtev ikad zaobidje proveru iznad
         *others, last = await asyncio.to_thread(_public_addresses, host)
         for address in others:
             try:
@@ -573,8 +586,11 @@ class HttpFetcher:
         return resp
 
     async def check_robots(self, base_url: str) -> bool:
-        """Vraca True ako robots.txt dozvoljava scrapovanje base_url-a."""
+        """Vraca True ako robots.txt dozvoljava scrapovanje base_url-a. Za trajno iskljucen
+        izvor dize `BlockedDomainError`, bez ijednog zahteva. Kroz ovo prolazi i svaka adresa u
+        `get`, pa i svako preusmeravanje, pre prvog zahteva ka njenom sajtu."""
         assert self._client is not None
+        _refuse_blocked(httpx.URL(base_url).host)
         # `robots.txt` se dohvata ovde, pa i on trosi mesto i razmak svog domena.
         async with self._get_limiter(httpx.URL(base_url).host).slot():
             return await self._robots.is_allowed(base_url, self._client)
