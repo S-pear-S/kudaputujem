@@ -2,21 +2,24 @@
 
 import { Minus, Plus, Users } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { MAX_ADULTS, MAX_CHILDREN, MAX_CHILD_AGE, MAX_ROOMS, type Party } from '@/lib/party';
+import {
+  CHILDREN_LABEL,
+  MAX_ADULTS,
+  MAX_CHILDREN,
+  MAX_ROOMS,
+  OLDER_CHILD,
+  type Party,
+} from '@/lib/party';
 import { plural } from '@/lib/utils';
 
-// Polja i vrednosti su iz docs/design/search-v2.md, odeljak 8. Izgled je M6.
+// Polja i vrednosti su iz docs/design/search-v2.md, odeljak 8. Izgled je M6. Deca samo brojem,
+// bez uzrasta (ADR 0006 tačka 34).
 interface PaxSelectorProps {
   /** Za natpis izvan komponente. */
   id: string;
   value: Party;
   onChange: (party: Party) => void;
-  /** Koji put je forma poslata bez uzrasta za neko dete, 0 kad nije. Svaki put se deo otvara, a
-   * fokus ide na prvo prazno polje. */
-  missingAge?: number;
 }
-
-const AGES = Array.from({ length: MAX_CHILD_AGE + 1 }, (_, age) => age);
 
 function Counter({
   label,
@@ -64,29 +67,18 @@ function Counter({
   );
 }
 
-function summary({ adults, childAges, rooms }: Party): string {
+function summary({ adults, children, rooms }: Party): string {
   const parts = [adults === 1 ? '1 odrasli' : `${adults} odraslih`];
-  const children = childAges.length;
   if (children > 0) parts.push(`${children} ${plural(children, 'dete', 'deteta', 'dece')}`);
   if (rooms !== null) parts.push(`${rooms} ${plural(rooms, 'soba', 'sobe', 'soba')}`);
   return parts.join(', ');
 }
 
-export default function PaxSelector({ id, value, onChange, missingAge = 0 }: PaxSelectorProps) {
+export default function PaxSelector({ id, value, onChange }: PaxSelectorProps) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const { adults, childAges, rooms } = value;
-
-  useEffect(() => {
-    if (missingAge > 0) setOpen(true);
-  }, [missingAge]);
-
-  useEffect(() => {
-    if (open && missingAge > 0) {
-      ref.current?.querySelector<HTMLSelectElement>('select[aria-invalid=true]')?.focus();
-    }
-  }, [open, missingAge]);
+  const { adults, children, rooms } = value;
 
   useEffect(() => {
     function onClick(e: MouseEvent) {
@@ -105,10 +97,7 @@ export default function PaxSelector({ id, value, onChange, missingAge = 0 }: Pax
   // Svaka soba traži odraslog, pa soba ne može biti više od odraslih.
   const setAdults = (n: number) =>
     onChange({ ...value, adults: n, rooms: rooms === null ? null : Math.min(rooms, n) });
-  const setChildren = (n: number) =>
-    onChange({ ...value, childAges: [...childAges, null, null, null, null].slice(0, n) });
-  const setAge = (i: number, age: number | null) =>
-    onChange({ ...value, childAges: childAges.map((a, j) => (j === i ? age : a)) });
+  const setChildren = (n: number) => onChange({ ...value, children: n });
 
   const label = summary(value);
 
@@ -145,38 +134,11 @@ export default function PaxSelector({ id, value, onChange, missingAge = 0 }: Pax
             more="Više odraslih"
             value={adults} min={1} max={MAX_ADULTS} onChange={setAdults} />
           <Counter
-            label="Deca"
+            label={CHILDREN_LABEL}
             less="Manje dece"
             more="Više dece"
-            value={childAges.length} min={0} max={MAX_CHILDREN} onChange={setChildren} />
-
-          {childAges.length > 0 && (
-            <fieldset className="py-2 space-y-2">
-              <legend className="text-xs text-slate-500">Uzrast na dan polaska</legend>
-              {childAges.map((age, i) => (
-                <div key={i} className="flex items-center justify-between gap-3">
-                  <label htmlFor={`${id}-age-${i}`} className="text-sm text-slate-700">
-                    {`Uzrast deteta ${i + 1}`}
-                  </label>
-                  <select
-                    id={`${id}-age-${i}`}
-                    value={age ?? ''}
-                    required
-                    aria-invalid={missingAge > 0 && age === null}
-                    onChange={(e) => setAge(i, e.target.value === '' ? null : Number(e.target.value))}
-                    className="px-2 py-1.5 border border-slate-300 rounded-lg text-sm bg-white aria-[invalid=true]:border-red-500"
-                  >
-                    <option value="">Izaberite</option>
-                    {AGES.map((a) => (
-                      <option key={a} value={a}>
-                        {a === 0 ? 'manje od 1' : a}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ))}
-            </fieldset>
-          )}
+            value={children} min={0} max={MAX_CHILDREN} onChange={setChildren} />
+          <p className="pb-2 text-xs text-slate-500">{OLDER_CHILD}</p>
 
           <div className="flex items-center justify-between gap-3 py-2">
             <label htmlFor={`${id}-rooms`} className="text-sm text-slate-700">

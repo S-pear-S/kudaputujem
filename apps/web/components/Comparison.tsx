@@ -50,7 +50,7 @@ export default function Comparison({ items, party }: { items: ComparedItem[]; pa
   return (
     <>
       <p className="text-sm text-slate-600 mb-4">
-        Procena za {partyText(adults, party.childAges.length)}, bez doplata. Konačnu cenu potvrđuje
+        Procena za {partyText(adults, party.children)}, bez doplata. Konačnu cenu potvrđuje
         agencija.
         {shown.length > 1 && (
           <span className="block">

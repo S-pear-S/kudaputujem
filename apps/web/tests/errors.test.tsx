@@ -93,12 +93,20 @@ describe('fetchOffers', () => {
     });
   });
 
-  it('prosleđuje decu i sobe iz adrese, da cena ne bi bila za pogrešan sastav', async () => {
+  it('prosleđuje decu iz adrese, da cena ne bi bila za pogrešan sastav', async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 422 }));
-    const params = { adults: '2', childAges: ['5', '7'], dateFrom: '' };
+    await fetchOffers({ adults: '2', children: 'x', dateFrom: '' });
+    const query = new URL(fetchMock.mock.calls[0][0]).searchParams;
+    expect(query.get('children')).toBe('x');
+    expect(query.has('dateFrom')).toBe(false);
+  });
+
+  it('stara adresa sa uzrastima šalje samo broj dece', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 422 }));
+    const params = { adults: '2', childAges: ['5', '7'] };
     await fetchOffers(params as unknown as Parameters<typeof fetchOffers>[0]);
     const query = new URL(fetchMock.mock.calls[0][0]).searchParams;
-    expect(query.getAll('childAges')).toEqual(['5', '7']);
-    expect(query.has('dateFrom')).toBe(false);
+    expect(query.get('children')).toBe('2');
+    expect(query.has('childAges')).toBe(false);
   });
 });

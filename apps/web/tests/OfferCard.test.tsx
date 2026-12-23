@@ -131,7 +131,20 @@ describe('istekla i popunjena ponuda', () => {
   });
 });
 
-describe('procena sa decom (link sa childAges)', () => {
+describe('procena sa decom', () => {
+  it('kad je zadat samo broj dece kaže kao za koje dete je računato', () => {
+    const base = offer();
+    const price = {
+      ...base.price,
+      childAges: [11, 11],
+      childPricing: 'PRICE_LIST' as const,
+      assumedChildAge: 11,
+    };
+    render(<OfferCard offer={{ ...base, price }} transportMode="AGENCY" />);
+    expect(screen.getByText(/Procena za 2 odraslih i 2 deteta/)).toBeTruthy();
+    expect(screen.getByText('Cena za decu računata kao za dete od 11 godina')).toBeTruthy();
+  });
+
   it('kaže da su u ceni i deca, i kad je dete po ceni za odraslog', () => {
     const base = offer();
     const price = { ...base.price, adults: 2, childAges: [5], childPricing: 'AS_ADULT' as const };

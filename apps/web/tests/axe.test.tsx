@@ -44,15 +44,6 @@ describe('pristupačnost', () => {
     expect(await violations()).toEqual([]);
   });
 
-  it('forma poslata bez uzrasta deteta, sa porukom o grešci', async () => {
-    render(<Home />);
-    await userEvent.click(screen.getByRole('button', { name: /^Putnici/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Više dece' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Traži' }));
-    expect(screen.getByRole('alert')).toBeTruthy();
-    expect(await violations()).toEqual([]);
-  });
-
   it('rezultati sa otvorenim filterima i prevozom druge agencije', async () => {
     const card = offer({ transportOptions: [bus()], transportIncluded: false });
     answer(results({ data: [card, offer({ offerId: 2, title: 'Druga vila' })], totalPages: 3 }));

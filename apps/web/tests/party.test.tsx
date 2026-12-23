@@ -35,45 +35,32 @@ const submit = () => userEvent.click(screen.getByRole('button', { name: 'Traži'
 const pushed = () => new URLSearchParams((push.mock.calls[0][0] as string).split('?')[1]);
 
 describe('forma', () => {
-  it('dete bez uzrasta zaustavlja pretragu i vodi na prazno polje', async () => {
+  it('deca se biraju samo brojem, do 12 godina, i šalje se samo broj', async () => {
     render(<SearchForm apiBaseUrl="https://api.example" />);
     await userEvent.click(pax());
+    expect(screen.getByText('Deca (do 12 godina)')).toBeTruthy();
+    expect(screen.getByText('Dete od 12 godina i starije unesite kao odraslog.')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Više dece' }));
+    // Ni uzrast deteta ni posebno polje ili tekst za bebe (PORUKA 093).
+    expect(screen.queryByRole('combobox', { name: /Uzrast/ })).toBeNull();
+    expect(screen.queryByText(/uzrast/i)).toBeNull();
+    expect(screen.queryByText(/beb/i)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Potvrdi' }));
     expect(pax().textContent).toBe('2 odraslih, 1 dete');
-    await submit();
-    expect(push).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert').textContent).toBe('Izaberite uzrast za svako dete.');
-    const age = screen.getByRole('combobox', { name: 'Uzrast deteta 1' });
-    expect(document.activeElement).toBe(age);
-    expect(age.getAttribute('aria-invalid')).toBe('true');
-    // Ponovno slanje bez uzrasta ponovo otvara izbor, i kad je bio zatvoren.
-    await userEvent.click(screen.getByRole('button', { name: 'Potvrdi' }));
-    await submit();
-    expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Uzrast deteta 1' }));
-
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Uzrast deteta 1' }), '0');
-    expect(screen.queryByRole('alert')).toBeNull();
+    await userEvent.click(pax());
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Broj soba' }), '1');
     await submit();
     const sent = pushed();
     expect(sent.get('adults')).toBe('2');
-    expect(sent.getAll('childAges')).toEqual(['0']);
+    expect(sent.get('children')).toBe('1');
+    expect(sent.has('childAges')).toBe(false);
     expect(sent.get('rooms')).toBe('1');
   });
 
-  it('uzrast "manje od 1" je 0, a ponuđeno je od 0 do 17', async () => {
+  it('bez dece adresa ne nosi decu', async () => {
     render(<SearchForm apiBaseUrl="https://api.example" />);
-    await userEvent.click(pax());
-    await userEvent.click(screen.getByRole('button', { name: 'Više dece' }));
-    const options = within(screen.getByRole('combobox', { name: 'Uzrast deteta 1' }))
-      .getAllByRole('option')
-      .map((o) => [o.getAttribute('value'), o.textContent]);
-    expect(options[0]).toEqual(['', 'Izaberite']);
-    expect(options[1]).toEqual(['0', 'manje od 1']);
-    expect(options.at(-1)).toEqual(['17', '17']);
-    expect(options).toHaveLength(19);
-    expect(screen.getByText('Uzrast na dan polaska')).toBeTruthy();
+    await submit();
+    expect(pushed().has('children')).toBe(false);
   });
 
   it('najviše četvoro dece, a soba najviše koliko i odraslih', async () => {
@@ -81,7 +68,6 @@ describe('forma', () => {
     await userEvent.click(pax());
     const more = screen.getByRole('button', { name: 'Više dece' });
     for (let i = 0; i < 6; i++) await userEvent.click(more);
-    expect(screen.getAllByRole('combobox', { name: /^Uzrast deteta/ })).toHaveLength(4);
     const rooms = () =>
       within(screen.getByRole('combobox', { name: 'Broj soba' }))
         .getAllByRole('option')
@@ -93,7 +79,7 @@ describe('forma', () => {
     expect(pax().textContent).toBe('1 odrasli, 4 deteta, 1 soba');
   });
 
-  it('sastav iz adrese ostaje, a neispravan uzrast se bira ponovo', async () => {
+  it('sastav iz adrese ostaje; stara adresa sa uzrastima daje isti broj dece', async () => {
     render(
       <SearchForm
         apiBaseUrl="https://api.example"
@@ -102,35 +88,40 @@ describe('forma', () => {
     );
     expect(pax().textContent).toBe('3 odraslih, 2 deteta, 2 sobe');
     await submit();
-    expect(push).not.toHaveBeenCalled();
-    expect(
-      (screen.getByRole('combobox', { name: 'Uzrast deteta 1' }) as HTMLSelectElement).value,
-    ).toBe('5');
-    expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Uzrast deteta 2' }));
+    const sent = pushed();
+    expect(sent.get('children')).toBe('2');
+    expect(sent.has('childAges')).toBe(false);
   });
 });
 
 describe('sastav iz adrese', () => {
   it('za formu: šta nije ispravno se ne popunjava', () => {
-    expect(partyOf({ adults: '9', childAges: ['17', '18', '-1'], rooms: '3' })).toEqual({
+    expect(partyOf({ adults: '9', children: '5', rooms: '3' })).toEqual({
       adults: 2,
-      childAges: [17, null, null],
+      children: 0,
       rooms: null,
     });
-    expect(partyOf({ adults: '4', childAges: '3', rooms: '4' })).toEqual({
+    expect(partyOf({ adults: '4', children: '3', rooms: '4' })).toEqual({
       adults: 4,
-      childAges: [3],
+      children: 3,
       rooms: 4,
+    });
+    // Stara adresa: broji se svako dete, uzrast se više ne koristi.
+    expect(partyOf({ childAges: ['17', '18', '-1', '3', '4'] })).toEqual({
+      adults: 2,
+      children: 4,
+      rooms: null,
     });
   });
 
   it('za API: deca i sobe idu kako piše, da neispravno da 422, a ne cenu bez deteta', () => {
-    expect(partyParams({ adults: '2', childAges: ['5', 'x'], rooms: '9' })).toEqual([
+    expect(partyParams({ adults: '2', children: 'x', rooms: '9' })).toEqual([
       ['adults', '2'],
-      ['childAges', '5'],
-      ['childAges', 'x'],
+      ['children', 'x'],
       ['rooms', '9'],
     ]);
+    // Stara adresa sa uzrastima: API dobija samo broj dece.
+    expect(partyParams({ childAges: ['5', 'x'] })).toEqual([['children', '2']]);
     expect(partyParams({ adults: '99' })).toEqual([]);
   });
 });
@@ -140,9 +131,9 @@ const withChild = {
   ...offer().price,
   totalAmount: '300.00',
   perPersonAmount: '100.00',
-  childAges: [5],
+  childAges: [11],
   childPricing: 'AS_ADULT' as const,
-  childAgeOn: 'RETURN' as const,
+  assumedChildAge: 11,
   rooms: [{ roomCode: '1/2+1', roomName: null, count: 1 }],
 };
 
@@ -154,16 +145,18 @@ describe('detalji ponude', () => {
     render(
       await PonudaPage({
         params: Promise.resolve({ idSlug: '1-vila-proba' }),
-        searchParams: Promise.resolve({ adults: '2', childAges: ['5', '9'], rooms: '1' }),
+        searchParams: Promise.resolve({ adults: '2', children: '1', rooms: '1' }),
       }),
     );
     const sent = sentTo().searchParams;
-    expect(sent.getAll('childAges')).toEqual(['5', '9']);
+    expect(sent.get('children')).toBe('1');
+    expect(sent.has('childAges')).toBe(false);
     expect(sent.get('rooms')).toBe('1');
     const term = document.getElementById('termin-10') as HTMLElement;
     expect(term.textContent).toContain('Procena za 2 odraslih i 1 dete');
     expect(term.textContent).toContain('Dete računato po ceni za odraslog');
-    expect(term.textContent).toContain('Agencija računa uzrast na dan povratka');
+    expect(term.textContent).toContain('Cena za decu računata kao za dete od 11 godina');
+    expect(term.textContent).not.toContain('dan povratka');
   });
 
   it('bez sastava u adresi API dobija samo ono što piše', async () => {
@@ -177,12 +170,13 @@ describe('detalji ponude', () => {
     const sent = sentTo().searchParams;
     expect([...sent.keys()]).toEqual([]);
     expect(screen.queryByText(/Dete računato/)).toBeNull();
+    expect(screen.queryByText(/Cena za decu/)).toBeNull();
   });
 });
 
 describe('poređenje', () => {
   it('šalje decu i sobe i piše sastav i napomene', async () => {
-    window.history.replaceState(null, '', '/poredi?ids=1-10&childAges=5&rooms=1');
+    window.history.replaceState(null, '', '/poredi?ids=1-10&children=1&rooms=1');
     fetchMock.mockImplementation(async () =>
       Response.json({
         data: [compared({ departure: departure({ estimate: withChild }) })],
@@ -191,14 +185,16 @@ describe('poređenje', () => {
     );
     render(
       await PorediPage({
-        searchParams: Promise.resolve({ ids: '1-10', childAges: '5', rooms: '1' }),
+        searchParams: Promise.resolve({ ids: '1-10', children: '1', rooms: '1' }),
       }),
     );
     const sent = sentTo().searchParams;
-    expect(sent.getAll('childAges')).toEqual(['5']);
+    expect(sent.get('children')).toBe('1');
+    expect(sent.has('childAges')).toBe(false);
     expect(sent.get('rooms')).toBe('1');
     expect(screen.getByText(/Procena za 2 odraslih i 1 dete, bez doplata/)).toBeTruthy();
     const price = within(screen.getByRole('row', { name: /^Ukupna cena/ })).getAllByRole('cell');
     expect(price[0].textContent).toContain('Dete računato po ceni za odraslog');
+    expect(price[0].textContent).toContain('Cena za decu računata kao za dete od 11 godina');
   });
 });

@@ -1,6 +1,7 @@
 import { headers } from 'next/headers';
 import { API_BASE_URL } from './config';
 import { reportError } from './errorReporting';
+import { childrenParam } from './children';
 import type {
   ComparedItem,
   DisplayCurrency,
@@ -19,7 +20,8 @@ const QUERY_KEYS: Record<keyof SearchParams, true> = {
   dateTo: true,
   adults: true,
   // Prosleđuju se i kad su neispravni: bez njih bi stigla cena za pogrešan sastav putnika, bez
-  // ikakvog upozorenja, a ovako API vraća 422.
+  // ikakvog upozorenja, a ovako API vraća 422. Stara adresa sa uzrastima daje samo broj dece.
+  children: true,
   childAges: true,
   rooms: true,
   currency: true,
@@ -50,7 +52,12 @@ async function visitorHeaders(): Promise<HeadersInit> {
 
 function buildSearchQuery(params: SearchParams): string {
   const q = new URLSearchParams();
-  const values: Record<string, string | string[] | undefined> = params;
+  // Web šalje samo broj dece (ADR 0006 tačka 34), i za staru adresu sa uzrastima.
+  const values: Record<string, string | string[] | undefined> = {
+    ...params,
+    children: childrenParam(params),
+    childAges: undefined,
+  };
   for (const key of Object.keys(QUERY_KEYS)) {
     for (const value of [values[key] ?? []].flat()) {
       if (value !== '') q.append(key, value);

@@ -37,13 +37,10 @@ export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName 
   const [destinationError, setDestinationError] = useState(false);
   const [dateFrom, setDateFrom] = useState(defaults.dateFrom ?? '');
   const [dateTo, setDateTo] = useState(defaults.dateTo ?? '');
-  // Adresa može da nosi i više uzrasta, iako je tip parametra jedan string.
+  // Stara adresa može da nosi i više uzrasta, iako je tip parametra jedan string.
   const [party, setParty] = useState<Party>(() =>
-    partyOf(defaults as { adults?: string; childAges?: string | string[]; rooms?: string }),
+    partyOf(defaults as SearchParams & { childAges?: string | string[] }),
   );
-  // Koliko puta je forma poslata bez uzrasta; svaki pokušaj ponovo otvara izbor putnika.
-  const [ageTries, setAgeTries] = useState(0);
-  const missingAge = ageTries > 0 && party.childAges.includes(null);
   const [transportMode, setTransportMode] = useState(
     oneOf(TRANSPORT_MODES, defaults.transportMode, 'AGENCY'),
   );
@@ -54,11 +51,6 @@ export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName 
       // Inače bi pretraga prošla kroz sva mesta kao da ništa nije upisano.
       setDestinationError(true);
       e.currentTarget.querySelector<HTMLInputElement>('[role=combobox]')?.focus();
-      return;
-    }
-    if (party.childAges.includes(null)) {
-      // Uzrast nema podrazumevanu vrednost: bez njega cena bi bila za drugo dete.
-      setAgeTries((n) => n + 1);
       return;
     }
     // Nova pretraga ne briše sortiranje i filtere izabrane na stranici rezultata.
@@ -134,17 +126,7 @@ export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName 
           <label id={`${id}-pax-label`} htmlFor={`${id}-pax`} className={LABEL}>
             Putnici
           </label>
-          <PaxSelector
-            id={`${id}-pax`}
-            value={party}
-            missingAge={missingAge ? ageTries : 0}
-            onChange={setParty}
-          />
-          {missingAge && (
-            <p role="alert" className="mt-1 text-xs text-red-600">
-              Izaberite uzrast za svako dete.
-            </p>
-          )}
+          <PaxSelector id={`${id}-pax`} value={party} onChange={setParty} />
         </div>
         <div>
           <label htmlFor={`${id}-transport`} className={LABEL}>

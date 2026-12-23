@@ -17,6 +17,8 @@ type PageProps = {
   params: Promise<{ idSlug: string }>;
   searchParams: Promise<{
     adults?: string | string[];
+    children?: string | string[];
+    /** Stara adresa: uzrast svakog deteta. Broji se samo koliko ih je. */
     childAges?: string | string[];
     rooms?: string | string[];
     departureId?: string | string[];
