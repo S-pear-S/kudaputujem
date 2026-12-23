@@ -480,3 +480,19 @@ def test_prevelika_ponuda_ide_u_neuspele_sa_razlogom(
             ([too_big.external_id, at_limit.external_id],),
         ).fetchall()
     assert written == [(at_limit.external_id,)]
+
+
+def test_predugacak_tekst_ide_u_neuspele_sa_razlogom(client: TestClient) -> None:
+    """Granice tekstova i lista (bezbednost-v2 B3): ponuda preko njih se ne upisuje, ostale da."""
+    too_long = _sized_offer(1, 1).model_copy(update={"title": "x" * 501})
+    ok = _sized_offer(1, 1)
+    batch = IngestBatch(
+        run_id=_start_run(client), source_slug="soleazur-grcka", offers=[too_long, ok]
+    )
+    resp = client.post(
+        "/internal/ingest/offers", json=batch.model_dump(mode="json"), headers=_auth_headers()
+    )
+    assert resp.status_code == 200, resp.text
+    result = resp.json()
+    assert (result["created"], result["failed"]) == (1, 1)
+    assert result["errors"] == [f"{too_long.external_id}: title: 501 znakova, najviše je 500"]

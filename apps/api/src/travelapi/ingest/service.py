@@ -21,6 +21,7 @@ import logging
 
 import psycopg
 from psycopg.types.json import Jsonb
+from travelcore.limits import offer_problems
 from travelcore.models import IngestBatch, IngestResult, OfferIn
 
 from .. import db
@@ -46,6 +47,9 @@ def _check_size(offer: OfferIn) -> None:
                 f"termin {departure.start_date} ima {len(departure.prices)} cena, "
                 f"najviše je {settings.max_prices_per_departure}"
             )
+    # Tekstovi i liste (bezbednost-v2 B3): razlog nosi najvise tri mesta, da poruka ostane kratka.
+    if problems := offer_problems(offer):
+        raise ValueError("; ".join(problems[:3]))
 
 
 def ingest(batch: IngestBatch) -> IngestResult:
