@@ -142,6 +142,12 @@ a prevoz drugih agencija je zbir sedišta. Napomene "dete po ceni odraslog" i "u
 nose sastav dalje (`lib/compare.ts`, `carry`). Korak 4 (pravilo za decu za svaki uključen izvor) je i dalje otvoren, pa je napomena
 uz cenu za sada česta; da li forma sa decom čeka korak 4 pre objave, odlučuje vlasnik (pitanje u REZULTAT 089).
 
+**Deca samo brojem (ZADATAK 112, 23.12.2026, ADR 0006 tačka 34).** Forma više ne pita uzrast: brojač "Deca (do 12 godina)" i
+tekst da se dete od 12 i starije unosi kao odrasli. Web šalje `children=N` (i za staru adresu sa `childAges`, kao njihov broj).
+API računa svako dete kao dete od 11 na dan polaska, po pravilu izvora (kod "2-10" to je cena odraslog), bez pomeranja za dan
+povratka, i vraća `assumedChildAge: 11`, a `childAgeOn` je tada `null`. Uz cenu stoji "Cena za decu računata kao za dete od 11
+godina". `childAges` ostaje u API-ju (link sastavljen rukom, testovi); `children` i `childAges` zajedno daju 422.
+
 ## 5. Deca i tačnost cene
 
 ### 5.1 Pravilo po agenciji [0006]
@@ -259,15 +265,14 @@ Ostale enum kolone (agencija, izvor, smeštaj, runde) nisu cene ni termini i idu
 | Polje | Vrednosti | Podrazumevano | U adresi |
 |---|---|---|---|
 | Odrasli | 1 do 8 | 2 | `adults=2` |
-| Deca | 0 do 4 | 0 | nema, broji se iz uzrasta |
-| Uzrast, po jedno polje za svako dete | 0 do 17 ("manje od 1" je 0) | prazno, obavezno | `childAges=5&childAges=9` |
+| Deca (do 12 godina) | 0 do 4 | 0 | `children=2`, ili bez parametra |
 | Broj soba | "Nije bitno", 1 do 6 | "Nije bitno" | `rooms=2`, ili bez parametra |
 
-* **[TEH]** Uzrast nema podrazumevanu vrednost: forma se ne šalje dok nije izabran za svako dete. API vraća 422
-  za uzrast van opsega, više od 4 dece i `rooms` veće od broja odraslih, jer svaka soba traži odraslog.
+* Uzrast se ne pita (ADR 0006 tačka 34): svako dete je računato kao dete od 11. API vraća 422 za više od 4 dece
+  i `rooms` veće od broja odraslih, jer svaka soba traži odraslog. `childAges` (0 do 17) API i dalje prima.
 * **[TEH]** `rooms` znači **tačno** toliko soba. Za 4 odrasla i dve sobe cenu ima 13 od 20 termina, a bez
   zadatog broja 18.
-* **[TEH]** Uzrast se ne upisuje u bazu i ne vezuje za osobu. Nalazi se u adresi stranice, pa i u logu
+* **[TEH]** Broj dece se ne upisuje u bazu i ne vezuje za osobu. Nalazi se u adresi stranice, pa i u logu
   servera; to treba navesti u politici privatnosti.
 * **[TEH]** Raspored dece po sobama se ne pita. Solver bira najjeftiniji, a red pokazuje koje su sobe.
 
@@ -280,7 +285,7 @@ Donete 19.12.2026, [0006](../decisions/0006-odluke-prikaz-i-osvezavanje.md).
 | 1 | Ponuda kad agencija nema dečju cenu | ne sakriva se; prvo se pravilo utvrdi za svaku agenciju (5.1), napomena je poslednja mogućnost |
 | 2 | Tekst te napomene | "Dete računato po ceni za odraslog; kod agencije može biti niža" |
 | 3 | Cena po osobi kad ima dece | prikazuje se i ukupno i po osobi |
-| 4 | Uzrast deteta | na dan polaska, uz natpis "uzrast na dan polaska" |
+| 4 | Uzrast deteta | na dan polaska, uz natpis "uzrast na dan polaska"; zamenjeno 23.12.2026 brojem dece bez uzrasta (ADR 0006 tačka 34) |
 | 5 | Preširoka pretraga | poruka "Izaberite odredište ili datum", bez približnih cena |
 
 Značenje kapacitetnih kolona (broj 4 u `docs/PLAN.md`) je i dalje otvoreno i prethodi svemu ovome. Predlog je u `kapacitet-v1.md`.

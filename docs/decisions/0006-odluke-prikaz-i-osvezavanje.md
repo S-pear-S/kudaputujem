@@ -103,6 +103,14 @@ Odgovori na pitanja iz `docs/design/brzina-v1.md`, odeljak 10.
     "Javi gresku" u podnozju, kad bude kontakt mejla); stranicu "kako radimo"; posebne SEO stranice odredista; feed od agencija.
     Odluka je doneta u razgovoru sa planerom i ovde je upisana 22.12.2026 (PORUKA 076).
 
+## Dopuna o deci u formi, 23.12.2026
+
+34. **Deca u formi samo brojem, bez uzrasta**, kao na sajtovima vecine agencija: brojac "Deca (do 12 godina)" i tekst da se dete od 12
+    i starije unosi kao odrasli. Svako dete se racuna kao najstarije dete u opsegu, 11 godina na dan polaska, po pravilu izvora iz
+    tacke 32 (kod "2-10" je to cena odraslog), bez pomeranja za dan povratka, jer uzrast nije poznat. Uz cenu stoji "Cena za decu
+    racunata kao za dete od 11 godina". Nema posebnog brojaca, polja ni teksta za bebe. API zadrzava `childAges` (detalji, testovi),
+    a web salje samo broj dece (`children`). Menja tacku 3 i deo tacke 32 o uzrastu iz pretrage. PORUKE 089 i 093, ZADATAK 112.
+
 ## Prihvaceno po predlogu
 
 Ostali predlozi iz tabela odluka u ta tri dokumenta, medju njima:
