@@ -175,11 +175,11 @@ Pregledano: `apps/web` (`middleware.ts`, `lib/csp.ts`, `next.config.ts`, `compon
 
 | # | Težina | OWASP | Mesto | Nalaz |
 |---|---|---|---|---|
-| C1 | srednja | (pravilo 2, ne napad) | `core/fetch.py:19` i `:276` | `urllib.robotparser` ne poštuje RFC 9309: ne zna `*` ni `$` u putanji i uzima prvo pravilo umesto najdužeg. Zabrane `/*.asmx`, `*?s=` i `Disallow` posle `Allow: /` ne važe |
-| C2 | niska | (pravilo 2) | `core/fetch.py:451`, `:548-555` | Posle preusmeravanja proverava se samo domen, ne `robots.txt` za novu putanju |
-| C3 | niska | API4 | `core/fetch.py:452`, `core/settings.py:27` | Rok od 30 s važi za svako čitanje, ne za ceo odgovor. Sajt koji šalje bajt po bajt drži zahtev dugo, do granice od 10 MiB |
+| C1 | srednja, **ispravljeno** | (pravilo 2, ne napad) | `core/fetch.py:19` i `:276` | `urllib.robotparser` ne poštuje RFC 9309: ne zna `*` ni `$` u putanji i uzima prvo pravilo umesto najdužeg. Zabrane `/*.asmx`, `*?s=` i `Disallow` posle `Allow: /` ne važe |
+| C2 | niska, **ispravljeno** | (pravilo 2) | `core/fetch.py:451`, `:548-555` | Posle preusmeravanja proverava se samo domen, ne `robots.txt` za novu putanju |
+| C3 | niska, **ispravljeno** | API4 | `core/fetch.py:452`, `core/settings.py:27` | Rok od 30 s važi za svako čitanje, ne za ceo odgovor. Sajt koji šalje bajt po bajt drži zahtev dugo, do granice od 10 MiB |
 | C4 | beleška | A02 (kriptografija) | `core/settings.py:15`, `core/ingest.py:40` | Adresa API-ja sme da bude `http://`, a uz nju ide ključ skrepera |
-| C5 | beleška | — | `apps/web/components/OfferDetails.tsx:96` | `destination.slug` ide u adresu bez `encodeURIComponent`. Slug pravimo mi, pa danas nema štete |
+| C5 | beleška, **ispravljeno** | — | `apps/web/components/OfferDetails.tsx:96` | `destination.slug` ide u adresu bez `encodeURIComponent`. Slug pravimo mi, pa danas nema štete |
 
 **C1. Čitač `robots.txt` je blaži od pravila sajta.**
 Provereno nad pravilima iz `docs/recon` (izlaz ispod). Sve četiri adrese sajt zabranjuje, a naš fetcher bi ih dohvatio:
@@ -197,6 +197,7 @@ dozvoljenu putanju; to je strože od sajta i ne krši pravilo 2. Danas nema šte
 *Predlog:* pre živog skrepovanja zameniti čitač onim koji prati RFC 9309 (najduže pravilo, `*`, `$`, `Allow` pobeđuje pri istoj dužini). Može
 `protego` (biblioteka Scrapy-ja, nova zavisnost uz `scripts/security.sh`) ili sopstven čitač od oko 60 linija sa testovima iz RFC-a. Odluku o zavisnosti
 donosi vlasnik.
+*Ispravljeno (ZADATAK 114), commit 10d0e02:* čitač je `protego` (BSD-3, zavisnost `travelscrape`), po RFC 9309. Sve četiri probe iznad i najduže pravilo, `*` i `$` imaju test u `tests/test_robots.py`.
 
 **C2. Preusmeravanje zaobilazi `robots.txt`.**
 `get` proverava `robots.txt` za traženu adresu, a httpx zatim sam prati preusmeravanje. Hook `_on_request` proverava samo da je domen dozvoljen. Ako
@@ -204,11 +205,13 @@ donosi vlasnik.
 razliku.
 *Predlog:* u `_on_request` za svaki zahtev posle prvog (`request.extensions` ili brojač u `get`) proveriti i `robots.txt`; zabranjeno preusmeravanje
 tretirati kao `RobotsDisallowedError`.
+*Ispravljeno (ZADATAK 114), commit ba7f4c6:* `get` prati preusmeravanje sam, korak po korak (`follow_redirects=False` po zahtevu), i svaka nova adresa prolazi istu proveru `robots.txt`-a kao prva, i za novi host. Zato se posle preusmeravanja na `www` čita i njegov `robots.txt`.
 
 **C3. Rok važi po čitanju.**
 `httpx.Timeout(30)` je rok za vezu, za svako čitanje i za upis, ne za ceo zahtev. Granica od 10 MiB ograničava memoriju, ali ne i vreme. Posle
 `max_consecutive_failed_pages` krug ionako staje, pa je šteta samo sporiji krug.
 *Predlog:* ukupan rok po stranici u `_SafeTransport._read` (na primer 60 s), posle njega `ResponseTooLargeError` ili nova `SiteDownError`.
+*Ispravljeno (ZADATAK 114), commit 34c3344:* `_SafeTransport` ima rok za ceo odgovor, od slanja do poslednjeg bajta, jednak `request_timeout_s` (30 s); posle njega `httpx.ReadTimeout`, pa stranica ide u `failed_pages` kao i drugi istek roka.
 
 **C4. Ključ preko `http://`.**
 Podrazumevana adresa je `http://localhost:8080`, što je u redu na jednom računaru. Ništa ne sprečava `http://` adresu drugog računara.
@@ -217,6 +220,7 @@ Podrazumevana adresa je `http://localhost:8080`, što je u redu na jednom račun
 **C5. Slug bez kodiranja.**
 Slugovi mesta su iz migracija (`V2__seed_geo.sql` i kasnije), a uloga API-ja nad `destination` ima samo `SELECT`. Ostale adrese na webu idu kroz `URLSearchParams`.
 *Predlog:* i ovde `URLSearchParams`, da pravilo bude isto svuda.
+*Ispravljeno (ZADATAK 114), commit 4a07a7b:* slug ide kroz `encodeURIComponent`, po odluci iz PORUKE 090.
 
 ### Provereno i u redu
 
