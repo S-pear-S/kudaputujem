@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PretragaPage from '@/app/pretraga/page';
-import type { SearchParams, SearchResponse } from '@/lib/types';
+import type { SearchParams, SearchResponse, Suggestion } from '@/lib/types';
 import { offer, results } from './fixtures';
 
 const fetchMock = vi.fn();
@@ -106,20 +106,179 @@ describe('prazan rezultat', () => {
     // Na vrhu, pre svega ostalog (PORUKA 089, odluka 2).
     const box = screen.getByText('Nema ponuda za ovu pretragu.').parentElement as HTMLElement;
     expect(box.firstElementChild?.textContent).toBe('Nema ponuda za ovu pretragu.');
-    expect(screen.getByText(/Probajte druge datume/)).toBeTruthy();
+    expect(screen.getByText('Probajte drugo mesto ili druge datume.')).toBeTruthy();
     expect(pages()).toBeNull();
   });
 
   it('razlikuje ponude bez cene od nikakvih ponuda', async () => {
     await open(results({ data: [], unpricedOffers: 1 }));
     expect(screen.getByText('1 ponuda nema cenu za traženi sastav putnika.')).toBeTruthy();
-    expect(screen.queryByText(/Probajte druge datume/)).toBeNull();
   });
 
   it('za stranu posle poslednje vodi na prvu', async () => {
     await open(results({ data: [], total: 5, page: 9 }), { adults: '2', page: '9' });
     expect(screen.getByText('Ova strana ne postoji')).toBeTruthy();
     expect(href('Nazad na prvu stranu')).toBe('/pretraga?adults=2&page=1');
+  });
+});
+
+describe('predlozi uz prazan rezultat', () => {
+  // ADR 0006 tačka 35. Broj uz predlog daje API i proverava ga prema stranici na koju link vodi
+  // (apps/api/tests/test_search_suggestions.py); ovde se proverava tekst i adresa linka.
+  const empty = results({ data: [] });
+  const suggest = (...suggestions: Suggestion[]) => ({ suggestions, complete: true });
+  const dates = (offers: number, dateFrom: string | null, dateTo: string | null): Suggestion => ({
+    kind: 'DATES',
+    offers,
+    dateFrom,
+    dateTo,
+  });
+  const area: Suggestion = {
+    kind: 'AREA',
+    offers: 12,
+    destination: { id: 7, nameSr: 'Halkidiki', slug: 'halkidiki', countryCode: 'GR' },
+  };
+
+  /** Prazna pretraga, a ruta predloga odgovara sa `answer`. Adresa stranice je `params`. */
+  async function openEmpty(answer: unknown, params: SearchParams, search: SearchResponse = empty) {
+    window.history.replaceState(null, '', `/pretraga?${new URLSearchParams(params)}`);
+    fetchMock.mockImplementation(async (url: string) => {
+      if (!String(url).includes('/suggestions')) return Response.json(search);
+      if (answer instanceof Error) throw answer;
+      return answer instanceof Response ? answer : Response.json(answer);
+    });
+    render(await PretragaPage({ searchParams: Promise.resolve(params) }));
+  }
+
+  const query = (name: string) =>
+    Object.fromEntries(
+      new URL(href(name) ?? '', 'http://x').searchParams as unknown as [string, string][],
+    );
+  const asked = () => fetchMock.mock.calls.map(([url]) => String(url));
+
+  it('datumi pa mesto, sa brojem, i link menja samo to', async () => {
+    const params = {
+      destinationSlug: 'hanioti',
+      dateFrom: '2097-07-11',
+      dateTo: '2097-07-11',
+      flexibleDates: 'true',
+      children: '1',
+      currency: 'RSD',
+      ids: '5-50',
+      page: '1',
+    };
+    await openEmpty(suggest(dates(5, '2097-07-08', '2097-07-14'), area), params);
+    const links = within(screen.getByRole('list', { name: 'Predlozi' })).getAllByRole('link');
+    expect(links.map((link) => link.textContent)).toEqual([
+      'Polazak od 8. do 14. jula: 5 ponuda',
+      'Halkidiki: 12 ponuda',
+    ]);
+    const kept = { destinationSlug: 'hanioti', children: '1', currency: 'RSD', ids: '5-50' };
+    // "+/- 1 dan" ne ide uz već proširen opseg, ni iz adrese stranice.
+    expect(query('Polazak od 8. do 14. jula: 5 ponuda')).toEqual({
+      ...kept,
+      dateFrom: '2097-07-08',
+      dateTo: '2097-07-14',
+    });
+    expect(query('Halkidiki: 12 ponuda')).toEqual({
+      ...kept,
+      destinationSlug: 'halkidiki',
+      dateFrom: '2097-07-11',
+      dateTo: '2097-07-11',
+      flexibleDates: 'true',
+    });
+    expect(screen.queryByText('Probajte drugo mesto ili druge datume.')).toBeNull();
+  });
+
+  it('ruta predloga dobija isti upit kao pretraga', async () => {
+    await openEmpty(suggest(), { destinationSlug: 'hanioti', childAges: '4', rooms: '1' });
+    const [search, suggestions] = asked();
+    expect(suggestions.split('?')[1]).toBe(search.split('?')[1]);
+    expect(suggestions).toContain('/api/search/suggestions?');
+  });
+
+  it.each([
+    [dates(1, '2097-06-30', '2097-07-03'), 'Polazak od 30. juna do 3. jula: 1 ponuda'],
+    [dates(3, '2097-07-08', null), 'Polazak od 8. jula: 3 ponude'],
+    [dates(21, null, '2097-01-04'), 'Polazak do 4. januara: 21 ponuda'],
+  ])('tekst datuma %#', async (suggestion, text) => {
+    await openEmpty(suggest(suggestion), { destinationSlug: 'hanioti' });
+    expect(screen.getByRole('link', { name: text })).toBeTruthy();
+  });
+
+  it.each([
+    [{ transportType: 'PLANE' }, 'AGENCY', null, 'Bilo koji prevoz: 3 ponude', {}],
+    [{}, 'OWN', null, 'Samostalan prevoz: 3 ponude', { transportMode: 'OWN' }],
+    [{ transportMode: 'OWN' }, 'AGENCY', null, 'Prevoz od agencije: 3 ponude', {}],
+  ] as const)('drugi prevoz %#', async (params, mode, type, text, expected) => {
+    const transport: Suggestion = {
+      kind: 'TRANSPORT',
+      offers: 3,
+      transportMode: mode,
+      transportType: type,
+    };
+    await openEmpty(suggest(transport), { destinationSlug: 'hanioti', ...params });
+    expect(query(text)).toEqual({
+      destinationSlug: 'hanioti',
+      transportMode: mode,
+      ...expected,
+    });
+  });
+
+  it('bez filtera skida sve filtere, a valutu i sastav ostavlja', async () => {
+    const params = {
+      destinationSlug: 'hanioti',
+      priceMax: '100',
+      nightsMin: '7',
+      boardType: 'AI',
+      transportType: 'BUS',
+      currency: 'RSD',
+      adults: '3',
+    };
+    await openEmpty(suggest({ kind: 'NO_FILTERS', offers: 8 }), params);
+    expect(query('Bez filtera: 8 ponuda')).toEqual({
+      destinationSlug: 'hanioti',
+      currency: 'RSD',
+      adults: '3',
+    });
+  });
+
+  it.each([
+    ['nema predloga', suggest()],
+    ['ruta vraća grešku', new Response(null, { status: 500 })],
+    ['ruta ne odgovara', new Error('mreža')],
+    ['odgovor bez spiska', { complete: true }],
+  ])('%s: kratak tekst, a stranica stoji', async (_, answer) => {
+    await openEmpty(answer, { destinationSlug: 'hanioti' });
+    expect(screen.getByText('Nema ponuda za ovu pretragu.')).toBeTruthy();
+    expect(screen.getByText('Probajte drugo mesto ili druge datume.')).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'Predlozi' })).toBeNull();
+  });
+
+  it('predlog sa nulom se ne prikazuje', async () => {
+    await openEmpty(suggest(dates(0, '2097-07-08', '2097-07-14'), area), {});
+    expect(screen.getAllByRole('link', { name: /ponud/ }).map((l) => l.textContent)).toEqual([
+      'Halkidiki: 12 ponuda',
+    ]);
+  });
+
+  it('uz ponude bez cene stoje i predlozi', async () => {
+    await openEmpty(suggest(area), {}, results({ data: [], unpricedOffers: 2 }));
+    expect(screen.getByText('2 ponude nemaju cenu za traženi sastav putnika.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Halkidiki: 12 ponuda' })).toBeTruthy();
+  });
+
+  it.each([
+    ['ima ponuda', results()],
+    [
+      'ima samo isteklih',
+      results({ data: [offer({ state: 'EXPIRED' })], total: 0, unavailableOffers: 1 }),
+    ],
+    ['strana posle poslednje', results({ data: [], total: 5, page: 9 })],
+    ['prazna druga strana', results({ data: [], total: 0, page: 2 })],
+  ])('ne traže se kad %s', async (_, search) => {
+    await openEmpty(suggest(area), {}, search);
+    expect(asked().some((url) => url.includes('/suggestions'))).toBe(false);
   });
 });
 

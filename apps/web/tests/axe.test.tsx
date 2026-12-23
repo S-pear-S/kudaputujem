@@ -9,6 +9,21 @@ import PretragaPage from '@/app/pretraga/page';
 import CurrencySelector from '@/components/CurrencySelector';
 import { RATE, bus, compared, departure, detail, offer, other, results, roomPrice } from './fixtures';
 
+/** Predlozi uz prazan rezultat (ADR 0006 tačka 35), svih vrsta. */
+const SUGGESTIONS = {
+  complete: true,
+  suggestions: [
+    { kind: 'DATES', offers: 5, dateFrom: '2097-07-08', dateTo: '2097-07-14' },
+    {
+      kind: 'AREA',
+      offers: 12,
+      destination: { id: 7, nameSr: 'Halkidiki', slug: 'halkidiki', countryCode: 'GR' },
+    },
+    { kind: 'TRANSPORT', offers: 3, transportMode: 'AGENCY', transportType: null },
+    { kind: 'NO_FILTERS', offers: 8 },
+  ],
+};
+
 // F3: automatska provera pristupačnosti (axe-core) nad glavnim stranama, pravila WCAG 2.0 i 2.1, nivoi
 // A i AA. Kontrast se ovde ne proverava: jsdom ne računa boje ni raspored, a boje se menjaju u M6
 // (funkcije-v1, F4). Svako drugo kršenje obara test, sa imenom pravila i elementom.
@@ -49,6 +64,15 @@ describe('pristupačnost', () => {
     answer(results({ data: [card, offer({ offerId: 2, title: 'Druga vila' })], totalPages: 3 }));
     render(await PretragaPage({ searchParams: Promise.resolve({ page: '2' }) }));
     await userEvent.click(screen.getByRole('tab', { name: /Filteri/ }));
+    expect(await violations()).toEqual([]);
+  });
+
+  it('prazan rezultat sa predlozima', async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      Response.json(String(url).includes('/suggestions') ? SUGGESTIONS : results({ data: [] })),
+    );
+    render(await PretragaPage({ searchParams: Promise.resolve({ destinationSlug: 'hanioti' }) }));
+    expect(screen.getByRole('list', { name: 'Predlozi' })).toBeTruthy();
     expect(await violations()).toEqual([]);
   });
 

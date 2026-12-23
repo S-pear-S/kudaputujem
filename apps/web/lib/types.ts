@@ -12,6 +12,7 @@ export type DepartureState = Schemas['DepartureState'];
 export type SortBy = Schemas['SortBy'];
 export type OfferCard = Schemas['OfferCard'];
 export type SearchResponse = Schemas['SearchResponse'];
+export type Suggestion = Schemas['SuggestionOut'];
 export type OfferDetail = Schemas['OfferDetail'];
 export type OfferDeparture = Schemas['OfferDepartureOut'];
 export type ComparedItem = Schemas['ComparedItemOut'];

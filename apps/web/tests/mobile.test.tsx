@@ -8,6 +8,21 @@ import PretragaPage from '@/app/pretraga/page';
 import CurrencySelector from '@/components/CurrencySelector';
 import { RATE, bus, compared, departure, detail, offer, other, results, roomPrice } from './fixtures';
 
+/** Predlozi uz prazan rezultat (ADR 0006 tačka 35), svih vrsta. */
+const SUGGESTIONS = {
+  complete: true,
+  suggestions: [
+    { kind: 'DATES', offers: 5, dateFrom: '2097-07-08', dateTo: '2097-07-14' },
+    {
+      kind: 'AREA',
+      offers: 12,
+      destination: { id: 7, nameSr: 'Halkidiki', slug: 'halkidiki', countryCode: 'GR' },
+    },
+    { kind: 'TRANSPORT', offers: 3, transportMode: 'AGENCY', transportType: null },
+    { kind: 'NO_FILTERS', offers: 8 },
+  ],
+};
+
 // Telefon (F5): bez vodoravnog pomeranja na 320 px i dugmad od bar 24 x 24 px (WCAG 2.2, 2.5.8).
 // jsdom ne računa raspored, pa se širina i visina procenjuju iz Tailwind klasa, isto kao u
 // pregledaču: visina je zadata (`h-*`, `min-h-*`) ili je unutrašnji razmak plus visina reda.
@@ -173,6 +188,15 @@ describe('na telefonu', () => {
     answer(results({ data: [card, offer({ offerId: 2, title: 'Druga vila' })], totalPages: 3 }));
     render(await PretragaPage({ searchParams: Promise.resolve({ page: '2' }) }));
     await userEvent.click(screen.getByRole('tab', { name: /Filteri/ }));
+    expect(phoneProblems()).toEqual([]);
+  });
+
+  it('prazan rezultat sa predlozima', async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      Response.json(String(url).includes('/suggestions') ? SUGGESTIONS : results({ data: [] })),
+    );
+    render(await PretragaPage({ searchParams: Promise.resolve({ destinationSlug: 'hanioti' }) }));
+    expect(screen.getAllByRole('listitem').length).toBeGreaterThan(0);
     expect(phoneProblems()).toEqual([]);
   });
 

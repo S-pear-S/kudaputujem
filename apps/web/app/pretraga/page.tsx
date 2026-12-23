@@ -7,12 +7,13 @@ import RateNote from '@/components/RateNote';
 import ResultControls from '@/components/ResultControls';
 import SearchError from '@/components/SearchError';
 import SearchForm from '@/components/SearchForm';
-import { fetchOffers } from '@/lib/api';
+import { fetchOffers, fetchSuggestions } from '@/lib/api';
 import { API_BASE_URL } from '@/lib/config';
 import { resultsHref } from '@/lib/refinements';
 import { NO_INDEX, canonical } from '@/lib/seo';
 import { searchData } from '@/lib/structuredData';
-import type { SearchParams, SearchResponse, TransportMode } from '@/lib/types';
+import { suggestionHref, suggestionText } from '@/lib/suggestions';
+import type { SearchParams, SearchResponse, Suggestion, TransportMode } from '@/lib/types';
 import { plural } from '@/lib/utils';
 
 // Next.js 15: searchParams je Promise
@@ -59,6 +60,11 @@ export default async function PretragaPage({ searchParams }: PageProps) {
     params.destinationSlug ??
     (params.accommodationId ? `Smeštaj ${params.accommodationId}` : '');
   const transportMode = params.transportMode === 'OWN' ? 'OWN' : 'AGENCY';
+  // Predlozi samo uz praznu prvu stranu, pa obična pretraga ne košta više (ADR 0006 tačka 35).
+  const suggestions =
+    found && found.page === 1 && found.total + found.unavailableOffers === 0
+      ? await fetchSuggestions(params)
+      : null;
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
@@ -78,7 +84,12 @@ export default async function PretragaPage({ searchParams }: PageProps) {
 
       {outcome.ok && <JsonLd data={searchData(outcome.result, canonicalPath(params))} />}
       {outcome.ok ? (
-        <Results result={outcome.result} params={params} transportMode={transportMode} />
+        <Results
+          result={outcome.result}
+          params={params}
+          transportMode={transportMode}
+          suggestions={suggestions ?? []}
+        />
       ) : (
         <SearchError failure={outcome.failure} />
       )}
@@ -91,10 +102,12 @@ function Results({
   result,
   params,
   transportMode,
+  suggestions,
 }: {
   result: SearchResponse;
   params: SearchParams;
   transportMode: TransportMode;
+  suggestions: Suggestion[];
 }) {
   const { total, unpricedOffers, unavailableOffers } = result;
   const listed = total + unavailableOffers;
@@ -109,7 +122,26 @@ function Results({
           {listed === 0 ? 'Nema ponuda za ovu pretragu.' : 'Ova strana ne postoji'}
         </p>
         {listed === 0 ? (
-          <p>{unpriced || 'Probajte druge datume, širu destinaciju, drugi način prevoza ili manje filtera.'}</p>
+          <>
+            {unpriced && <p>{unpriced}</p>}
+            {suggestions.length > 0 ? (
+              <ul aria-label="Predlozi" className="mt-2 space-y-2">
+                {suggestions.map((s) => (
+                  <li key={s.kind}>
+                    <CompareLink
+                      exact
+                      href={suggestionHref(params, s)}
+                      className="inline-block py-1 text-blue-600 font-medium hover:underline"
+                    >
+                      {suggestionText(params, s)}
+                    </CompareLink>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>Probajte drugo mesto ili druge datume.</p>
+            )}
+          </>
         ) : (
           <CompareLink href={pageHref(params, 1)} className="text-blue-600 font-medium">
             Nazad na prvu stranu

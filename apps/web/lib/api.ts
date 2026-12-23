@@ -10,6 +10,7 @@ import type {
   SearchParams,
   SearchResponse,
   Sitemap,
+  Suggestion,
 } from './types';
 
 const QUERY_KEYS: Record<keyof SearchParams, true> = {
@@ -107,6 +108,29 @@ export async function fetchOffers(params: SearchParams): Promise<SearchOutcome> 
     console.error(`Pretraga: API nije dostupan na ${API_BASE_URL}`, err);
     reportError(err, 'Pretraga: API nije dostupan');
     return { ok: false, failure: { status: null, retryAfter: null, code: null } };
+  }
+}
+
+/** Predlozi uz praznu prvu stranu (ADR 0006 tačka 35), sa istim parametrima kao pretraga.
+ * `null` kad ih nema odakle: greška ove rute ne sme da obori stranicu rezultata. */
+export async function fetchSuggestions(params: SearchParams): Promise<Suggestion[] | null> {
+  const url = `${API_BASE_URL}/api/search/suggestions?${buildSearchQuery(params)}`;
+  try {
+    const res = await fetch(url, { cache: NO_STORE, headers: await visitorHeaders() });
+    if (!res.ok) {
+      console.error(`Predlozi: API je vratio ${res.status} za ${url}`);
+      return null;
+    }
+    const body: unknown = await res.json();
+    const suggestions =
+      body && typeof body === 'object' ? (body as { suggestions?: unknown }).suggestions : null;
+    return Array.isArray(suggestions)
+      ? (suggestions as Suggestion[]).filter((s) => s.offers > 0)
+      : null;
+  } catch (err) {
+    console.error(`Predlozi: API nije dostupan na ${API_BASE_URL}`, err);
+    reportError(err, 'Predlozi: API nije dostupan');
+    return null;
   }
 }
 
