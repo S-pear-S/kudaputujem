@@ -87,3 +87,75 @@ kao belešku.
 * HSTS je bez `includeSubDomains`; odlučuje se uz domen i hosting.
 * Robot se prepoznaje samo po `User-Agent`-u (`click/router.py:27`). Lažan pregledač prolazi, kao i do sada.
 * Telo zahteva sme do 20 MiB (`config.py:105`); važi i za javne GET rute, gde tela nema. Ne smeta, jer ga ništa ne čita.
+
+## 2. Upis i interni deo (ZADATAK 109)
+
+Pregledano: `ingest/` (ruta, provera veličine, upis, istorija cena), `crawl/` (početak i kraj kruga, gašenje ponuda, pauza, zdravlje izvora),
+`removal.py`, `review.py`, `pricing/nbs.py`, `db.require_limited_user`, dozvole uloge `kudaputujem_api` (`migrations/sql/V21` do `V26`) i ulazni
+modeli u `packages/travelcore/src/travelcore/models.py`. Putanje su u odnosu na `apps/api/src/travelapi/`, osim gde piše drugačije.
+
+Sve rute ovog dela traže `X-Api-Key` (`app.py:39-60`). Nalazi zato opisuju štetu od procurelog ključa skrepera ili od greške u javnom delu, ne napad
+spolja.
+
+### Nalazi
+
+| # | Težina | OWASP | Mesto | Nalaz |
+|---|---|---|---|---|
+| B1 | niska | A01 (kontrola pristupa) | `migrations/sql/V21__api_role.sql:26-32`, `V23:30` | Javni i interni deo rade pod istom ulogom. Rupa u javnom delu bi imala pravo da menja ponude, termine, cene i kurs |
+| B2 | niska | API5 (funkcije bez provere ovlašćenja) | `crawl/models.py:76`, `crawl/service.py:192-210` i `:285` | Ključ skrepera važi za sve izvore. `start` pa `finish` sa `force: true`, bez ijedne serije, gasi sve aktivne ponude izvora |
+| B3 | niska | API4 (neograničena potrošnja) | `models.py` u travelcore (`OfferIn`, `AccommodationIn`, `DepartureIn`), `crawl/models.py:70-74` | Tekstualna polja i liste nemaju gornju granicu dužine. Jedna ponuda može da nosi opis od više MiB koji ide u bazu i u javni odgovor detalja |
+| B4 | niska | (ispravnost cene) | `models.py:98` u travelcore | Cena nema gornju granicu. Pogrešno pročitana ćelija, na primer spojene cifre dve cene, ulazi u solver i u pretragu kao najskuplja ili kao realna cena |
+| B5 | beleška | — | `crawl/service.py:220` | `stats || %(stats)s` na kraju kruga može da prepiše ključ `batches` koji pamti upisane serije |
+| B6 | beleška | — | `ingest/writer.py:215`, `models.py:224` i `:266` u travelcore | Adrese slika se ne proveravaju (šema, domen). Sajt ih danas ne prikazuje |
+
+**B1. Jedna uloga za javni i interni deo.**
+`require_limited_user` (`db.py:69`) proverava samo da API ne može da menja šemu. Uloga `kudaputujem_api` ipak ima `INSERT/UPDATE` nad `offer`,
+`departure`, `exchange_rate` i `crawl_run`, i `DELETE` nad `price_option` i `departure_price_index`, jer isti proces prima i upis skrepera. SQL se svuda
+piše sa vezanim parametrima i nisam našao mesto gde javni ulaz menja upit, pa je ovo odbrana u dubini, ne rupa.
+*Predlog:* posle pokretanja na serveru, `/internal` preseliti u poseban proces sa ulogom `kudaputujem_ingest`. Javnoj ulozi ostaje `SELECT` i
+`INSERT` nad `offer_click` i `search_miss`. Isto važi za `exchange_rate`: piše ga samo `pricing/nbs.py`, koji pokreće vlasnik.
+
+**B2. Ključ skrepera može da ugasi sve ponude jednog izvora.**
+`finish` sa `force: true` preskače proveru SUSPECT (`_is_suspiciously_low`, `_too_many_failed_pages`). Krug koji nije poslao nijednu seriju ima
+`items_seen = 0`, pa `_expire_unseen` gasi svaku aktivnu ponudu izvora čiji je `last_seen_at` stariji od početka kruga. Podaci se ne brišu i sledeći
+krug ih vraća, ali do tada izvor nestaje iz pretrage. Ključ je jedan za sve izvore, pa jedan procureli ključ to može za svaki izvor.
+*Predlog:* `force` dozvoliti samo uz `ADMIN_API_KEY`, ili uz `force` i dalje odbiti gašenje više od zadatog udela ponuda (na primer 50 %) bez potvrde
+vlasnika.
+
+**B3. Polja bez granice dužine.**
+Ograničeni su broj ponuda u seriji (500), termina po ponudi (100), cena po terminu (40) i telo zahteva (20 MiB). Pojedinačna polja nisu: `title`,
+`description`, `highlights`, `included`, `images`, `raw_attributes`, `failed_pages`, `stats`, `error_message`. Skreper čita tuđ HTML, pa pokvarena ili
+zlonamerna stranica agencije daje ogroman opis bez napada na sam API. Ide u bazu i u odgovor `/api/offers/{id}`.
+*Predlog:* `max_length` na tekstovima (naslov 300, opis 20 000 znakova), granica broja stavki u listama (`images` 50, `highlights` 50) i veličine
+`raw_attributes`. Prekoračenje šalje ponudu u `failed` sa razlogom, kao kod termina u ZADATKU 107.
+
+**B4. Cena bez gornje granice.**
+`PriceIn._non_negative` odbija samo negativnu cenu. Cena od 3 490 000 EUR za sedam noćenja prolazi. Pravilo 5 kaže da je pogrešna cena najgori kvar.
+*Predlog:* gornja granica po osnovici (na primer 20 000 EUR po osobi za boravak), a iznad nje upozorenje i ponuda u `failed`. Granicu određuje vlasnik.
+
+**B5. Statistika kraja kruga može da prepiše trag serija.**
+Skreper šalje `stats` po svom izboru. Ključ `batches` iz zahteva zamenjuje zapis upisanih serija. Krug je posle toga zatvoren i nova serija se odbija
+(`require_running`), pa ponovo poslata serija ne može da se upiše dvaput. Gubi se samo trag u istoriji kruga.
+*Predlog:* ključeve iz zahteva upisati pod `stats -> 'scraper'`, ili odbiti ključ `batches`.
+
+**B6. Adrese slika.**
+`images` se upisuju kakve stignu. Pregledač ih danas ne prikazuje (`grep images` u `apps/web` nalazi samo `lib/api-types.ts`). Kad počne, adresa mora
+da prođe istu proveru kao link ka agenciji (`common/offer_link.py`: samo `https`, domen izvora).
+
+### Provereno i u redu
+
+* **Pristup:** `/internal` i `/admin` traže ključ, poređenje je u konstantnom vremenu (`app.py:60`). Ključevi u produkciji ne smeju da budu razvojni ni
+  isti (`config.py:178-185`).
+* **Uloga baze:** API ne radi pod vlasnikom baze, inače odbija da se pokrene (`db.py:69`, `app.py:74`). Uloga ne može da menja `is_enabled`,
+  `robots_allowed` ni uslove izvora, samo vreme kruga, zdravlje, upozorenje i pauzu (`V21:24`, `V24:4`, `V25:9`). Dozvolu izvora menja samo vlasnik
+  (`removal.py`, potvrda sa „DA“).
+* **Krug:** `start` odbija isključen izvor, zabranu iz `robots.txt` i pauzu (`crawl/service.py:97-102`). Serija se veže za krug i izvor
+  (`_previous_result`, `FOR UPDATE`), zatvoren krug ne prima upis (`require_running`), a ponovljena serija vraća prethodni ishod i ne piše dvaput.
+* **Gašenje bez `force`:** krug sa manje ponuda od `expected_min_items` ili ispod udela proseka postaje SUSPECT i ništa ne gasi. Ponude sa adresa koje
+  nisu odgovorile se ne gase (`failed_pages`).
+* **Veličina:** granice serije, termina i cena (ZADATAK 107) i tela zahteva (`http_security.py:54`). Neispravna ponuda ide u `failed` sa razlogom, ostale
+  iz serije se upisuju.
+* **Tuđ tekst u alatima vlasnika:** `review.py` uklanja kontrolne znakove pre ispisa u terminal (`review.py:224`).
+* **NBS:** odgovor do 1 MiB, lista iz budućnosti i skok kursa veći od 10 % se odbijaju (`pricing/nbs.py:37`, `:47`). Isključeno dok vlasnik ne potvrdi
+  uslove.
+* **SQL:** svi upiti u ovom delu imaju vezane parametre. Jedino umetanje u tekst upita je konstanta `_ITEMS_SEEN` (`crawl/service.py:34`).
