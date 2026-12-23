@@ -159,3 +159,80 @@ da prođe istu proveru kao link ka agenciji (`common/offer_link.py`: samo `https
 * **NBS:** odgovor do 1 MiB, lista iz budućnosti i skok kursa veći od 10 % se odbijaju (`pricing/nbs.py:37`, `:47`). Isključeno dok vlasnik ne potvrdi
   uslove.
 * **SQL:** svi upiti u ovom delu imaju vezane parametre. Jedino umetanje u tekst upita je konstanta `_ITEMS_SEEN` (`crawl/service.py:34`).
+
+## 3. Web i skreperi (ZADATAK 110)
+
+Pregledano: `apps/web` (`middleware.ts`, `lib/csp.ts`, `next.config.ts`, `components/JsonLd.tsx`, `components/SiteLink.tsx`, `lib/api.ts`,
+`lib/compare.ts`, `lib/currency.ts`, `lib/utils.ts`, `lib/structuredData.ts`, `lib/errorReporting.ts`, ispis u `components/`) i `apps/scrapers`
+(`core/fetch.py`, `core/settings.py`, `core/ingest.py`, parsiranje u `adapters/`). Putanje skrepera su u odnosu na `apps/scrapers/src/travelscrape/`.
+
+### Nalazi
+
+| # | Težina | OWASP | Mesto | Nalaz |
+|---|---|---|---|---|
+| C1 | srednja | (pravilo 2, ne napad) | `core/fetch.py:19` i `:276` | `urllib.robotparser` ne poštuje RFC 9309: ne zna `*` ni `$` u putanji i uzima prvo pravilo umesto najdužeg. Zabrane `/*.asmx`, `*?s=` i `Disallow` posle `Allow: /` ne važe |
+| C2 | niska | (pravilo 2) | `core/fetch.py:451`, `:548-555` | Posle preusmeravanja proverava se samo domen, ne `robots.txt` za novu putanju |
+| C3 | niska | API4 | `core/fetch.py:452`, `core/settings.py:27` | Rok od 30 s važi za svako čitanje, ne za ceo odgovor. Sajt koji šalje bajt po bajt drži zahtev dugo, do granice od 10 MiB |
+| C4 | beleška | A02 (kriptografija) | `core/settings.py:15`, `core/ingest.py:40` | Adresa API-ja sme da bude `http://`, a uz nju ide ključ skrepera |
+| C5 | beleška | — | `apps/web/components/OfferDetails.tsx:96` | `destination.slug` ide u adresu bez `encodeURIComponent`. Slug pravimo mi, pa danas nema štete |
+
+**C1. Čitač `robots.txt` je blaži od pravila sajta.**
+Provereno nad pravilima iz `docs/recon` (izlaz ispod). Sve četiri adrese sajt zabranjuje, a naš fetcher bi ih dohvatio:
+
+```
+'User-agent: * | Allow:* | Disallow: /*.asmx | Disallow: /*.ashx | ' https://www.odeontravel.rs/Services/Search.asmx/Find -> DOZVOLJENO
+'User-agent: * | Disallow: /*.asmx | ' https://www.bigblue.rs/Services/Search.asmx/Find -> DOZVOLJENO
+'User-agent: * | Disallow: *?s= | ' https://aquatravel.rs/?s=grcka -> DOZVOLJENO
+'User-agent: * | Allow: / | Disallow: /privatno/ | ' https://a.rs/privatno/1 -> DOZVOLJENO
+```
+
+Prva dva su obrazac odeontravel, kontiki i bigblue (`docs/recon/kontiki.md:113`): baš XHR adrese koje bi adapter zvao. Isti čitač odlučuje i o dozvoli
+u bazi (`cli.py:240`, `core/pipeline.py:88`), pa bi i verdikt V5 bio pogrešan. Obrnuto, `Disallow: /ponude` pa `Allow: /ponude/leto` kod nas zabranjuje i
+dozvoljenu putanju; to je strože od sajta i ne krši pravilo 2. Danas nema štete, jer živo skrepovanje nije uključeno.
+*Predlog:* pre živog skrepovanja zameniti čitač onim koji prati RFC 9309 (najduže pravilo, `*`, `$`, `Allow` pobeđuje pri istoj dužini). Može
+`protego` (biblioteka Scrapy-ja, nova zavisnost uz `scripts/security.sh`) ili sopstven čitač od oko 60 linija sa testovima iz RFC-a. Odluku o zavisnosti
+donosi vlasnik.
+
+**C2. Preusmeravanje zaobilazi `robots.txt`.**
+`get` proverava `robots.txt` za traženu adresu, a httpx zatim sam prati preusmeravanje. Hook `_on_request` proverava samo da je domen dozvoljen. Ako
+`/ponude/leto` preusmeri na zabranjenu `/pretraga?...`, ona se dohvata. Preusmerava sam sajt, pa je to manji prekršaj od C1, ali pravilo 2 ne pravi
+razliku.
+*Predlog:* u `_on_request` za svaki zahtev posle prvog (`request.extensions` ili brojač u `get`) proveriti i `robots.txt`; zabranjeno preusmeravanje
+tretirati kao `RobotsDisallowedError`.
+
+**C3. Rok važi po čitanju.**
+`httpx.Timeout(30)` je rok za vezu, za svako čitanje i za upis, ne za ceo zahtev. Granica od 10 MiB ograničava memoriju, ali ne i vreme. Posle
+`max_consecutive_failed_pages` krug ionako staje, pa je šteta samo sporiji krug.
+*Predlog:* ukupan rok po stranici u `_SafeTransport._read` (na primer 60 s), posle njega `ResponseTooLargeError` ili nova `SiteDownError`.
+
+**C4. Ključ preko `http://`.**
+Podrazumevana adresa je `http://localhost:8080`, što je u redu na jednom računaru. Ništa ne sprečava `http://` adresu drugog računara.
+*Predlog:* odbiti `http://` osim za `localhost` i `127.0.0.1`, kao što API odbija razvojne ključeve u produkciji.
+
+**C5. Slug bez kodiranja.**
+Slugovi mesta su iz migracija (`V2__seed_geo.sql` i kasnije), a uloga API-ja nad `destination` ima samo `SELECT`. Ostale adrese na webu idu kroz `URLSearchParams`.
+*Predlog:* i ovde `URLSearchParams`, da pravilo bude isto svuda.
+
+### Provereno i u redu
+
+* **CSP:** `nonce` po zahtevu, `strict-dynamic`, bez `unsafe-eval` u produkciji, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`,
+  `img-src 'self' data:`, pa tuđe slike ne mogu da se učitaju ni greškom (`lib/csp.ts`). Ostala zaglavlja su u `next.config.ts`: `nosniff`, `DENY`,
+  `strict-origin-when-cross-origin`, `Permissions-Policy`, HSTS; `poweredByHeader: false`.
+* **Tuđ tekst:** sav tekst ide kroz React, bez `innerHTML`. Jedini `dangerouslySetInnerHTML` je JSON-LD, gde se `<` piše kao `\u003c`, pa naslov
+  agencije ne može da zatvori `<script>` (`components/JsonLd.tsx`).
+* **Linkovi napolje:** samo preko `/go/{departureId}` u API-ju, uz `noopener noreferrer nofollow`. Adresa koja nije `http(s)` nema link
+  (`components/SiteLink.tsx`, `lib/utils.ts:128`). Odredište bira API iz baze, ne adresa stranice.
+* **Parametri adrese:** pretraga šalje API-ju samo poznate ključeve (`QUERY_KEYS`), kroz `URLSearchParams`. `ids` prolaze kroz strogi izraz
+  (`lib/compare.ts:7`), broj ponude iz putanje kroz `^\d+` (`app/ponuda/[idSlug]/page.tsx:33`). Posetiocu se prikazuje samo šifra greške, ne tekst
+  iz API-ja (`lib/api.ts`).
+* **Adresa posetioca:** web prosleđuje `X-Forwarded-For` kakav je dobio. Šta se veruje odlučuje uvicorn (`FORWARDED_ALLOW_IPS`), a za objavu treba
+  proxy ispred weba (`apps/web/README.md:10-21`, stavka 7 u bezbednost-v1).
+* **Prijava grešaka:** događaj se sastavlja iznova od dozvoljenih polja; adrese, mejlovi, upit iz URL-a i lozinke iz adresa se brišu
+  (`lib/errorReporting.ts`).
+* **Fetcher:** svaki zahtev, i preusmeravanje i `robots.txt`, prolazi proveru domena, razmak po domenu i prepoznavanje odbijanja (`_on_request`,
+  `_on_response`). Veza ide baš na proverenu javnu adresu, uz IPv4 u IPv6 oblicima i NAT64 (`_PublicNetwork`, `_is_forbidden_ip`). Telo se meri posle
+  raspakivanja, a dvostruko pakovanje se odbija (`_SafeTransport._read`). Proxy iz okruženja se ne koristi. Bez kontakta za User-Agent fetcher ne
+  radi (`require_contact`).
+* **`robots.txt`:** nedostupan, 5xx, 401 i 403 znače zabranu; samo 404 je dozvola, bez parsiranja tela stranice greške (`core/fetch.py:247-278`).
+  `Crawl-delay` podiže naš razmak.
+* **Parsiranje:** adapteri koriste `selectolax` (HTML, bez XML entiteta i mreže). Cena ide kroz `travelcore.normalize.money`.
