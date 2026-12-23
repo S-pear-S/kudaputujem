@@ -330,3 +330,34 @@ def test_nepotpuna_procena_se_ne_cuva_u_kesu(
         assert len(calls) == solved
     finally:
         cache.clear()
+
+
+def test_solver_radi_posle_vracanja_veze(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Detalji i poređenje čitaju cene, vrate vezu u pool, pa tek onda računaju (bezbednost-v2 A1).
+    Dok solver radi, nijedna veza iz poola nije zauzeta."""
+    from travelapi import db
+    from travelapi.search import service
+
+    _age_on(_MINE, "DEPARTURE")
+    offer_id = _ingest_weeks(client, "Vila Veza", [40, 60])
+    held: list[int] = []
+    solve = service._solver.solve
+
+    def watched(*args: Any) -> Any:
+        stats = db.get_pool().get_stats()
+        held.append(stats["pool_size"] - stats["pool_available"])
+        return solve(*args)
+
+    monkeypatch.setattr(service._solver, "solve", watched)
+    detail = _detail(client, offer_id, childAges=5)
+    assert [d["estimate"]["totalAmount"] for d in detail["departures"]] == ["240.00", "260.00"]
+    ids = ",".join(f"{offer_id}-{d['departureId']}" for d in detail["departures"])
+    compared = client.get("/api/compare", params={"ids": ids, "childAges": 5}).json()
+    assert [item["offer"]["departure"]["estimate"]["totalAmount"] for item in compared["data"]] == [
+        "240.00",
+        "260.00",
+    ]
+    assert held
+    assert set(held) == {0}

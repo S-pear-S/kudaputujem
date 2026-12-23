@@ -18,7 +18,8 @@ from ..config import settings
 from ..errors import NotFoundError
 from ..pricing.display import Display, DisplayCurrency, display_for
 from ..pricing.exchange import Rate
-from ..pricing.price_index import plan
+from ..pricing.occupancy import PriceOption
+from ..pricing.price_index import current_rate, plan
 from ..search.models import AgencyOut, BasePriceOut, DepartureState, PartyParams, PriceOut
 from ..search.service import (
     DEPARTURE_STATE,
@@ -138,8 +139,9 @@ def get_offer(
         offer = _find_offer(conn, offer_id)
         if offer is None:
             raise NotFoundError("Ponuda", code="offer_not_found")
-        budget = _SolverBudget.start()
-        rows = _shown_departures(conn, offer, party, today, budget)
+        budget = _SolverBudget.start()  # rok obuhvata i čitanje cena
+        rows = _shown_departures(conn, offer, party, today)
+        inputs = _read_inputs(conn, rows, party)
         shown = [row["departure_id"] for row in rows]
         prices: defaultdict[int, list[RoomPriceOut]] = defaultdict(list)
         for row in conn.execute(
@@ -163,13 +165,22 @@ def get_offer(
             party,
             display,
         )
-        same_accommodation = None
+        others = None
         if rows and offer["accommodation_id"] is not None:
             # Bez izabranog prvi u `rows`, a tu su aktivni termini ispred ostalih.
-            compared = next((r for r in rows if r["departure_id"] == selected_id), rows[0])
-            same_accommodation = _same_accommodation(
-                conn, offer, compared, party, today, display, budget
+            compared_id = next(
+                (r["departure_id"] for r in rows if r["departure_id"] == selected_id),
+                rows[0]["departure_id"],
             )
+            others = _other_departures(conn, offer, _by_id(rows, compared_id), party, today)
+
+    # Solver radi posle transakcije, pa veza ne čeka na njega (bezbednost-v2 A1).
+    rows = _priced_for(rows, inputs, party, budget)
+    same_accommodation = None
+    if others is not None:
+        same_accommodation = _same_accommodation(
+            _by_id(rows, compared_id), others, party, display, budget
+        )
 
     departures = [
         OfferDepartureOut(
@@ -203,46 +214,88 @@ def compare(
     """`items` su parovi ponuda i termin, najviše `MAX_COMPARED`. Sve ponude su iz istog stanja."""
     with _snapshot() as conn:
         display = display_for(conn, currency)
-        budget = _SolverBudget.start()
-        data = [
-            ComparedItemOut(
-                offer_id=offer_id,
-                departure_id=departure_id,
-                offer=_compared_offer(conn, offer_id, departure_id, party, today, display, budget),
-            )
+        budget = _SolverBudget.start()  # rok obuhvata i čitanje cena
+        read = [
+            _read_compared(conn, offer_id, departure_id, party, today)
             for offer_id, departure_id in items
         ]
-        return CompareResponse(
-            exchange_rate=exchange_rate_out(display),
-            data=data,
-            estimates_incomplete=budget.skipped,
+    # Solver radi posle transakcije, pa veza ne čeka na njega (bezbednost-v2 A1).
+    data = [
+        ComparedItemOut(
+            offer_id=offer_id,
+            departure_id=departure_id,
+            offer=_compared_offer(compared, party, display, budget),
         )
+        for (offer_id, departure_id), compared in zip(items, read, strict=True)
+    ]
+    return CompareResponse(
+        exchange_rate=exchange_rate_out(display),
+        data=data,
+        estimates_incomplete=budget.skipped,
+    )
 
 
-def _compared_offer(
+@dataclass
+class _PriceInputs:
+    """Sve što solveru treba iz baze: cene termina i kurs svake njihove valute."""
+
+    options: dict[int, list[PriceOption]]
+    rates: dict[str, Rate | None]
+
+
+@dataclass
+class _Compared:
+    """Jedna ponuda iz poređenja, pročitana iz baze, pre solvera."""
+
+    offer: db.Row
+    rows: list[db.Row]
+    inputs: _PriceInputs
+    selected_id: int | None
+    surcharges: defaultdict[int | None, list[SurchargeOut]]
+
+
+def _read_compared(
     conn: psycopg.Connection[db.Row],
     offer_id: int,
     departure_id: int | None,
     party: PartyParams,
     today: date,
-    display: Display,
-    budget: _SolverBudget,
-) -> ComparedOfferOut | None:
+) -> _Compared | None:
     offer = _find_offer(conn, offer_id)
     if offer is None:
         return None
-    rows = _shown_departures(conn, offer, party, today, budget)
-    # Bez izabranog prvi u `rows`, a tu su aktivni termini ispred ostalih.
+    rows = _shown_departures(conn, offer, party, today)
+    # Bez izabranog prvi u `rows`, a tu su aktivni termini ispred ostalih. Solver ne menja redosled.
     wanted = (row for row in rows if departure_id in (None, row["departure_id"]))
     row = next(wanted, None)
-    if row is None:
-        return ComparedOfferOut(**_summary_fields(offer, rows), departure=None, surcharges=[])
-    surcharges = _surcharges(conn, offer_id, [row["departure_id"]])
+    selected_id = None if row is None else row["departure_id"]
+    surcharges = (
+        defaultdict(list) if selected_id is None else _surcharges(conn, offer_id, [selected_id])
+    )
+    return _Compared(offer, rows, _read_inputs(conn, rows, party), selected_id, surcharges)
+
+
+def _compared_offer(
+    compared: _Compared | None, party: PartyParams, display: Display, budget: _SolverBudget
+) -> ComparedOfferOut | None:
+    if compared is None:
+        return None
+    rows = _priced_for(compared.rows, compared.inputs, party, budget)
+    if compared.selected_id is None:
+        return ComparedOfferOut(
+            **_summary_fields(compared.offer, rows), departure=None, surcharges=[]
+        )
+    row = _by_id(rows, compared.selected_id)
+    surcharges = compared.surcharges
     return ComparedOfferOut(
-        **_summary_fields(offer, rows),
+        **_summary_fields(compared.offer, rows),
         departure=ComparedDepartureOut(**_departure_fields(row, party, display, surcharges)),
         surcharges=surcharges[None],
     )
+
+
+def _by_id(rows: list[db.Row], departure_id: int) -> db.Row:
+    return next(row for row in rows if row["departure_id"] == departure_id)
 
 
 @contextmanager
@@ -263,9 +316,9 @@ def _shown_departures(
     offer: db.Row,
     party: PartyParams,
     today: date,
-    budget: _SolverBudget,
 ) -> list[db.Row]:
-    rows = conn.execute(
+    """Termini ponude, još bez cene za sastav (`_priced_for`)."""
+    return conn.execute(
         _DEPARTURES,
         {
             "offer_id": offer["id"],
@@ -276,12 +329,23 @@ def _shown_departures(
             "is_current": offer["is_active"] and offer["is_fresh"],
         },
     ).fetchall()
-    return _priced_for(conn, rows, party, budget)
+
+
+def _read_inputs(
+    conn: psycopg.Connection[db.Row], rows: list[db.Row], party: PartyParams
+) -> _PriceInputs:
+    """Čita sve za solver dok je transakcija otvorena; solver posle radi bez veze."""
+    if not party.has_party:
+        return _PriceInputs({}, {})
+    options = price_options(conn, [row["departure_id"] for row in rows])
+    currencies = sorted({price.currency for prices in options.values() for price in prices})
+    rates = {currency: current_rate(conn, currency) for currency in currencies}
+    return _PriceInputs(options, rates)
 
 
 def _priced_for(
-    conn: psycopg.Connection[db.Row],
     rows: list[db.Row],
+    inputs: _PriceInputs,
     party: PartyParams,
     budget: _SolverBudget,
 ) -> list[db.Row]:
@@ -291,18 +355,16 @@ def _priced_for(
     `budget` termin se ne računa i ostaje bez cene."""
     if not party.has_party:
         return rows
-    options = price_options(conn, [row["departure_id"] for row in rows])
-    rates: dict[str, Rate | None] = {}
     solved: SolvedPrices = {}
     priced = []
     for row in rows:
-        prices = options.get(row["departure_id"], [])
+        prices = inputs.options.get(row["departure_id"], [])
         found = None
         if time.monotonic() >= budget.deadline:
             budget.skipped = True
         else:
             found = party_price(
-                conn, rates, prices, row["child_age_on"], party, row["nights"], solved
+                None, inputs.rates, prices, row["child_age_on"], party, row["nights"], solved
             )
         solution, total_rsd = found if found is not None else (None, None)
         priced.append(
@@ -366,15 +428,21 @@ def _departure_fields(
     }
 
 
-def _same_accommodation(
+@dataclass
+class _Others:
+    """Termini istog smeštaja kod drugih agencija, pročitani pre solvera."""
+
+    rows: list[db.Row]
+    inputs: _PriceInputs
+
+
+def _other_departures(
     conn: psycopg.Connection[db.Row],
     offer: db.Row,
     compared: db.Row,
     party: PartyParams,
     today: date,
-    display: Display,
-    budget: _SolverBudget,
-) -> SameAccommodationOut:
+) -> _Others:
     args: dict[str, Any] = {
         "accommodation_id": offer["accommodation_id"],
         "agency_id": offer["agency_id"],
@@ -384,34 +452,39 @@ def _same_accommodation(
         "today": today,
         "max_staleness_hours": settings.search_max_staleness_hours,
     }
+    if not party.has_party:
+        return _Others(conn.execute(_OTHER_AGENCIES, args).fetchall(), _PriceInputs({}, {}))
+    rows = conn.execute(f"SELECT {_OTHER_DEPARTURES}", args).fetchall()  # nosec B608  # konstanta
+    return _Others(rows, _read_inputs(conn, rows, party))
+
+
+def _same_accommodation(
+    compared: db.Row,
+    others: _Others,
+    party: PartyParams,
+    display: Display,
+    budget: _SolverBudget,
+) -> SameAccommodationOut:
     return SameAccommodationOut(
         departure_id=compared["departure_id"],
         offers=[
             _other_offer(row, compared, party, display)
             for row in (
-                _nearest_for_party(conn, args, party, budget)
-                if party.has_party
-                else conn.execute(_OTHER_AGENCIES, args).fetchall()
+                _nearest_for_party(others, party, budget) if party.has_party else others.rows
             )
         ],
     )
 
 
-def _nearest_for_party(
-    conn: psycopg.Connection[db.Row],
-    args: dict[str, Any],
-    party: PartyParams,
-    budget: _SolverBudget,
-) -> list[db.Row]:
+def _nearest_for_party(others: _Others, party: PartyParams, budget: _SolverBudget) -> list[db.Row]:
     """Isti izbor i redosled kao `_OTHER_AGENCIES`, sa cenom iz solvera umesto iz indeksa."""
-    rows = conn.execute(f"SELECT {_OTHER_DEPARTURES}", args).fetchall()  # nosec B608  # konstanta
 
     def rank(row: db.Row) -> tuple[Any, ...]:
         price = row["total_rsd"]
         return (price is None, row["days_apart"], row["nights_apart"], price or 0)
 
     nearest: dict[int, db.Row] = {}
-    for row in _priced_for(conn, rows, party, budget):
+    for row in _priced_for(others.rows, others.inputs, party, budget):
         best = nearest.get(row["id"])
         if best is None or (*rank(row), row["departure_id"]) < (*rank(best), best["departure_id"]):
             nearest[row["id"]] = row

@@ -451,7 +451,7 @@ def _solve_key(prices: list[PriceOption], who: Party, nights: int) -> tuple[obje
 
 
 def party_price(
-    conn: psycopg.Connection[db.Row],
+    conn: psycopg.Connection[db.Row] | None,
     rates: dict[str, Rate | None],
     prices: list[PriceOption],
     child_age_on: ChildAgeOn,
@@ -462,9 +462,10 @@ def party_price(
     """Cena termina za traženi sastav i njen iznos u RSD po kursu iz indeksa.
 
     `None` kad sastav ne staje u sobe ili za valutu nema kursa. `rates` čuva kurs po valuti
-    između poziva istog zahteva. `solved` čuva rešenja istog zahteva: termini sa istim cenama
-    i istim sastavom ne računaju se ponovo (brzina-v1.md, 3.3); redosled pretrage u solveru
-    se ne menja.
+    između poziva istog zahteva; bez `conn` kurs mora već da bude u njemu (detalji i poređenje
+    ga čitaju pre solvera, bezbednost-v2 A1). `solved` čuva rešenja istog zahteva: termini sa
+    istim cenama i istim sastavom ne računaju se ponovo (brzina-v1.md, 3.3); redosled pretrage
+    u solveru se ne menja.
     """
     adults, ages = party.ages_for(child_age_on, params.adults, params.child_ages)
     who = Party(adults=adults, child_ages=party.compress_ages(prices, ages), rooms=params.rooms)
@@ -479,6 +480,8 @@ def party_price(
     if solution is None:
         return None
     if solution.currency not in rates:
+        if conn is None:
+            raise RuntimeError(f"kurs za {solution.currency} nije pročitan pre solvera")
         rates[solution.currency] = current_rate(conn, solution.currency)
     rate = rates[solution.currency]
     if rate is None:
