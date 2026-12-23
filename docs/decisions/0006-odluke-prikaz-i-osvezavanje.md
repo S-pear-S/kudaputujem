@@ -102,6 +102,8 @@ Odgovori na pitanja iz `docs/design/brzina-v1.md`, odeljak 10.
 33. **Vlasnik je odbio kao glavne funkcije:** stranicu hotela; istoriju cena za posetioca; prijavu greske u ceni (umesto nje mali mailto
     "Javi gresku" u podnozju, kad bude kontakt mejla); stranicu "kako radimo"; posebne SEO stranice odredista; feed od agencija.
     Odluka je doneta u razgovoru sa planerom i ovde je upisana 22.12.2026 (PORUKA 076).
+    Izmena 23.12.2026 (PORUKA 111): umesto stranice "kako radimo" odobrena je kratka stranica "O sajtu", bez opisa kako radimo
+    (tacka 36).
 
 ## Dopuna o deci u formi, 23.12.2026
 
@@ -128,6 +130,16 @@ Odgovori na pitanja iz `docs/design/brzina-v1.md`, odeljak 10.
     zahteva dele jedan rok solvera i jedan rok upita, kao jedna pretraga. Predlog koji ne stigne ili je presirok se izostavlja, nikad
     sa pribliznim brojem, i tada se ne prelazi na (3) i (4); takav odgovor (`complete: false`) se ne kesira. Ruta je uvek u strozem
     ogranicenju (30 u minuti, kao pretraga sa decom), i bez dece i soba (PORUKA 112), i ne upisuje `search_miss`. Greska ove rute ne obara stranicu rezultata: tada stoji isti kratki tekst.
+
+## Stranica "O sajtu", 23.12.2026
+
+36. **Kratka stranica "O sajtu" na `/o-sajtu`, sa tekstom koji je odobrio vlasnik** (PORUKA 111, ZADATAK 129). Tekst se ne menja bez
+    vlasnika. Link "O sajtu" je u meniju u zaglavlju pored "Pretraga" i u podnozju, jer je meni na telefonu sakriven; cuva izabranu
+    valutu. Adresa iz User-Agent-a (`/bot`) trajno preusmerava na `/o-sajtu#agencije`; ime programa i putanja u webu i u
+    `build_user_agent` su isti, sto proverava test. Kontakt adresa dolazi iz jednog podesavanja (`CONTACT_EMAIL`), bez podrazumevane
+    vrednosti; dok nije zadata, stoji "Kontakt adresa još nije objavljena." i stranica je `noindex` i van mape sajta.
+    Ponude agencije uklanjamo na njen zahtev, ali samo kad je potvrdjeno da pise bas ta agencija, ne na osnovu bilo cije poruke.
+    Postupak za vlasnika: `docs/UKLANJANJE-AGENCIJE.md`.
 
 ## Prihvaceno po predlogu
 
