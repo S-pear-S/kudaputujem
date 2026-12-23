@@ -18,13 +18,14 @@ Pregledano: `search/`, `offer/` (detalji, poređenje, mapa sajta), `click/`, `ge
 
 | # | Težina | OWASP | Mesto | Nalaz |
 |---|---|---|---|---|
-| A1 | srednja | API4 (neograničena potrošnja) | `offer/service.py:136` i `:204` (`_snapshot`), `db.py:53` | Detalji i poređenje sa decom drže vezu ka bazi dok solver radi, do 2 s. Pretraga je ograničena na 6 od 10 veza, a detalji i poređenje nemaju takvo ograničenje |
-| A2 | srednja | API4 | `search/service.py:384-395`, `rate_limit.py`, `config.py:144` | Pretraga sa decom košta i do 100 puta više od obične, a ograničenje je isto: 120 zahteva u minuti po adresi. Odgovor 422 posle roka solvera ne ide u keš, pa isti upit svaki put troši pune 2 s |
-| A3 | srednja | (ispravnost, ne napad) | `offer/service.py:193` i `:218`, `response_cache.py:174-190` | Odgovor detalja ili poređenja sa `estimatesIncomplete: true` ide u keš kao i potpun: 25 minuta u API-ju i do 90 na CDN-u |
-| A4 | niska | API4 | `click/seen.py:42`, `visitor.py:21` | Skup klikova koji pamti „već brojano danas“ raste do kraja dana bez granice. Adresa koja menja IPv6 mrežu `/64` je svaki put nov posetilac |
-| A5 | niska | API6 (osetljivi tokovi) | `search/router.py:30`, `search/misses.py` | Brojač pretraga bez rezultata upisuje u bazu pri svakom zahtevu, i kad odgovor dođe iz keša. Može da se naduva za bilo koje postojeće mesto |
+| A1 | srednja, **ispravljeno** | API4 (neograničena potrošnja) | `offer/service.py:136` i `:204` (`_snapshot`), `db.py:53` | Detalji i poređenje sa decom drže vezu ka bazi dok solver radi, do 2 s. Pretraga je ograničena na 6 od 10 veza, a detalji i poređenje nemaju takvo ograničenje |
+| A2 | srednja, **ispravljeno** | API4 | `search/service.py:384-395`, `rate_limit.py`, `config.py:144` | Pretraga sa decom košta i do 100 puta više od obične, a ograničenje je isto: 120 zahteva u minuti po adresi. Odgovor 422 posle roka solvera ne ide u keš, pa isti upit svaki put troši pune 2 s |
+| A3 | srednja, **ispravljeno** | (ispravnost, ne napad) | `offer/service.py:193` i `:218`, `response_cache.py:174-190` | Odgovor detalja ili poređenja sa `estimatesIncomplete: true` ide u keš kao i potpun: 25 minuta u API-ju i do 90 na CDN-u |
+| A4 | niska, **ispravljeno** | API4 | `click/seen.py:42`, `visitor.py:21` | Skup klikova koji pamti „već brojano danas“ raste do kraja dana bez granice. Adresa koja menja IPv6 mrežu `/64` je svaki put nov posetilac |
+| A5 | niska, **ispravljeno** | API6 (osetljivi tokovi) | `search/router.py:30`, `search/misses.py` | Brojač pretraga bez rezultata upisuje u bazu pri svakom zahtevu, i kad odgovor dođe iz keša. Može da se naduva za bilo koje postojeće mesto |
 
 **A1. Veza ka bazi zauzeta tokom rada solvera.**
+*Ispravljeno (ZADATAK 111), commit 3c7f433:* detalji i poređenje pročitaju termine, cene i kurs, vrate vezu u pool, pa tek onda računaju. Rok solvera i dalje obuhvata i čitanje.
 `get_offer` i `compare` otvaraju jednu transakciju (`_snapshot`, REPEATABLE READ) i u njoj računaju cene. Solver radi do `offer_party_max_solver_seconds`
 (2 s), a veza je za to vreme zauzeta. Pool ima 10 veza (`db.py:53`), a FastAPI sinhrone rute izvršava u niti iz bazena od 40. Dvadesetak istovremenih
 zahteva za detalje sa decom, za razne ponude jer keš deli samo isti ključ, zauzme sve veze. Pretraga, predlozi mesta i `/go` onda dobijaju 503
@@ -35,6 +36,7 @@ Predlog: (a) cene termina pročitati u transakciji, a solver pustiti posle nje, 
 detalje. Test: N istovremenih detalja sa decom ne zauzima više od zadatog broja veza.
 
 **A2. Isto ograničenje za jeftine i skupe zahteve.**
+*Ispravljeno (ZADATAK 111):* rok solvera u pretrazi počinje pre čitanja cena (commit 5982057); pretraga, detalji i poređenje sa decom ili sobama imaju i posebno ograničenje, 30 u minuti po adresi, `api_party_rate_limit_per_minute` (commit 21baad4); 422 `search_too_broad` se pamti u kešu API-ja po istom ključu 10 minuta, `response_cache_error_seconds` (commit 7e8a457).
 Pretraga sa decom čita do 5.000 termina sa cenama (`search/service.py:384`, do 200.000 redova uz granicu od 40 cena po terminu) i do 2 s radi solver.
 Tek posle toga, ako rok istekne, vraća 422 (`:395`). Jedna adresa sme 120 takvih zahteva u minuti, kao i za predloge mesta. Uz to: (1) čitanje
 cena je pre roka i nije pod njim; (2) 422 se ne čuva (`response_cache.py:175`, greška se nigde ne čuva), pa ponovljen isti upit svaki put troši
@@ -44,6 +46,7 @@ zahteve sa decom ili brojem soba, npr. 20 u minuti po adresi; (c) rok solvera da
 vrednosti.
 
 **A3. Nepotpuna procena u kešu.**
+*Ispravljeno (ZADATAK 111), commit dd24596:* odgovor sa `estimatesIncomplete: true` se ne čuva u API-ju i nosi `Cache-Control: no-store` i `CDN-Cache-Control: no-store`.
 Kad je server zauzet, solver ne stigne sve termine i odgovor nosi `estimatesIncomplete: true` (ZADATAK 107). Taj odgovor se čuva kao i svaki drugi,
 pa ga dobijaju i posetioci koji dođu kad server nije zauzet. Nije napad, ali napadač može namerno da napravi gužvu i tako ostavi nepotpune
 cene na popularnim ponudama.
@@ -51,6 +54,7 @@ Predlog: odgovor sa `estimatesIncomplete: true` ne čuvati u kešu API-ja i slat
 `response_cache.get_or_make` ili u ruti; test sa rokom 0.
 
 **A4. Memorija za brojanje klikova.**
+*Ispravljeno (ZADATAK 111), commit 4d7e77a:* skup ima granicu od 100 000 ključeva (`seen_max_keys`); posle nje se nov klik ne broji, a upozorenje ide u log jednom dnevno. Ključ posetioca je već mreža `/64`.
 `SeenToday` čuva 16-bajtni heš za svaki par adresa i ponuda do kraja dana (`click/seen.py:42`). Uz Python strukturu to je oko 100 bajtova po paru.
 Ograničenje zahteva važi po adresi, pa onaj ko ima mnogo adresa puni skup bez granice. Primer: IPv6 opseg `/48` daje 65.536 posetilaca
 (`visitor.py:21` deli na `/64`), a svaki sme 120 zahteva u minuti. Ista podela važi i za ograničenje zahteva (`rate_limit.py`), pa ga takav
@@ -59,6 +63,7 @@ Predlog: gornja granica skupa (npr. 1.000.000 heševa); preko nje se klik ne bro
 napomenu u `bezbednost-v1.md` odeljak 5.
 
 **A5. Brojač pretraga bez rezultata se može naduvati.**
+*Ispravljeno (ZADATAK 111), commit 45ec731:* posetilac (ista adresa, od IPv6 mreža `/64`) se broji jednom po mestu i danu, istim mehanizmom kao klikovi (`SeenToday`).
 `misses.record` za svaki zahtev bez rezultata za postojeće mesto radi `INSERT ... ON CONFLICT DO UPDATE` (jedan red po danu i mestu, pa tabela ne raste).
 Broj služi da se odluči koje agencije i mesta dodati (I3), pa naduvan broj vodi na pogrešnu odluku. Upis u bazu pri svakom javnom GET-u je i
 mali teret, pod ograničenjem zahteva.
