@@ -222,6 +222,14 @@ Slugovi mesta su iz migracija (`V2__seed_geo.sql` i kasnije), a uloga API-ja nad
 *Predlog:* i ovde `URLSearchParams`, da pravilo bude isto svuda.
 *Ispravljeno (ZADATAK 114), commit 4a07a7b:* slug ide kroz `encodeURIComponent`, po odluci iz PORUKE 090.
 
+**Dopuna posle ispravki C1 i C2 (pregled planera, ZADATAK 118).** Tri nalaza u `core/fetch.py`, sva ispravljena pre živog skrepovanja:
+
+| # | Ozbiljnost | Šta | Ispravka |
+|---|---|---|---|
+| D1 | srednja, **ispravljeno** | `robots.txt` sačuvan kao UTF-8 sa BOM-om: znak ostaje u `resp.text`, čitač ne prepozna prvi `User-agent` i sve dozvoli | BOM se skida pre čitanja, commit 98af8e1 |
+| D2 | niska, **ispravljeno** | `get(url, params=...)` je proveravao adresu bez parametara, a slao sa njima, pa `Disallow: *?s=` nije važio. Nijedan adapter danas ne šalje parametre | parametri se spoje u adresu pre provere i šalje se baš ta adresa, commit f7039c6 |
+| D3 | niska, **ispravljeno** | Posle C2 je jedna stranica koja preusmeri na zabranjenu adresu prekidala ceo krug | `RedirectDisallowedError`: `get_page` takvu stranicu broji u `failed_pages` i ide dalje, zabranjena adresa se ne traži (ni domen van spiska). Zabrana same tražene adrese, 403, 429 i `Retry-After` i dalje prekidaju krug. Commit 9b4707c |
+
 ### Provereno i u redu
 
 * **CSP:** `nonce` po zahtevu, `strict-dynamic`, bez `unsafe-eval` u produkciji, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`,
