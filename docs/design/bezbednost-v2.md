@@ -107,9 +107,9 @@ spolja.
 | # | Težina | OWASP | Mesto | Nalaz |
 |---|---|---|---|---|
 | B1 | niska | A01 (kontrola pristupa) | `migrations/sql/V21__api_role.sql:26-32`, `V23:30` | Javni i interni deo rade pod istom ulogom. Rupa u javnom delu bi imala pravo da menja ponude, termine, cene i kurs |
-| B2 | niska | API5 (funkcije bez provere ovlašćenja) | `crawl/models.py:76`, `crawl/service.py:192-210` i `:285` | Ključ skrepera važi za sve izvore. `start` pa `finish` sa `force: true`, bez ijedne serije, gasi sve aktivne ponude izvora |
-| B3 | niska | API4 (neograničena potrošnja) | `models.py` u travelcore (`OfferIn`, `AccommodationIn`, `DepartureIn`), `crawl/models.py:70-74` | Tekstualna polja i liste nemaju gornju granicu dužine. Jedna ponuda može da nosi opis od više MiB koji ide u bazu i u javni odgovor detalja |
-| B4 | niska | (ispravnost cene) | `models.py:98` u travelcore | Cena nema gornju granicu. Pogrešno pročitana ćelija, na primer spojene cifre dve cene, ulazi u solver i u pretragu kao najskuplja ili kao realna cena |
+| B2 | niska, **ispravljeno** | API5 (funkcije bez provere ovlašćenja) | `crawl/models.py:76`, `crawl/service.py:192-210` i `:285` | Ključ skrepera važi za sve izvore. `start` pa `finish` sa `force: true`, bez ijedne serije, gasi sve aktivne ponude izvora |
+| B3 | niska, **ispravljeno** | API4 (neograničena potrošnja) | `models.py` u travelcore (`OfferIn`, `AccommodationIn`, `DepartureIn`), `crawl/models.py:70-74` | Tekstualna polja i liste nemaju gornju granicu dužine. Jedna ponuda može da nosi opis od više MiB koji ide u bazu i u javni odgovor detalja |
+| B4 | niska, **ispravljeno** | (ispravnost cene) | `models.py:98` u travelcore | Cena nema gornju granicu. Pogrešno pročitana ćelija, na primer spojene cifre dve cene, ulazi u solver i u pretragu kao najskuplja ili kao realna cena |
 | B5 | beleška | — | `crawl/service.py:220` | `stats || %(stats)s` na kraju kruga može da prepiše ključ `batches` koji pamti upisane serije |
 | B6 | beleška | — | `ingest/writer.py:215`, `models.py:224` i `:266` u travelcore | Adrese slika se ne proveravaju (šema, domen). Sajt ih danas ne prikazuje |
 
@@ -126,6 +126,8 @@ piše sa vezanim parametrima i nisam našao mesto gde javni ulaz menja upit, pa 
 krug ih vraća, ali do tada izvor nestaje iz pretrage. Ključ je jedan za sve izvore, pa jedan procureli ključ to može za svaki izvor.
 *Predlog:* `force` dozvoliti samo uz `ADMIN_API_KEY`, ili uz `force` i dalje odbiti gašenje više od zadatog udela ponuda (na primer 50 %) bez potvrde
 vlasnika.
+*Ispravljeno (ZADATAK 115), commit 8f09e6f:* `finish` sa `force: true` traži i zaglavlje `X-Admin-Key` sa `ADMIN_API_KEY`, inače 403 `force_requires_admin`, a krug
+ostaje otvoren. Skreper šalje to zaglavlje samo uz `run --force` (`SCRAPER_ADMIN_API_KEY`, ne u `scraper.env` dnevnog kruga), a bez ključa `--force` staje pre obilaska.
 
 **B3. Polja bez granice dužine.**
 Ograničeni su broj ponuda u seriji (500), termina po ponudi (100), cena po terminu (40) i telo zahteva (20 MiB). Pojedinačna polja nisu: `title`,
@@ -133,10 +135,16 @@ Ograničeni su broj ponuda u seriji (500), termina po ponudi (100), cena po term
 zlonamerna stranica agencije daje ogroman opis bez napada na sam API. Ide u bazu i u odgovor `/api/offers/{id}`.
 *Predlog:* `max_length` na tekstovima (naslov 300, opis 20 000 znakova), granica broja stavki u listama (`images` 50, `highlights` 50) i veličine
 `raw_attributes`. Prekoračenje šalje ponudu u `failed` sa razlogom, kao kod termina u ZADATKU 107.
+*Ispravljeno (ZADATAK 115), commit 592b92a:* granice su u `travelcore/limits.py` (kratki tekst 500, adresa 2048, opis i napomena 5000 znakova, liste 50 stavki,
+doplate 50, delovi puta 20, `raw_attributes` 10 000 bajtova), 10 puta najviše viđeno u fixture-ima ili razuman minimum. Nisu `max_length` u modelu, jer bi
+greška oborila celu seriju; API ponudu preko granice šalje u `failed` sa razlogom. `failed_pages`, `stats` i `error_message` iz `finish` nisu menjani
+(odluka iz PORUKE 090 obuhvata modele u travelcore); ograničava ih telo zahteva od 20 MiB.
 
 **B4. Cena bez gornje granice.**
 `PriceIn._non_negative` odbija samo negativnu cenu. Cena od 3 490 000 EUR za sedam noćenja prolazi. Pravilo 5 kaže da je pogrešna cena najgori kvar.
 *Predlog:* gornja granica po osnovici (na primer 20 000 EUR po osobi za boravak), a iznad nje upozorenje i ponuda u `failed`. Granicu određuje vlasnik.
+*Ispravljeno (ZADATAK 115), commit c7ba112:* granica 50 000 EUR po stavci cene (`max_price_eur`), i za punu cenu pre popusta; za drugu valutu po kursu koji
+važi u indeksu. Preko nje ponuda ide u `failed` sa razlogom. Valuta bez kursa nema granicu (njene cene ne ulaze u indeks).
 
 **B5. Statistika kraja kruga može da prepiše trag serija.**
 Skreper šalje `stats` po svom izboru. Ključ `batches` iz zahteva zamenjuje zapis upisanih serija. Krug je posle toga zatvoren i nova serija se odbija
