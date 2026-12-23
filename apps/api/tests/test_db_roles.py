@@ -27,14 +27,13 @@ _PUBLIC_WRITES = {
     ("search_miss", "UPDATE"),
 }
 
-#: Upis ponuda, krugova i stanja izvora. Nova tabela ili novo pravo mora ovde svesno da se doda.
+#: Upis ponuda, krugova i stanja izvora. Nova tabela ili novo pravo mora ovde svesno da se doda,
+#: uz mesto u kodu /internal koje ga koristi (spisak je u REZULTATU 119 i u bezbednost-v2.md, B1).
 _INGEST_WRITES = {
     ("accommodation", "INSERT"),
     ("accommodation", "UPDATE"),
     ("accommodation_alias", "INSERT"),
-    ("accommodation_alias", "UPDATE"),
     ("accommodation_proposal", "INSERT"),
-    ("accommodation_proposal", "UPDATE"),
     ("crawl_run", "INSERT"),
     ("crawl_run", "UPDATE"),
     ("data_version", "UPDATE"),
@@ -42,9 +41,7 @@ _INGEST_WRITES = {
     ("departure", "UPDATE"),
     ("departure_price_index", "DELETE"),
     ("departure_price_index", "INSERT"),
-    ("departure_price_index", "UPDATE"),
     ("destination_alias", "INSERT"),
-    ("destination_alias", "UPDATE"),
     ("offer", "INSERT"),
     ("offer", "UPDATE"),
     ("price_history", "INSERT"),
@@ -129,6 +126,47 @@ def test_javni_deo_dobija_odbijanje(table: str, privilege: str) -> None:
         assert conn.execute("SELECT current_user AS who").fetchone() == {"who": "kudaputujem_api"}
         conn.execute(statement)
         conn.rollback()  # kad pravo ipak postoji, baza ostaje cela
+
+
+#: Prava koja /internal ne koristi, oduzeta u V30 (ZADATAK 119): ove tabele menjaju samo skripte
+#: koje pokrece vlasnik baze (review, `apply_latest_rates`). Upis aliasa i predloga je
+#: `ON CONFLICT DO NOTHING`, za koji je dovoljan INSERT.
+_INGEST_REVOKED = {
+    ("accommodation_alias", "UPDATE"),
+    ("accommodation_proposal", "UPDATE"),
+    ("departure_price_index", "UPDATE"),
+    ("destination_alias", "UPDATE"),
+}
+
+
+@pytest.mark.parametrize(("table", "privilege"), sorted(_INGEST_REVOKED))
+def test_korisnik_upisa_ne_menja_ono_sto_menja_samo_vlasnik(table: str, privilege: str) -> None:
+    from travelapi import db
+
+    assert DATABASE_URL is not None
+    with psycopg.connect(DATABASE_URL) as conn:
+        row = conn.execute(
+            "SELECT column_name FROM information_schema.columns"
+            " WHERE table_schema = 'public' AND table_name = %(table)s"
+            " ORDER BY ordinal_position LIMIT 1",
+            {"table": table},
+        ).fetchone()
+    assert row is not None, table
+    target, column = sql.Identifier(table), sql.Identifier(row[0])
+    statements = [
+        sql.SQL("UPDATE {} SET {} = {} WHERE false").format(target, column, column),
+        sql.SQL("SELECT 1 FROM {} WHERE false FOR UPDATE").format(target),
+    ]
+    for statement in statements:
+        with (
+            pytest.raises(psycopg.errors.InsufficientPrivilege),
+            db.ingest_role(),
+            db.transaction() as conn,
+        ):
+            who = conn.execute("SELECT current_user AS who").fetchone()
+            assert who == {"who": "kudaputujem_ingest"}
+            conn.execute(statement)
+            conn.rollback()  # kad pravo ipak postoji, baza ostaje cela
 
 
 def test_interne_rute_rade_pod_korisnikom_upisa() -> None:

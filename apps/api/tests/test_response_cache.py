@@ -153,14 +153,12 @@ def test_kes_se_brise_na_kraju_uspesnog_kruga(
     assert _titles(client, offer_id) == titles
 
 
+@pytest.mark.database_owner  # nov kurs primenjuje skripta vlasnika (nbs.update), ne /internal
 def test_kes_se_brise_kad_se_primeni_nov_kurs(client: TestClient, offer_id: int) -> None:
-    from travelapi import db
     from travelapi.pricing.price_index import apply_latest_rates
 
     def apply() -> dict[str, Any]:
-        # Nov kurs primenjuje krug, pod korisnikom upisa (bezbednost-v2 B1).
-        with db.ingest_role():
-            return dict(apply_latest_rates())
+        return dict(apply_latest_rates())
 
     apply()
     assert _titles(client, offer_id) == _OLD

@@ -316,6 +316,12 @@ def test_red_pamti_kojim_kursom_je_preracunat(write: Write, add_rate: AddRate) -
     assert _fx(write(dinars)) == {("1.000000", None, "NONE")}
 
 
+#: Primena novog kursa je skripta vlasnika baze (`nbs.update`, `rebuild_all`), ne /internal:
+#: korisnik upisa nema UPDATE nad indeksom (V30, ZADATAK 119).
+_AS_OWNER = pytest.mark.database_owner
+
+
+@_AS_OWNER
 def test_nov_kurs_menja_sve_redove_valute_odjednom(write: Write, add_rate: AddRate) -> None:
     """Neizmenjena ponuda preskače upis, pa bi inače ostala na starom kursu."""
     from travelapi.pricing.price_index import apply_latest_rates
@@ -349,6 +355,7 @@ def test_nov_kurs_menja_sve_redove_valute_odjednom(write: Write, add_rate: AddRa
     assert apply_latest_rates() == {}  # isti kurs ne prepisuje redove
 
 
+@_AS_OWNER
 def test_upis_uzima_kurs_koji_je_vec_u_indeksu(write: Write, add_rate: AddRate) -> None:
     """Nov kurs u tabeli važi tek kad se primeni na sve: do tada svi imaju stari."""
     from travelapi.pricing.price_index import apply_latest_rates, rebuild_all
@@ -366,6 +373,7 @@ def test_upis_uzima_kurs_koji_je_vec_u_indeksu(write: Write, add_rate: AddRate) 
     assert _fx(first) == _fx(second) == {("119.000000", "2026-12-19", "NBS")}
 
 
+@_AS_OWNER
 def test_nov_kurs_ceka_upis_u_toku(write: Write, add_rate: AddRate) -> None:
     """Upis koji je već pročitao stari kurs ne sme da ga upiše posle primene novog."""
     from travelapi import db

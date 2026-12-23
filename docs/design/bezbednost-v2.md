@@ -125,6 +125,18 @@ i `INSERT/UPDATE` nad `offer_click` i `search_miss`. Proces je i dalje jedan, sa
 pod vlasnikom baze. Bez `INGEST_DATABASE_URL` `/internal` dobija grešku, osim na ovom računaru pod vlasnikom (60e5428). Korisnik upisa nema
 pravo upisa kursa: `exchange_rate` piše samo vlasnik (28f6986). `test_db_roles.py` čita iz baze sva prava oba korisnika, pa nova tabela mora
 svesno da se dozvoli.
+*Dopuna (ZADATAK 119):* migracija V30 oduzima korisniku upisa `UPDATE` nad `destination_alias`, `accommodation_alias`, `accommodation_proposal`
+i `departure_price_index`. Te tabele menjaju samo skripte vlasnika: review (geo i accommodation) i `apply_latest_rates`. `/internal` u njih
+samo upisuje: alias i predlog sa `ON CONFLICT DO NOTHING` (dovoljan je `INSERT`), a indeks cena brisanjem i novim upisom redova ponude
+(`rebuild_offer`). Svako preostalo pravo ima mesto u kodu `/internal`:
+`crawl_run` INSERT/UPDATE (`crawl/service.py` start, finish i `SELECT ... FOR UPDATE`; `crawl/check.py`; `ingest/service.py`);
+`source` UPDATE po kolonama (`crawl/service.py` start i stanje, `crawl/pause.py` `after_run`, `alerts.py` sa `FOR UPDATE`);
+`data_version` UPDATE (`data_changed` na kraju kruga); `offer` INSERT/UPDATE (`ingest/writer.py` sa `ON CONFLICT DO UPDATE`, gašenje u
+`crawl/service.py`); `departure` INSERT/UPDATE (`ingest/writer.py`, `crawl/service.py`); `accommodation` INSERT/UPDATE (`_create` i
+`fill_unknown` u `accommodation/resolver.py`, koje zove upis); `accommodation_alias`, `accommodation_proposal` i `destination_alias` INSERT
+(resolveri); `price_option`, `surcharge` i `transport_leg` INSERT/DELETE (`ingest/writer.py`); `departure_price_index` INSERT/DELETE
+(`rebuild_offer`); `price_history` INSERT i UPDATE `valid_to` (`ingest/price_history.py`, `crawl/service.py`). Test
+`test_korisnik_upisa_ne_menja_ono_sto_menja_samo_vlasnik` proverava odbijanje i za `UPDATE` i za `SELECT ... FOR UPDATE`.
 
 **B2. Ključ skrepera može da ugasi sve ponude jednog izvora.**
 `finish` sa `force: true` preskače proveru SUSPECT (`_is_suspiciously_low`, `_too_many_failed_pages`). Krug koji nije poslao nijednu seriju ima
