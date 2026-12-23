@@ -126,8 +126,8 @@ Odgovori na pitanja iz `docs/design/brzina-v1.md`, odeljak 10.
     sa nulom se ne prikazuje. Bez ijednog predloga stoji "Probajte drugo mesto ili druge datume.".
     Tehnicki (PORUKA 103): posebna ruta `GET /api/search/suggestions`, koju web zove samo za praznu prvu stranu. Sve pretrage jednog
     zahteva dele jedan rok solvera i jedan rok upita, kao jedna pretraga. Predlog koji ne stigne ili je presirok se izostavlja, nikad
-    sa pribliznim brojem, i tada se ne prelazi na (3) i (4); takav odgovor (`complete: false`) se ne kesira. Ruta je u ogranicenju
-    sastava (`_PARTY_PATHS`) i ne upisuje `search_miss`. Greska ove rute ne obara stranicu rezultata: tada stoji isti kratki tekst.
+    sa pribliznim brojem, i tada se ne prelazi na (3) i (4); takav odgovor (`complete: false`) se ne kesira. Ruta je uvek u strozem
+    ogranicenju (30 u minuti, kao pretraga sa decom), i bez dece i soba (PORUKA 112), i ne upisuje `search_miss`. Greska ove rute ne obara stranicu rezultata: tada stoji isti kratki tekst.
 
 ## Prihvaceno po predlogu
 

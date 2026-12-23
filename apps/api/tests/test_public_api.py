@@ -88,14 +88,8 @@ def test_sastav_ima_strozije_ogranicenje(api: TestClient, monkeypatch: pytest.Mo
     assert api.get("/api/offers/0").status_code == 422
 
 
-#: Pretraga, predlozi uz prazan rezultat, detalji i poređenje; neispravan upit prolazi kroz sve
-#: slojeve, a ne dira bazu. Predlozi su više pretraga u jednom zahtevu (ZADATAK 128).
-_PARTY_ROUTES = [
-    _INVALID,
-    "/api/search/suggestions?adults=0",
-    "/api/offers/0?adults=2",
-    "/api/compare?ids=0",
-]
+#: Pretraga, detalji i poređenje; neispravan upit prolazi kroz sve slojeve, a ne dira bazu.
+_PARTY_ROUTES = [_INVALID, "/api/offers/0?adults=2", "/api/compare?ids=0"]
 
 
 def _party_codes(api: TestClient, monkeypatch: pytest.MonkeyPatch, url: str) -> list[int]:
@@ -128,6 +122,35 @@ def test_nula_dece_nije_sastav(
     assert _party_codes(api, monkeypatch, f"{route}&{query}") == [422] * 3
 
 
+@pytest.mark.parametrize(
+    "query", ["", "&children=0", "&children=2", "&rooms=1", "&destinationSlug=hanioti"]
+)
+def test_predlozi_su_uvek_u_strozem_ogranicenju(
+    api: TestClient, monkeypatch: pytest.MonkeyPatch, query: str
+) -> None:
+    """Jedan zahtev za predloge pokreće i do sedam pretraga, pa se uvek broji kao sastav, i bez
+    dece i soba (PORUKA 112, ZADATAK 128)."""
+    assert _party_codes(api, monkeypatch, f"/api/search/suggestions?adults=0{query}") == [
+        422,
+        422,
+        429,
+    ]
+    assert api.get(_INVALID).status_code == 422  # obična pretraga istog posetioca i dalje prolazi
+
+
+def test_predlozi_dele_strozije_ogranicenje_sa_sastavom(
+    api: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from travelapi.config import settings
+
+    monkeypatch.setattr(settings, "api_rate_limit_per_minute", 100)
+    monkeypatch.setattr(settings, "api_party_rate_limit_per_minute", 2)
+    monkeypatch.setattr("travelapi.rate_limit.time.monotonic", lambda: 1000.0)
+    assert api.get("/api/search/suggestions?adults=0").status_code == 422
+    assert api.get(f"{_INVALID}&children=1").status_code == 422
+    assert api.get("/api/offers/0?rooms=1").status_code == 429
+
+
 #: Primer vrednosti za svako polje sastava, kako stoji u upitu. Kad `PartyParams` dobije novo
 #: polje, test ispod pada dok se ovde ne doda, pa i `_is_party` mora da ga razvrsta.
 _PARTY_SAMPLES = {"adults": "3", "childAges": "5", "children": "1", "rooms": "1"}
@@ -146,7 +169,7 @@ def test_ogranicenje_sastava_zna_sva_polja_koja_ukljucuju_solver() -> None:
     for params in (SearchParams, OfferParams, CompareParams):
         assert params.has_party is PartyParams.has_party
 
-    for path in ("/api/search", "/api/search/suggestions", "/api/offers/1", "/api/compare"):
+    for path in ("/api/search", "/api/offers/1", "/api/compare"):
         for key, value in _PARTY_SAMPLES.items():
             raw: object = [value] if key == "childAges" else value
             solver = PartyParams.model_validate({key: raw}).has_party

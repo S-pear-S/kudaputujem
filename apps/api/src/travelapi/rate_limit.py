@@ -59,6 +59,9 @@ class FixedWindowLimiter:
 limiter = FixedWindowLimiter()
 
 _PARTY_PATHS = ("/api/search", "/api/offers/", "/api/compare")
+#: Uvek u strožem ograničenju, i bez dece i soba: jedan zahtev za predloge uz prazan rezultat
+#: pokreće i do sedam pretraga (ZADATAK 128, PORUKA 112).
+_ALWAYS_PARTY_PATHS = ("/api/search/suggestions",)
 
 
 #: Broj dece se čita kao u `PartyParams` (blago: "00", "+0" i " 0" su nula).
@@ -77,9 +80,12 @@ def _has_children(value: str) -> bool:
 
 def _is_party(request: Request) -> bool:
     """Zahtev za koji radi solver: sa decom (uzrastom ili brojem) ili sa zadatim brojem soba
-    (`PartyParams.has_party`). Neispravna vrednost se broji isto, jer se broji pre provere.
+    (`PartyParams.has_party`), i svaki zahtev za predloge (`_ALWAYS_PARTY_PATHS`). Neispravna
+    vrednost se broji isto, jer se broji pre provere.
     Test `test_ogranicenje_sastava_zna_sva_polja_koja_ukljucuju_solver` pada kad `PartyParams`
     dobije polje koje ovde nije razvrstano."""
+    if request.url.path.startswith(_ALWAYS_PARTY_PATHS):
+        return True
     if not request.url.path.startswith(_PARTY_PATHS):
         return False
     query = request.query_params
