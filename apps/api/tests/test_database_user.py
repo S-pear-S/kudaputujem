@@ -6,6 +6,7 @@ Da su mu data prava dovoljna, proverava ceo skup testova: API u njima radi pod i
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
 from typing import Any, LiteralString
 
 import psycopg
@@ -107,19 +108,69 @@ def test_korisnik_upisa_nema_pravo(query: LiteralString) -> None:
         conn.rollback()
 
 
-@pytest.mark.parametrize("ingest", ["", "isti"])
+@pytest.fixture
+def fresh_pools() -> Iterator[None]:
+    """Pool-ovi se prave iznova za izmenjena podešavanja, a posle testa opet za prava."""
+    from travelapi import db
+
+    db.close_pool()
+    yield
+    db.close_pool()
+
+
+@pytest.mark.usefixtures("fresh_pools")  # inače proveru vlasnika radi veza iz ranijeg testa
+@pytest.mark.parametrize("ingest", ["", "isti", "vlasnik"])
 def test_javni_api_trazi_posebnog_korisnika_upisa(
     monkeypatch: pytest.MonkeyPatch, ingest: str
 ) -> None:
+    """Sa podešavanjima javnog sajta API ne kreće bez korisnika upisa, sa istim korisnikom kao javni
+    deo, ni pod vlasnikom baze (bezbednost-v2 B1)."""
     from fastapi.testclient import TestClient
 
     from travelapi.config import settings
 
     app = _public(monkeypatch)
-    url = settings.database_url if ingest == "isti" else ""
-    monkeypatch.setattr(settings, "ingest_database_url", url)
+    urls = {"": "", "isti": settings.database_url, "vlasnik": os.environ["DATABASE_URL"]}
+    monkeypatch.setattr(settings, "ingest_database_url", urls[ingest])
     with (
         pytest.raises(RuntimeError, match="INGEST_DATABASE_URL"),
         TestClient(app),
     ):
         pass
+
+
+@pytest.mark.usefixtures("fresh_pools")
+@pytest.mark.parametrize("public", [False, True])
+def test_bez_korisnika_upisa_internal_ne_radi_pod_javnim(
+    monkeypatch: pytest.MonkeyPatch, public: bool
+) -> None:
+    """Bez `INGEST_DATABASE_URL` ruta `/internal` dobija grešku, a ne vezu javnog korisnika."""
+    from travelapi import db
+    from travelapi.config import settings
+
+    monkeypatch.setattr(settings, "ingest_database_url", "")
+    if public:
+        monkeypatch.setattr(settings, "cors_allowed_origins", ["https://primer.rs"])
+    with pytest.raises(RuntimeError, match="INGEST_DATABASE_URL"), db.ingest_role():
+        db.get_pool()
+
+
+@pytest.mark.usefixtures("fresh_pools")
+@pytest.mark.database_owner
+def test_bez_korisnika_upisa_lokalno_radi_pod_vlasnikom(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Na ovom računaru, pod vlasnikom baze, `/internal` radi i bez `INGEST_DATABASE_URL`,
+    uz upozorenje."""
+    from travelapi import db
+    from travelapi.config import settings
+
+    monkeypatch.setattr(settings, "ingest_database_url", "")
+    with db.ingest_role(), db.transaction() as conn:
+        row = conn.execute("SELECT current_user AS who").fetchone()
+    assert row is not None and row["who"] == _owner()
+    assert "INGEST_DATABASE_URL nije zadat" in caplog.text
+
+
+def _owner() -> str:
+    return str(psycopg.conninfo.conninfo_to_dict(os.environ["DATABASE_URL"])["user"])

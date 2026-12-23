@@ -23,6 +23,7 @@ i pravio konekciju i kad testira nešto što bazu uopšte ne dodiruje (npr. `tes
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -33,6 +34,8 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
 from .config import settings
+
+log = logging.getLogger(__name__)
 
 # Runtime red je dict[str, Any] (row_factory=dict_row, ispod). ConnectionPool ne prati
 # tip reda kroz sopstveni generic parametar bez connection_class=Connection[Row], što bi
@@ -64,11 +67,29 @@ def get_pool() -> ConnectionPool[psycopg.Connection[Any]]:
     global _pool, _ingest_pool
     if _use_ingest.get():
         if _ingest_pool is None:
-            _ingest_pool = _open(settings.ingest_database_url or settings.database_url)
+            _ingest_pool = _open(_ingest_conninfo())
         return _ingest_pool
     if _pool is None:
         _pool = _open(settings.database_url)
     return _pool
+
+
+def _ingest_conninfo() -> str:
+    """Adresa korisnika upisa. Nikad se tiho ne vraća na javnog korisnika (bezbednost-v2 B1).
+
+    Bez `INGEST_DATABASE_URL` `/internal` radi pod `DATABASE_URL` samo na ovom računaru, gde je to
+    vlasnik baze. Na javnom sajtu, ili kad je `DATABASE_URL` javni korisnik, ruta `/internal`
+    dobija grešku umesto upisa pod pogrešnim korisnikom.
+    """
+    if settings.ingest_database_url:
+        return settings.ingest_database_url
+    if settings.is_public or _user(settings.database_url) == "kudaputujem_api":
+        raise RuntimeError(
+            "INGEST_DATABASE_URL nije zadat: rute /internal ne rade pod javnim korisnikom"
+            " kudaputujem_api ni na javnom sajtu"
+        )
+    log.warning("INGEST_DATABASE_URL nije zadat: /internal radi pod DATABASE_URL (vlasnik baze)")
+    return settings.database_url
 
 
 @contextmanager
