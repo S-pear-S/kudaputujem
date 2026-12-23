@@ -121,7 +121,10 @@ piše sa vezanim parametrima i nisam našao mesto gde javni ulaz menja upit, pa 
 `INSERT` nad `offer_click` i `search_miss`. Isto važi za `exchange_rate`: piše ga samo `pricing/nbs.py`, koji pokreće vlasnik.
 *Ispravljeno (ZADATAK 116), commit d9817ec:* migracija V29 pravi ulogu `kudaputujem_ingest` i prenosi joj prava upisa. Javnoj ulozi ostaje `SELECT`
 i `INSERT/UPDATE` nad `offer_click` i `search_miss`. Proces je i dalje jedan, sa dva pool-a: rute `/internal` (posle provere ključa) rade pod
-`INGEST_DATABASE_URL`, sve ostalo pod `DATABASE_URL`. Javni API ne kreće bez posebnog korisnika upisa, a `exchange_rate` i dalje piše vlasnik.
+`INGEST_DATABASE_URL`, sve ostalo pod `DATABASE_URL`. Javni API ne kreće bez posebnog korisnika upisa, sa istim korisnikom za oba dela, ni
+pod vlasnikom baze. Bez `INGEST_DATABASE_URL` `/internal` dobija grešku, osim na ovom računaru pod vlasnikom (60e5428). Korisnik upisa nema
+pravo upisa kursa: `exchange_rate` piše samo vlasnik (28f6986). `test_db_roles.py` čita iz baze sva prava oba korisnika, pa nova tabela mora
+svesno da se dozvoli.
 
 **B2. Ključ skrepera može da ugasi sve ponude jednog izvora.**
 `finish` sa `force: true` preskače proveru SUSPECT (`_is_suspiciously_low`, `_too_many_failed_pages`). Krug koji nije poslao nijednu seriju ima
