@@ -43,6 +43,9 @@ class IngestClient:
                 "Content-Type": "application/json",
             },
             timeout=60.0,
+            # Preusmeravanje se ne prati: httpx bi `X-API-Key` i `X-Admin-Key` poslao i na http
+            # i na drugi host (skida samo `Authorization`). 3xx je greška (bezbednost-v2 C4).
+            follow_redirects=False,
         )
         return self
 

@@ -204,7 +204,7 @@ Pregledano: `apps/web` (`middleware.ts`, `lib/csp.ts`, `next.config.ts`, `compon
 | C1 | srednja, **ispravljeno** | (pravilo 2, ne napad) | `core/fetch.py:19` i `:276` | `urllib.robotparser` ne poštuje RFC 9309: ne zna `*` ni `$` u putanji i uzima prvo pravilo umesto najdužeg. Zabrane `/*.asmx`, `*?s=` i `Disallow` posle `Allow: /` ne važe |
 | C2 | niska, **ispravljeno** | (pravilo 2) | `core/fetch.py:451`, `:548-555` | Posle preusmeravanja proverava se samo domen, ne `robots.txt` za novu putanju |
 | C3 | niska, **ispravljeno** | API4 | `core/fetch.py:452`, `core/settings.py:27` | Rok od 30 s važi za svako čitanje, ne za ceo odgovor. Sajt koji šalje bajt po bajt drži zahtev dugo, do granice od 10 MiB |
-| C4 | beleška | A02 (kriptografija) | `core/settings.py:15`, `core/ingest.py:40` | Adresa API-ja sme da bude `http://`, a uz nju ide ključ skrepera |
+| C4 | beleška, **ispravljeno** | A02 (kriptografija) | `core/settings.py:15`, `core/ingest.py:40` | Adresa API-ja sme da bude `http://`, a uz nju ide ključ skrepera |
 | C5 | beleška, **ispravljeno** | — | `apps/web/components/OfferDetails.tsx:96` | `destination.slug` ide u adresu bez `encodeURIComponent`. Slug pravimo mi, pa danas nema štete |
 
 **C1. Čitač `robots.txt` je blaži od pravila sajta.**
@@ -242,6 +242,7 @@ tretirati kao `RobotsDisallowedError`.
 **C4. Ključ preko `http://`.**
 Podrazumevana adresa je `http://localhost:8080`, što je u redu na jednom računaru. Ništa ne sprečava `http://` adresu drugog računara.
 *Predlog:* odbiti `http://` osim za `localhost` i `127.0.0.1`, kao što API odbija razvojne ključeve u produkciji.
+*Ispravljeno (ZADATAK 122):* `Settings.api_url` prima samo `https://`, a `http://` samo kad je host tačno `localhost`, `127.0.0.1` ili `::1`. Adresa se čita parserom httpx-a, istim kojim je koristi klijent, pa `http://localhost.primer.rs` i `http://127.0.0.1@primer.rs` (korisnik `127.0.0.1`, host `primer.rs`) padaju; adresa sa korisnikom ili lozinkom pada uvek. Greška ne ispisuje unete vrednosti (`hide_input_in_errors`), pa ni ključeve. `IngestClient` izričito ne prati preusmeravanje (`follow_redirects=False`): httpx pri prelasku na drugi host skida samo `Authorization`, a `X-API-Key` i `X-Admin-Key` bi poslao dalje, i na `http://`. Odgovor 3xx je greška.
 
 **C5. Slug bez kodiranja.**
 Slugovi mesta su iz migracija (`V2__seed_geo.sql` i kasnije), a uloga API-ja nad `destination` ima samo `SELECT`. Ostale adrese na webu idu kroz `URLSearchParams`.
