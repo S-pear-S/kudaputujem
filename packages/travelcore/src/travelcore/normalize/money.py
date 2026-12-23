@@ -6,8 +6,9 @@ Zamke koje smo videli u praksi:
     "od 199 €"       prefiks "od"
     "199,00€"        bez razmaka
     "24.500 din"     dinari bez decimala
-    "349 - 599 EUR"  opseg; uzimamo minimum i vraćamo oba
-    "Na upit"        nema cene
+    "250e"           evro kao golo "e" uz broj
+    "349 - 599 EUR"  dva broja u ćeliji: greška, ne bira se nijedan
+    "Na upit"        bez cifara: nema cene
 """
 
 from __future__ import annotations
@@ -53,14 +54,6 @@ _CURRENCY_WORD = re.compile(
 )
 #: "250e" i "250 e": golo "e" je evro samo neposredno iza broja i kad iza njega nema slova.
 _BARE_E = re.compile(r"(?<=\d)\s?e(?![^\W\d_])", re.IGNORECASE)
-
-_NO_PRICE = re.compile(
-    r"\b(na upit|upit|po dogovoru|nema cene|rasprodato|popunjeno|sold ?out)\b",
-    re.IGNORECASE,
-)
-
-_NUMBER_RE = re.compile(r"\d[\d\s., ']*\d|\d")
-
 
 @dataclass(frozen=True)
 class Money:
@@ -134,34 +127,6 @@ def parse_amount(raw: str) -> Decimal:
         raise PriceParseError(f"ne mogu da parsiram broj iz {raw!r}") from exc
 
 
-def parse_price(text: str | None, default_currency: str = "EUR") -> Money | None:
-    """Vraća prvu (najmanju) cenu iz teksta, ili None ako je 'na upit'."""
-    if not text:
-        return None
-    if _NO_PRICE.search(text):
-        return None
-
-    matches = _NUMBER_RE.findall(text)
-    if not matches:
-        return None
-
-    currency = detect_currency(text, default_currency)
-    amounts: list[Decimal] = []
-    for m in matches:
-        try:
-            value = parse_amount(m)
-        except PriceParseError:
-            continue
-        # Godine i brojevi noći nisu cene.
-        if 1900 <= value <= 2100 and value == value.to_integral_value():
-            continue
-        amounts.append(value)
-
-    if not amounts:
-        return None
-    return Money(amount=min(amounts), currency=currency)
-
-
 # Jedan ispravno napisan broj: hiljade u grupama po tri, najviše dve decimale. Razmak se
 # priznaje kao separator hiljada samo iza jedne ili dve cifre ("1 234", "24 500"), jer
 # "200 300" može biti i dve cene.
@@ -175,8 +140,8 @@ _CELL_NUMBER = re.compile(
 def parse_price_cell(text: str, default_currency: str = "EUR") -> Money | None:
     """Cena iz ćelije cenovnika, gde se zna da broj JESTE cena.
 
-    Razlika od `parse_price`: iznos 1950 se ne odbacuje kao godina, i od više brojeva se
-    ne bira najmanji. Ćelija bez cifara daje `None`. Ćelija sa ciframa iz koje se ne može
+    Iznos 1950 se ne odbacuje kao godina, i od više brojeva se ne bira nijedan. Ćelija bez
+    cifara daje `None`. Ćelija sa ciframa iz koje se ne može
     pouzdano pročitati tačno jedan pozitivan iznos diže `PriceParseError`, da pozivalac
     mora da je prijavi umesto da se cena tiho izgubi.
     """
@@ -195,29 +160,6 @@ def parse_price_cell(text: str, default_currency: str = "EUR") -> Money | None:
     if amount <= 0:
         raise PriceParseError(f"iznos nije pozitivan: {text!r}")
     return Money(amount, detect_currency(cleaned, default_currency))
-
-
-def parse_price_range(
-    text: str | None, default_currency: str = "EUR"
-) -> tuple[Money, Money] | None:
-    """Za tekst tipa '349 - 599 EUR' vraća (min, max). Za jednu cenu vraća (x, x)."""
-    if not text or _NO_PRICE.search(text):
-        return None
-
-    currency = detect_currency(text, default_currency)
-    amounts: list[Decimal] = []
-    for m in _NUMBER_RE.findall(text):
-        try:
-            value = parse_amount(m)
-        except PriceParseError:
-            continue
-        if 1900 <= value <= 2100 and value == value.to_integral_value():
-            continue
-        amounts.append(value)
-
-    if not amounts:
-        return None
-    return (Money(min(amounts), currency), Money(max(amounts), currency))
 
 
 _DISCOUNT_RE = re.compile(

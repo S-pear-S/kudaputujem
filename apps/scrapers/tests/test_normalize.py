@@ -13,7 +13,6 @@ from travelcore.normalize.money import (
     PriceParseError,
     detect_currency,
     parse_amount,
-    parse_price,
     parse_price_cell,
 )
 from travelcore.normalize.rooms import parse_child_ages, parse_room_code
@@ -104,35 +103,6 @@ def test_parse_amount(raw: str, expected: Decimal) -> None:
 @pytest.mark.parametrize(
     ("raw", "amount", "currency"),
     [
-        ("od 199 €", Decimal("199"), "EUR"),
-        ("349,00 EUR", Decimal("349.00"), "EUR"),
-        ("24.500 din", Decimal("24500"), "RSD"),
-        ("1.234,00 EUR", Decimal("1234.00"), "EUR"),
-        ("349 - 599 EUR", Decimal("349"), "EUR"),
-        ("199,00€", Decimal("199.00"), "EUR"),
-    ],
-)
-def test_parse_price(raw: str, amount: Decimal, currency: str) -> None:
-    money = parse_price(raw)
-    assert money is not None
-    assert money.amount == amount
-    assert money.currency == currency
-
-
-@pytest.mark.parametrize("raw", ["Na upit", "cena na upit", "RASPRODATO", ""])
-def test_parse_price_none(raw: str) -> None:
-    assert parse_price(raw) is None
-
-
-def test_parse_price_ignores_year() -> None:
-    money = parse_price("Leto 2026 od 349 EUR")
-    assert money is not None
-    assert money.amount == Decimal("349")
-
-
-@pytest.mark.parametrize(
-    ("raw", "amount", "currency"),
-    [
         ("1.234", Decimal("1234"), "EUR"),
         ("1,234.50 €", Decimal("1234.50"), "EUR"),
         ("1.234.567,5", Decimal("1234567.5"), "EUR"),
@@ -140,7 +110,7 @@ def test_parse_price_ignores_year() -> None:
         ("24 500 din", Decimal("24500"), "RSD"),
         ("1.234,-", Decimal("1234"), "EUR"),
         ("od 199 €", Decimal("199"), "EUR"),
-        ("1950", Decimal("1950"), "EUR"),  # parse_price bi ovo odbacio kao godinu
+        ("1950", Decimal("1950"), "EUR"),  # u ćeliji je to cena, a ne godina
     ],
 )
 def test_parse_price_cell(raw: str, amount: Decimal, currency: str) -> None:
