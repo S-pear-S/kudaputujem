@@ -230,3 +230,13 @@ def test_preusmeravanje_na_drugi_domen_cita_njegov_robots(site: _Site) -> None:
         "https://primer.rs/ponude",
         "https://drugi.rs/robots.txt",
     ]
+
+
+# ZADATAK 118: parametri adrese su deo proverene adrese (D2).
+
+
+def test_parametri_su_deo_proverene_adrese(site: _Site) -> None:
+    site.robots = "User-agent: *\nDisallow: *?s="
+    with pytest.raises(RobotsDisallowedError):
+        _with_fetcher(lambda f: f.get("https://primer.rs/", params={"s": "grcka"}))
+    assert site.urls == ["https://primer.rs/robots.txt"]

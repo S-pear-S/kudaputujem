@@ -494,15 +494,17 @@ class HttpFetcher:
 
         # Preusmeravanje se prati ovde, korak po korak, a ne u httpx-u: svaka nova adresa
         # prolazi istu proveru `robots.txt`-a kao prva (nalaz C2), i domena u `_on_request`.
-        current, query = url, params
+        # Parametri su deo adrese koja se proverava, i salje se bas ta adresa (nalaz D2): inace
+        # `Disallow: *?s=` ne bi vazilo za `get(url, params={"s": ...})`.
+        current = str(httpx.URL(url).copy_merge_params(params)) if params else url
         for _ in range(client.max_redirects + 1):
             limiter = await self._allowed_by_robots(current)
             async with limiter.slot():
-                resp = await self._do_get(current, params=query, headers=headers)
+                resp = await self._do_get(current, headers=headers)
             if resp.next_request is None:
                 resp.raise_for_status()
                 return resp
-            current, query = str(resp.next_request.url), None
+            current = str(resp.next_request.url)
         raise httpx.TooManyRedirects(f"Previse preusmeravanja: {url}", request=resp.request)
 
     async def _allowed_by_robots(self, url: str) -> _DomainLimiter:
@@ -605,14 +607,7 @@ class HttpFetcher:
         retry=retry_if_exception_type((httpx.TimeoutException, httpx.NetworkError)),
         reraise=True,
     )
-    async def _do_get(
-        self,
-        url: str,
-        params: dict[str, str] | None = None,
-        headers: dict[str, str] | None = None,
-    ) -> httpx.Response:
+    async def _do_get(self, url: str, headers: dict[str, str] | None = None) -> httpx.Response:
         assert self._client is not None
         log.debug("GET %s", url)
-        return await self._client.get(
-            url, params=params, headers=headers, follow_redirects=False
-        )
+        return await self._client.get(url, headers=headers, follow_redirects=False)
