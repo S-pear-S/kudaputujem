@@ -371,14 +371,25 @@ class _PublicNetwork(httpcore.AsyncNetworkBackend):
 class _SafeTransport(httpx.AsyncHTTPTransport):
     """Kroz njega prolazi svaki odgovor: stranice, `robots.txt` i tela preusmeravanja."""
 
-    def __init__(self, max_bytes: int) -> None:
+    def __init__(self, max_bytes: int, deadline_s: float) -> None:
         super().__init__()
         # httpx ovo ne nudi kao parametar. Da i dalje vazi posle nove verzije, cuva
         # test_veza_ide_na_proverenu_adresu.
         self._pool._network_backend = _PublicNetwork()
         self._max_bytes = max_bytes
+        self._deadline_s = deadline_s
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        # Rok httpx-a vazi za svako citanje posebno, pa sajt koji salje po malo drzi zahtev
+        # koliko hoce. Ovaj rok vazi za ceo odgovor, od slanja do poslednjeg bajta (nalaz C3).
+        try:
+            async with asyncio.timeout(self._deadline_s):
+                return await self._exchange(request)
+        except TimeoutError as exc:
+            message = f"Odgovor nije stigao za {self._deadline_s} s: {request.url}"
+            raise httpx.ReadTimeout(message, request=request) from exc
+
+    async def _exchange(self, request: httpx.Request) -> httpx.Response:
         response = await super().handle_async_request(request)
         try:
             body = await self._read(response, str(request.url))
@@ -452,7 +463,7 @@ class HttpFetcher:
             follow_redirects=True,
             timeout=self._cfg.request_timeout_s,
             # Uz svoj transport httpx ne gleda ni HTTP_PROXY iz okruzenja.
-            transport=_SafeTransport(self._cfg.max_response_bytes),
+            transport=_SafeTransport(self._cfg.max_response_bytes, self._cfg.request_timeout_s),
             event_hooks={"request": [self._on_request], "response": [self._on_response]},
         )
         return self

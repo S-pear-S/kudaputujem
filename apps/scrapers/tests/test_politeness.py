@@ -193,7 +193,7 @@ def test_razliciti_domeni_se_ne_cekaju(site: _Site) -> None:
 
 def test_najvise_dva_zahteva_odjednom(site: _Site) -> None:
     """Spor sajt: odgovor traje duže od razmaka, pa bi bez ograničenja zahtevi narasli."""
-    site.duration = 30.0
+    site.duration = 20.0  # krace od roka za ceo odgovor (30 s), duze od razmaka
 
     async def work(fetcher: HttpFetcher) -> None:
         await asyncio.gather(*(fetcher.get(f"https://primer.rs/{i}") for i in range(6)))

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import gzip
 import socket
 from collections.abc import AsyncIterator, Iterable
@@ -241,3 +242,36 @@ async def test_odgovor_do_granice_ostaje_isti(monkeypatch: pytest.MonkeyPatch) -
     assert response.text == text
     assert response.headers.get_list("set-cookie") == ["a=1", "b=2"]
     assert "content-encoding" not in response.headers
+
+
+# --------------------------------------------------------------------------- rok za ceo odgovor
+
+
+class _SlowBody(httpx.AsyncByteStream):
+    """Svaki deo stigne brzo, ali ih ima mnogo: rok po citanju nikad ne istekne."""
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        for _ in range(1000):
+            await asyncio.sleep(0.05)
+            yield b"x"
+
+
+async def test_rok_vazi_za_ceo_odgovor(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Nalaz C3 (ZADATAK 114): spor sajt ne sme da drzi zahtev duze od roka."""
+    _answer(monkeypatch, {"/spora": httpx.Response(200, stream=_SlowBody())})
+    fetcher = HttpFetcher(
+        allowed_domains={"primer.rs"},
+        settings=Settings(
+            _env_file=None,
+            contact_email="kontakt@kudaputujem.rs",
+            min_request_delay_s=0,
+            request_timeout_s=0.5,
+        ),
+    )
+    started = asyncio.get_running_loop().time()
+    async with fetcher:
+        assert fetcher._client is not None
+        # Bez ponovljenih pokusaja iz `get`, da test meri jedan zahtev.
+        with pytest.raises(httpx.ReadTimeout):
+            await fetcher._client.get("https://primer.rs/spora")
+    assert asyncio.get_running_loop().time() - started < 2
