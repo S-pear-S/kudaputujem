@@ -3,9 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PonudaPage from '@/app/ponuda/[idSlug]/page';
 import PorediPage from '@/app/poredi/page';
+import PretragaPage from '@/app/pretraga/page';
 import SearchForm from '@/components/SearchForm';
 import { partyOf, partyParams } from '@/lib/party';
-import { RATE, compared, departure, detail, offer } from './fixtures';
+import { RATE, compared, departure, detail, offer, other, results } from './fixtures';
 
 // Deca i broj soba u formi, na detaljima i u poređenju (search-v2, odeljak 8; zadatak 089).
 
@@ -196,5 +197,45 @@ describe('poređenje', () => {
     const price = within(screen.getByRole('row', { name: /^Ukupna cena/ })).getAllByRole('cell');
     expect(price[0].textContent).toContain('Dete računato po ceni za odraslog');
     expect(price[0].textContent).toContain('Cena za decu računata kao za dete od 11 godina');
+  });
+});
+
+describe('link na detalje', () => {
+  // Posle pretrage sa decom i sobama detalji računaju cenu za isti sastav: `offerHref` daje samo
+  // odrasle i termin, a ostatak pretrage nosi `CompareLink` (ZADATAK 120).
+  const party = 'adults=2&children=2&rooms=1';
+  const open = (address: string) => window.history.replaceState(null, '', address);
+  const params = () => Object.fromEntries(new URLSearchParams(window.location.search));
+  const linkQuery = (name: string) => {
+    const link = screen.getByRole('link', { name }).getAttribute('href') ?? '';
+    return Object.fromEntries(new URL(link, 'http://x').searchParams);
+  };
+  const answer = (body: unknown) => fetchMock.mockImplementation(async () => Response.json(body));
+  const carried = { adults: '2', children: '2', rooms: '1' };
+
+  it('sa kartice u rezultatima nosi decu i sobe', async () => {
+    open(`/pretraga?${party}&page=1`);
+    answer(results({ data: [offer()] }));
+    render(await PretragaPage({ searchParams: Promise.resolve(params()) }));
+    expect(linkQuery('Vila Proba')).toMatchObject({ ...carried, departureId: '10' });
+  });
+
+  it('iz poređenja nosi decu i sobe', async () => {
+    open(`/poredi?ids=1-10&${party}`);
+    answer({ data: [compared()], exchangeRate: RATE });
+    render(await PorediPage({ searchParams: Promise.resolve(params()) }));
+    expect(linkQuery('Vila Proba')).toMatchObject({ ...carried, departureId: '10' });
+  });
+
+  it('kod istog smeštaja nosi decu i sobe', async () => {
+    open(`/ponuda/1-vila-proba?${party}&departureId=10`);
+    answer(detail({ sameAccommodation: { departureId: 10, offers: [other()] } }));
+    render(
+      await PonudaPage({
+        params: Promise.resolve({ idSlug: '1-vila-proba' }),
+        searchParams: Promise.resolve(params()),
+      }),
+    );
+    expect(linkQuery('Druga agencija')).toEqual({ ...carried, departureId: '30' });
   });
 });
