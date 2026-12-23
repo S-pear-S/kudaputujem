@@ -274,8 +274,11 @@ class _RobotsCache:
 
         # Citac po RFC 9309 (nalaz C1): `urllib.robotparser` ne zna `*` i `$` i
         # primenjuje prvo pravilo umesto najduzeg, pa su zabrane tipa `/*.asmx` prolazile.
-        parser = Protego.parse(resp.text)
-        self._texts[base] = resp.text
+        # BOM na pocetku (fajl sacuvan kao UTF-8 sa potpisom) bi bio deo prvog reda, pa citac ne bi
+        # prepoznao prvi `User-agent` i sve bi dozvolio (nalaz D1).
+        text = resp.text.removeprefix("\ufeff")
+        parser = Protego.parse(text)
+        self._texts[base] = text
         log.debug("robots.txt ucitan: %s", robots_url)
         return parser
 

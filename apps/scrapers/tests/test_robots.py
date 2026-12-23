@@ -383,3 +383,14 @@ async def test_sidro_kraja_putanje() -> None:
     assert await cache.verdict("https://primer.rs/cenovnik.pdf.html", client) is (  # type: ignore[arg-type]
         RobotsVerdict.ALLOW_EXPLICIT
     )
+
+
+@pytest.mark.asyncio
+async def test_bom_na_pocetku_ne_brise_pravila() -> None:
+    """Nalaz D1 (ZADATAK 118): `robots.txt` sacuvan kao UTF-8 sa BOM-om i dalje zabranjuje."""
+    cache = _RobotsCache()
+    client = _FakeClient(body="\ufeffUser-agent: *\nDisallow: /privatno/\n")
+
+    assert await cache.verdict("https://primer.rs/privatno/1", client) is (  # type: ignore[arg-type]
+        RobotsVerdict.DENY
+    )
