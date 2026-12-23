@@ -1403,7 +1403,9 @@ export interface operations {
     finish_run_internal_runs__run_id__finish_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "x-admin-key"?: string;
+            };
             path: {
                 run_id: number;
             };

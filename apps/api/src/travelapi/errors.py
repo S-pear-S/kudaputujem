@@ -47,6 +47,14 @@ class BadRequestError(ApiError):
         self.code = code
 
 
+class ForbiddenError(ApiError):
+    status_code = status.HTTP_403_FORBIDDEN
+
+    def __init__(self, message: str, code: str = "forbidden") -> None:
+        super().__init__(message)
+        self.code = code
+
+
 class ConflictError(ApiError):
     status_code = status.HTTP_409_CONFLICT
 

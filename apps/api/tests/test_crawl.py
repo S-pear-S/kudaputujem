@@ -28,6 +28,13 @@ def _auth_headers() -> dict[str, str]:
     return {"X-Api-Key": settings.ingest_api_key}
 
 
+def _admin_headers() -> dict[str, str]:
+    """`force` traži i ADMIN ključ (bezbednost-v2 B2)."""
+    from travelapi.config import settings
+
+    return {**_auth_headers(), "X-Admin-Key": settings.admin_api_key}
+
+
 def test_start_run_without_api_key_is_rejected(client: TestClient) -> None:
     resp = client.post("/internal/runs", json={"source_slug": "soleazur-grcka"})
     assert resp.status_code == 401
@@ -80,10 +87,37 @@ def test_finish_run_with_force_skips_suspect_check(client: TestClient) -> None:
     finish_resp = client.post(
         f"/internal/runs/{run_id}/finish",
         json={"status": "OK", "items_found": 0, "force": True},
-        headers=_auth_headers(),
+        headers=_admin_headers(),
     )
     assert finish_resp.status_code == 200
     assert finish_resp.json()["status"] == "OK"
+
+
+@pytest.mark.parametrize("admin_key", [None, "pogresan-kljuc"])
+def test_force_bez_admin_kljuca_se_odbija(client: TestClient, admin_key: str | None) -> None:
+    """Kljuc skrepera sam ne sme da ugasi sve ponude izvora (bezbednost-v2 B2)."""
+    run_id = client.post(
+        "/internal/runs", json={"source_slug": "oktopod-grcka"}, headers=_auth_headers()
+    ).json()["run_id"]
+    headers = _auth_headers()
+    if admin_key is not None:
+        headers["X-Admin-Key"] = admin_key
+
+    resp = client.post(
+        f"/internal/runs/{run_id}/finish",
+        json={"status": "OK", "items_found": 0, "force": True},
+        headers=headers,
+    )
+
+    assert resp.status_code == 403
+    assert resp.json()["code"] == "force_requires_admin"
+    # Krug ostaje otvoren: nista nije ugaseno, a skreper moze da ga zatvori bez `force`.
+    again = client.post(
+        f"/internal/runs/{run_id}/finish",
+        json={"status": "OK", "items_found": 0},
+        headers=_auth_headers(),
+    )
+    assert again.json()["status"] == "SUSPECT"
 
 
 def test_finish_run_unknown_id_returns_404(client: TestClient) -> None:

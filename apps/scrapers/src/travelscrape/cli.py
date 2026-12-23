@@ -74,6 +74,10 @@ def run(
 
     if dry_run:
         console.print("[yellow]DRY RUN — podaci se neće upisati u bazu[/yellow]")
+    elif force and not settings.admin_api_key:
+        # API bi odbio zatvaranje kruga, a krug bi ostao otvoren posle celog obilaska.
+        console.print("[red]Greška:[/red] --force traži SCRAPER_ADMIN_API_KEY (ADMIN ključ API-ja)")
+        raise typer.Exit(1)
 
     console.print(f"Pokrećem [bold]{source_slug}[/bold]...")
 

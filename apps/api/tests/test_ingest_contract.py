@@ -53,7 +53,9 @@ def client() -> TestClient:
 def _auth_headers() -> dict[str, str]:
     from travelapi.config import settings
 
-    return {"X-Api-Key": settings.ingest_api_key}
+    # `force` traži i ADMIN ključ (bezbednost-v2 B2); ovi testovi rade kao operater.
+    headers = {"X-Api-Key": settings.ingest_api_key, "X-Admin-Key": settings.admin_api_key}
+    return headers
 
 
 def _full_offer(external_id: str) -> OfferIn:

@@ -119,9 +119,14 @@ class IngestClient:
 
     def finish_run(self, run_id: int, summary: RunSummary) -> dict[str, Any]:
         """Zatvara runu. Vraca odgovor API-ja, jer on odlucuje o konacnom statusu."""
-        data = self._post(
+        # ADMIN kljuc ide samo uz `force`, jedini deo koji ga trazi (bezbednost-v2 B2).
+        admin = self._cfg.admin_api_key
+        headers = {"X-Admin-Key": admin} if summary.force and admin else None
+        data = self._request(
+            "POST",
             f"/internal/runs/{run_id}/finish",
             summary.model_dump(mode="json"),
+            headers=headers,
         )
         log.info(
             "Runa #%d zatvorena: status=%s, ponuda=%d",
@@ -148,10 +153,16 @@ class IngestClient:
     def _post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
         return self._request("POST", path, body)
 
-    def _request(self, method: str, path: str, body: dict[str, Any] | None) -> dict[str, Any]:
+    def _request(
+        self,
+        method: str,
+        path: str,
+        body: dict[str, Any] | None,
+        headers: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
         assert self._client is not None, "IngestClient mora biti koriscen kao context manager"
         try:
-            resp = self._client.request(method, path, json=body)
+            resp = self._client.request(method, path, json=body, headers=headers)
         except httpx.TransportError as exc:
             raise ApiUnavailableError(f"API nije odgovorio na {path}: {exc!r}") from exc
         if not resp.is_success:

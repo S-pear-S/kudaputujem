@@ -34,6 +34,9 @@ Stoje u `/etc/kudaputujem/scraper.env`, van repoa:
 | `SCRAPER_INGEST_API_KEY` | isti ključ kao `INGEST_API_KEY` u API-ju |
 | `SCRAPER_CONTACT_EMAIL` | adresa koju agencija vidi u User-Agent-u |
 
+`SCRAPER_ADMIN_API_KEY` (isti kao `ADMIN_API_KEY` u API-ju) ne ide u ovaj fajl. Treba samo za ručno `travelscrape run --force`,
+pa se zadaje u ljusci operatera za tu jednu komandu (bezbednost-v2 B2).
+
 API mora da radi pre kruga. Ako se tek pokreće, komanda čeka oko 15 sekundi.
 
 ## systemd (predlog)

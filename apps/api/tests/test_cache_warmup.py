@@ -42,7 +42,9 @@ def client() -> Iterator[TestClient]:
     from travelapi.search.router import today_in_belgrade
 
     app.dependency_overrides[today_in_belgrade] = lambda: _TODAY
-    yield TestClient(app, headers={"X-Api-Key": settings.ingest_api_key})
+    # `force` traži i ADMIN ključ (bezbednost-v2 B2); ovi testovi rade kao operater.
+    headers = {"X-Api-Key": settings.ingest_api_key, "X-Admin-Key": settings.admin_api_key}
+    yield TestClient(app, headers=headers)
     app.dependency_overrides.clear()
 
 

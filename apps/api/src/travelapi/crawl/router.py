@@ -15,12 +15,16 @@ Tok jedne runde:
 
 from __future__ import annotations
 
+import hmac
 from datetime import UTC, datetime
+from typing import Annotated
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Header
 from travelcore.models import RunMetrics
 
 from .. import alerts, warmup
+from ..config import settings
+from ..errors import ForbiddenError
 from . import check, health, pause, service
 from .models import (
     CacheResponse,
@@ -80,5 +84,15 @@ def check_run(run_id: int, metrics: RunMetrics) -> CheckRunResponse:
 
 
 @router.post("/runs/{run_id}/finish")
-def finish_run(run_id: int, request: FinishRunRequest) -> FinishRunResponse:
+def finish_run(
+    run_id: int,
+    request: FinishRunRequest,
+    x_admin_key: Annotated[str, Header()] = "",
+) -> FinishRunResponse:
+    # `force` preskace SUSPECT i moze da ugasi sve ponude izvora, pa kljuc skrepera sam nije
+    # dovoljan: trazi se i ADMIN kljuc (bezbednost-v2 B2). Krug tada ostaje otvoren.
+    if request.force and not hmac.compare_digest(
+        x_admin_key.encode(), settings.admin_api_key.encode()
+    ):
+        raise ForbiddenError("force=true traži ADMIN ključ (X-Admin-Key)", "force_requires_admin")
     return service.finish(run_id, request)

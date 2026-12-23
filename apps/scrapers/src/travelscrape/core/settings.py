@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     # API konekcija
     api_url: str = "http://localhost:8080"
     ingest_api_key: str = "dev-ingest-key"
+    # ADMIN kljuc API-ja (SCRAPER_ADMIN_API_KEY). Treba samo za `run --force`: zatvaranje kruga
+    # uz `force` gasi sve sto krug nije video, pa ga kljuc skrepera sam ne sme (bezbednost-v2 B2).
+    admin_api_key: str | None = None
     # Razmak pre ponovnog slanja serije: ovoliko, pa duplo, pa jos duplo.
     api_retry_wait_s: float = 2.0
 

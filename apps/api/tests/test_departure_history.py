@@ -37,7 +37,9 @@ def client() -> TestClient:
     from travelapi.app import app
     from travelapi.config import settings
 
-    return TestClient(app, headers={"X-Api-Key": settings.ingest_api_key})
+    # `force` traži i ADMIN ključ (bezbednost-v2 B2); ovi testovi rade kao operater.
+    headers = {"X-Api-Key": settings.ingest_api_key, "X-Admin-Key": settings.admin_api_key}
+    return TestClient(app, headers=headers)
 
 
 def _departure(start: date, *, price: str = "100", **fields: Any) -> DepartureIn:
