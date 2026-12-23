@@ -93,7 +93,11 @@ export default function OfferDetails({
           <p className="font-semibold text-slate-900 mb-1">{notice[0]}</p>
           <p className="mb-2">{notice[1]}</p>
           <CurrencyLink
-            href={destination ? `/pretraga?destinationSlug=${destination.slug}` : '/pretraga'}
+            href={
+              destination
+                ? `/pretraga?destinationSlug=${encodeURIComponent(destination.slug)}`
+                : '/pretraga'
+            }
             className="text-blue-600 font-medium"
           >
             {destination ? `Pretraži: ${destination.nameSr}` : 'Pretraži ostale ponude'}

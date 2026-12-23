@@ -151,6 +151,15 @@ describe('istekla i popunjena', () => {
     ).toBe('/pretraga?destinationSlug=hanioti');
   });
 
+  it('slug odredišta se kodira u adresi pretrage (nalaz C5)', async () => {
+    const destination = { id: 1, nameSr: 'Hanioti', slug: 'a&b=c d', countryCode: 'GR' };
+    const departures = [departure({ state: 'EXPIRED' })];
+    await open(detail({ state: 'EXPIRED', destination, departures }));
+    expect(
+      screen.getByRole('link', { name: 'Pretraži: Hanioti' }).getAttribute('href'),
+    ).toBe('/pretraga?destinationSlug=a%26b%3Dc%20d');
+  });
+
   it('nestao termin uz aktivan ne označava celu ponudu', async () => {
     const old = departure({ departureId: 11, state: 'EXPIRED' });
     await open(detail({ departures: [departure(), old] }));
