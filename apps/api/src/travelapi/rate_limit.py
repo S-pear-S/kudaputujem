@@ -57,6 +57,17 @@ class FixedWindowLimiter:
 
 limiter = FixedWindowLimiter()
 
+_PARTY_PATHS = ("/api/search", "/api/offers/", "/api/compare")
+
+
+def _is_party(request: Request) -> bool:
+    """Zahtev za koji radi solver: sa decom ili sa zadatim brojem soba (`PartyParams.has_party`).
+    Neispravna vrednost se broji isto, jer se broji pre provere."""
+    if not request.url.path.startswith(_PARTY_PATHS):
+        return False
+    query = request.query_params
+    return any(query.getlist("childAges")) or any(query.getlist("rooms"))
+
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
     async def dispatch(
@@ -67,7 +78,12 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         client = visitor_key(request.client.host) if request.client else "?"
-        wait = limiter.retry_after(client, settings.api_rate_limit_per_minute, time.monotonic())
+        now = time.monotonic()
+        wait = limiter.retry_after(client, settings.api_rate_limit_per_minute, now)
+        if wait is None and _is_party(request):
+            wait = limiter.retry_after(
+                f"sastav {client}", settings.api_party_rate_limit_per_minute, now
+            )
         if wait is None:
             return await call_next(request)
 

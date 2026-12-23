@@ -142,6 +142,9 @@ class Settings(BaseSettings):
     cors_allowed_origins: list[str] = ["http://localhost:3000"]
     # Po IP adresi posetioca, i kad zahtev stigne preko web servera (vidi rate_limit.py).
     api_rate_limit_per_minute: int = 120
+    # Pretraga, detalji i poređenje sa decom ili sobama, uz opšte ograničenje: solver košta i do
+    # sto puta više od obične pretrage (bezbednost-v2 A2).
+    api_party_rate_limit_per_minute: int = 30
 
     # Koliko RSD za jedinicu valute kad u `exchange_rate` nema kursa. Služi SAMO za
     # poređenje cena u različitim valutama i za cenu u valuti koju posetilac izabere.

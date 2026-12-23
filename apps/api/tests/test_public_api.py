@@ -66,6 +66,28 @@ def test_429_posle_praga(api: TestClient, monkeypatch: pytest.MonkeyPatch) -> No
     assert api.get(_INVALID).status_code == 422
 
 
+def test_sastav_ima_strozije_ogranicenje(api: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pretraga, detalji i poređenje sa decom ili sobama imaju svoje, niže ograničenje, uz opšte
+    (bezbednost-v2 A2). Obični zahtevi istog posetioca se i dalje služe."""
+    from travelapi.config import settings
+
+    monkeypatch.setattr(settings, "api_rate_limit_per_minute", 100)
+    monkeypatch.setattr(settings, "api_party_rate_limit_per_minute", 3)
+    monkeypatch.setattr("travelapi.rate_limit.time.monotonic", lambda: 1000.0)
+
+    party = [
+        f"{_INVALID}&childAges=5",
+        f"{_INVALID}&rooms=2",
+        "/api/offers/0?childAges=5",
+    ]
+    assert [api.get(url).status_code for url in party] == [422] * 3
+    blocked = api.get("/api/compare?ids=0&childAges=7")
+    assert blocked.status_code == 429
+    assert blocked.headers["retry-after"] == "20"
+    assert api.get(_INVALID).status_code == 422
+    assert api.get("/api/offers/0").status_code == 422
+
+
 def test_ogranicenje_vazi_samo_za_javne_rute(
     api: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
