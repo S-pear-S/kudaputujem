@@ -170,6 +170,7 @@ Skreper šalje `stats` po svom izboru. Ključ `batches` iz zahteva zamenjuje zap
 *Predlog:* ključeve iz zahteva upisati pod `stats -> 'scraper'`, ili odbiti ključ `batches`.
 *Ispravljeno (ZADATAK 123):* `FinishRunRequest.stats` ne sme da nosi ključ koji API sam piše u `crawl_run.stats` (`API_STATS_KEYS` u `crawl/models.py`): `batches` (ishod serija, `ingest/service.py`), `metrics` (zbir kruga koji `crawl/check.py` uzima kao poređenje za sledeći krug, pa je lažan `metrics` gori od izgubljenog traga) i `failed_pages` (upisuje ga `crawl/service.py` iz polja zahteva). Takav zahtev se odbija kao svaki neispravan zahtev na `/internal` (400 `validation_failed`), pre bilo kakvog upisa, pa krug ostaje otvoren. Skreper `stats` ne šalje (`RunSummary` ga nema), pa ispravan krug ne pada. Test pušta pun krug (provera, serija sa ključem, kraj) i poredi ključeve koje API upiše sa spiskom, pa nov ključ ne može da ostane nezaštićen.
 
+*Beleška (PORUKA 106):* predlog da se `UPDATE` korisnika upisa suzi na kolone (`accommodation`, `offer`, `departure`, kao kod `source`) ne radimo sada. `/internal` i dalje mora da menja ponude, pa je dobit mala, a svaka nova kolona bi tražila izmenu prava. Kad se `/internal` preseli u poseban proces ili se pojavi nova tabela upisa, vredi se vratiti na to.
 
 **B6. Adrese slika.**
 `images` se upisuju kakve stignu. Pregledač ih danas ne prikazuje (`grep images` u `apps/web` nalazi samo `lib/api-types.ts`). Kad počne, adresa mora
