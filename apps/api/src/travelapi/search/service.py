@@ -204,10 +204,18 @@ def _is_country(params: SearchParams, timeout: float) -> bool:
     return row is not None
 
 
-def search(params: SearchParams, today: date, *, timeout: float | None = None) -> SearchResponse:
+def search(
+    params: SearchParams,
+    today: date,
+    *,
+    timeout: float | None = None,
+    solver_deadline: float | None = None,
+) -> SearchResponse:
     """`today` zadaje pozivalac: od njega zavisi šta je prošlo, a test mora da bude ponovljiv.
 
-    `timeout` je duži rok, samo za zagrevanje keša.
+    `timeout` je drugi rok upita: duži za zagrevanje keša, a kraći za predloge, kojima je ostatak
+    zajedničkog roka (`suggestions.py`). `solver_deadline` je trenutak (`time.monotonic()`) posle
+    kog solver odustaje i kad njegov rok još nije istekao: predlozi tako dele jedan rok.
     """
     timeout = settings.public_query_timeout_seconds if timeout is None else timeout
     with _search_slot(params, timeout), db.public_transaction(timeout) as conn:
@@ -219,7 +227,9 @@ def search(params: SearchParams, today: date, *, timeout: float | None = None) -
             params = params.model_copy(update={"accommodation_id": accommodation.id})
         display = display_for(conn, params.currency)
         if params.has_party:
-            return _party_search(conn, params, today, root, accommodation, display)
+            return _party_search(
+                conn, params, today, root, accommodation, display, solver_deadline
+            )
         where, args = _filters(conn, params, today, root, display)
         shown = _SHOWN.format(where=where)
 
@@ -318,6 +328,7 @@ def _party_search(
     root: DestinationOut | None,
     accommodation: RequestedAccommodationOut | None,
     display: Display,
+    solver_deadline: float | None = None,
 ) -> SearchResponse:
     """Pretraga sa decom ili brojem soba (docs/design/search-v2.md, odeljak 4)."""
     where, args = _filters(conn, params, today, root, display, with_price=False)
@@ -328,7 +339,9 @@ def _party_search(
     ).fetchall()
     if len(rows) > limit:
         raise SearchTooBroadError
-    candidates = _priced(conn, params, [party.Candidate.from_row(row) for row in rows])
+    candidates = _priced(
+        conn, params, [party.Candidate.from_row(row) for row in rows], solver_deadline
+    )
     candidates = party.within_price(
         candidates,
         None if params.price_min is None else display.to_rsd(params.price_min),
@@ -377,12 +390,17 @@ def _party_search(
 
 
 def _priced(
-    conn: psycopg.Connection[db.Row], params: SearchParams, candidates: list[party.Candidate]
+    conn: psycopg.Connection[db.Row],
+    params: SearchParams,
+    candidates: list[party.Candidate],
+    solver_deadline: float | None = None,
 ) -> list[party.Candidate]:
     """Cena svakog termina za traženi sastav, u RSD po kursu iz indeksa. Rad solvera ima
     granicu: preko nje odgovor je 422, nikad deo rezultata. Granica obuhvata i čitanje cena
-    (bezbednost-v2 A2)."""
+    (bezbednost-v2 A2). `solver_deadline` je raniji zajednički rok, ako ga ima."""
     deadline = time.monotonic() + settings.search_party_max_solver_seconds
+    if solver_deadline is not None:
+        deadline = min(deadline, solver_deadline)
     by_departure = price_options(conn, [c.departure_id for c in candidates])
     rates: dict[str, Rate | None] = {}
     solved: SolvedPrices = {}

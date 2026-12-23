@@ -88,8 +88,14 @@ def test_sastav_ima_strozije_ogranicenje(api: TestClient, monkeypatch: pytest.Mo
     assert api.get("/api/offers/0").status_code == 422
 
 
-#: Pretraga, detalji i poređenje; neispravan upit prolazi kroz sve slojeve, a ne dira bazu.
-_PARTY_ROUTES = [_INVALID, "/api/offers/0?adults=2", "/api/compare?ids=0"]
+#: Pretraga, predlozi uz prazan rezultat, detalji i poređenje; neispravan upit prolazi kroz sve
+#: slojeve, a ne dira bazu. Predlozi su više pretraga u jednom zahtevu (ZADATAK 128).
+_PARTY_ROUTES = [
+    _INVALID,
+    "/api/search/suggestions?adults=0",
+    "/api/offers/0?adults=2",
+    "/api/compare?ids=0",
+]
 
 
 def _party_codes(api: TestClient, monkeypatch: pytest.MonkeyPatch, url: str) -> list[int]:
@@ -140,7 +146,7 @@ def test_ogranicenje_sastava_zna_sva_polja_koja_ukljucuju_solver() -> None:
     for params in (SearchParams, OfferParams, CompareParams):
         assert params.has_party is PartyParams.has_party
 
-    for path in ("/api/search", "/api/offers/1", "/api/compare"):
+    for path in ("/api/search", "/api/search/suggestions", "/api/offers/1", "/api/compare"):
         for key, value in _PARTY_SAMPLES.items():
             raw: object = [value] if key == "childAges" else value
             solver = PartyParams.model_validate({key: raw}).has_party

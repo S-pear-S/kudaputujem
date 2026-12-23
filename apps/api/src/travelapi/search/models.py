@@ -319,3 +319,34 @@ class SearchResponse(ApiOut):
     unpriced_offers: int
     #: Istekle i popunjene ponude iza aktivnih. Ponuda sa aktivnim terminom nije među njima.
     unavailable_offers: int
+
+
+class SuggestionKind(StrEnum):
+    """Predlog uz prazan rezultat menja tačno jednu stvar u traženoj pretrazi (ADR 0006)."""
+
+    DATES = "DATES"  # polazak +/- 1 ili +/- 3 dana, kao obični dateFrom i dateTo
+    AREA = "AREA"  # najbliže nadređeno mesto u kom ima ponuda
+    TRANSPORT = "TRANSPORT"  # bilo koja vrsta prevoza, ili drugi način prevoza
+    NO_FILTERS = "NO_FILTERS"  # bez filtera cene, noćenja, usluge i vrste prevoza
+
+
+class SuggestionOut(ApiOut):
+    kind: SuggestionKind
+    #: Isto što i `total` pretrage na koju predlog vodi.
+    offers: int
+    #: `DATES`: novi opseg polaska; `None` kad ta granica nije bila zadata. Bez `flexibleDates`.
+    date_from: date | None = None
+    date_to: date | None = None
+    #: `AREA`: mesto umesto traženog.
+    destination: DestinationOut | None = None
+    #: `TRANSPORT`: način i vrsta prevoza u predlogu; `None` vrsta je "bilo koji prevoz".
+    transport_mode: TransportMode | None = None
+    transport_type: TransportType | None = None
+
+
+class SuggestionsResponse(ApiOut):
+    #: Datumi pa mesto, a drugi prevoz i "bez filtera" samo kad pre njih nema ničeg.
+    suggestions: list[SuggestionOut]
+    #: `False` kad neki predlog nije stigao u rok ili je preširok, pa je izostavljen. Takav
+    #: odgovor se ne čuva u kešu.
+    complete: bool

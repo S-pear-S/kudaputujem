@@ -140,6 +140,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/search/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Suggestions
+         * @description Predlozi uz praznu prvu stranu (ADR 0006 tačka 35). Web ih traži samo tada, pa obična
+         *     pretraga ne košta više. Ne upisuje se u `search_miss`: to je već uradila sama pretraga.
+         */
+        get: operations["search_suggestions_api_search_suggestions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/destinations": {
         parameters: {
             query?: never;
@@ -1132,6 +1153,32 @@ export interface components {
             };
         };
         /**
+         * SuggestionKind
+         * @description Predlog uz prazan rezultat menja tačno jednu stvar u traženoj pretrazi (ADR 0006).
+         * @enum {string}
+         */
+        SuggestionKind: "DATES" | "AREA" | "TRANSPORT" | "NO_FILTERS";
+        /** SuggestionOut */
+        SuggestionOut: {
+            kind: components["schemas"]["SuggestionKind"];
+            /** Offers */
+            offers: number;
+            /** Datefrom */
+            dateFrom?: string | null;
+            /** Dateto */
+            dateTo?: string | null;
+            destination?: components["schemas"]["DestinationOut"] | null;
+            transportMode?: components["schemas"]["TransportMode"] | null;
+            transportType?: components["schemas"]["TransportType"] | null;
+        };
+        /** SuggestionsResponse */
+        SuggestionsResponse: {
+            /** Suggestions */
+            suggestions: components["schemas"]["SuggestionOut"][];
+            /** Complete */
+            complete: boolean;
+        };
+        /**
          * SurchargeCode
          * @enum {string}
          */
@@ -1513,6 +1560,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SearchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_suggestions_api_search_suggestions_get: {
+        parameters: {
+            query?: {
+                adults?: number;
+                childAges?: number[];
+                children?: number;
+                rooms?: number | null;
+                destinationId?: number | null;
+                destinationSlug?: string | null;
+                accommodationId?: number | null;
+                dateFrom?: string | null;
+                dateTo?: string | null;
+                flexibleDates?: boolean;
+                currency?: components["schemas"]["DisplayCurrency"];
+                transportMode?: components["schemas"]["TransportMode"];
+                transportType?: components["schemas"]["TransportType"] | null;
+                boardType?: components["schemas"]["BoardType"] | null;
+                priceMin?: number | string | null;
+                priceMax?: number | string | null;
+                nightsMin?: number | null;
+                nightsMax?: number | null;
+                sortBy?: components["schemas"]["SortBy"];
+                sortDir?: components["schemas"]["SortDirection"];
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestionsResponse"];
                 };
             };
             /** @description Validation Error */
