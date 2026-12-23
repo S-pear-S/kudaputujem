@@ -60,6 +60,10 @@ bar 32 znaka (`INGEST_API_KEY`, `ADMIN_API_KEY`; `openssl rand -hex 32`).
 `SITE_URL` je javna adresa samog sajta (npr. `https://primer.rs`), takođe zadata pri `npm run start`. Od nje se prave kanonski
 linkovi i `sitemap.xml`. Bez nje `robots.txt` odbija sve pretraživače, pa probna instalacija ne može greškom da se indeksira.
 
+`CONTACT_EMAIL` je kontakt adresa na stranici "O sajtu" (`/o-sajtu`), takođe zadata pri `npm run start`, bez podrazumevane vrednosti.
+Dok nije zadata, tamo piše "Kontakt adresa još nije objavljena.", a stranica je `noindex` i nije u mapi sajta. Adresa iz User-Agent-a
+skrepera (`/bot`) trajno vodi na deo te stranice za agencije. Postupak kad agencija traži uklanjanje: `docs/UKLANJANJE-AGENCIJE.md`.
+
 API na javnom sajtu radi pod dva korisnika baze, od kojih nijedan ne može da menja šemu: javni deo pod `kudaputujem_api`, koji
 ponude samo čita, a rute `/internal` (upis ponuda, krugova i stanja izvora) pod `kudaputujem_ingest`. Kurs upisuje samo vlasnik baze (`pricing/nbs.py`). Pod vlasnikom baze, ili sa istim
 korisnikom za oba dela, odbija da se pokrene. Korisnike prave migracije, bez lozinke. Lozinke se zadaju jednom, posle

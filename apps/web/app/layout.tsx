@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { Geist } from 'next/font/google';
-import CurrencyLink from '@/components/CurrencyLink';
-import CurrencySelector from '@/components/CurrencySelector';
+import { SiteFooter, SiteHeader } from '@/components/SiteChrome';
 import './globals.css';
 
 const geist = Geist({ subsets: ['latin'], variable: '--font-geist-sans' });
@@ -28,30 +27,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="sr-Latn">
       <body className={`${geist.variable} min-h-screen flex flex-col bg-white`}>
-        <header className="border-b border-slate-200 bg-white sticky top-0 z-40">
-          <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between">
-            <CurrencyLink href="/" className="text-blue-600 font-bold text-lg tracking-tight">
-              Kuda putujem
-            </CurrencyLink>
-            <nav className="text-sm text-slate-500 hidden sm:flex gap-6">
-              <CurrencyLink href="/pretraga" className="hover:text-slate-900">
-                Pretraga
-              </CurrencyLink>
-            </nav>
-          </div>
-        </header>
+        <SiteHeader />
 
         <main className="flex-1">{children}</main>
 
-        <footer className="border-t border-slate-200 mt-16 py-8 text-center text-sm text-slate-400">
-          <p>© 2026 Kuda putujem — metapretraživač srpskih turističkih agencija</p>
-          <p className="mt-1">
-            Cene su informativnog karaktera. Konačnu cenu potvrđuje agencija.
-          </p>
-          <div className="mt-3">
-            <CurrencySelector />
-          </div>
-        </footer>
+        <SiteFooter />
       </body>
     </html>
   );

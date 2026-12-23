@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { ABOUT_PATH, AGENCIES_ID, BOT_PATH } from "./lib/about";
 
 // `Content-Security-Policy` je u `middleware.ts`, jer se menja po zahtevu.
 const SECURITY_HEADERS = [
@@ -19,6 +20,10 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   async headers() {
     return [{ source: "/:path*", headers: SECURITY_HEADERS }];
+  },
+  // Adresa iz User-Agent-a našeg programa vodi na deo stranice "O sajtu" za agencije (ZADATAK 129).
+  async redirects() {
+    return [{ source: BOT_PATH, destination: `${ABOUT_PATH}#${AGENCIES_ID}`, permanent: true }];
   },
 };
 

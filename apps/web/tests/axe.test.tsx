@@ -5,8 +5,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Home from '@/app/page';
 import PonudaPage from '@/app/ponuda/[idSlug]/page';
 import PorediPage from '@/app/poredi/page';
+import OSajtuPage from '@/app/o-sajtu/page';
 import PretragaPage from '@/app/pretraga/page';
 import CurrencySelector from '@/components/CurrencySelector';
+import { SiteFooter, SiteHeader } from '@/components/SiteChrome';
 import { RATE, bus, compared, departure, detail, offer, other, results, roomPrice } from './fixtures';
 
 /** Predlozi uz prazan rezultat (ADR 0006 tačka 35), svih vrsta. */
@@ -97,6 +99,21 @@ describe('pristupačnost', () => {
     answer({ data: [compared(), compared({ offerId: 2 })], exchangeRate: RATE });
     render(await PorediPage({ searchParams: Promise.resolve({ ids: '1-10,2-20' }) }));
     expect(await violations()).toEqual([]);
+  });
+
+  it('o sajtu, sa zaglavljem, podnožjem i kontakt adresom', async () => {
+    vi.stubEnv('CONTACT_EMAIL', 'kontakt@primer.rs');
+    render(
+      <>
+        <SiteHeader />
+        <main>
+          <OSajtuPage />
+        </main>
+        <SiteFooter />
+      </>,
+    );
+    expect(await violations()).toEqual([]);
+    vi.unstubAllEnvs();
   });
 
   it('izbor valute u podnožju', async () => {
