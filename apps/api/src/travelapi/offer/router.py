@@ -6,6 +6,7 @@ from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, Response
+from pydantic import BaseModel
 
 from ..response_cache import cache
 from ..search.router import today_in_belgrade
@@ -24,6 +25,7 @@ def offer(
     return cache.get_or_make(
         (offer_id, params, today),
         lambda: service.get_offer(offer_id, params, today, params.departure_id, params.currency),
+        keep=_complete,
     )
 
 
@@ -35,4 +37,10 @@ def compare(
     return cache.get_or_make(
         (params, today),
         lambda: service.compare(params.items(), params, today, params.currency),
+        keep=_complete,
     )
+
+
+def _complete(result: BaseModel) -> bool:
+    """Odgovor bez procene za neke termine se ne čuva: drugi put solver možda stigne sve."""
+    return not isinstance(result, OfferDetail | CompareResponse) or not result.estimates_incomplete

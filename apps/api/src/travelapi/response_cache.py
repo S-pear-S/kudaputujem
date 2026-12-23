@@ -70,17 +70,31 @@ class ResponseCache:
         self._size = 0
         self._making: dict[Hashable, _Making] = {}
 
-    def get_or_make(self, key: Hashable, make: Callable[[], BaseModel]) -> Response:
-        """Odgovor iz keša, ili nov. `key` mora da sadrži sve od čega odgovor zavisi."""
+    def get_or_make(
+        self,
+        key: Hashable,
+        make: Callable[[], BaseModel],
+        *,
+        keep: Callable[[BaseModel], bool] | None = None,
+    ) -> Response:
+        """Odgovor iz keša, ili nov. `key` mora da sadrži sve od čega odgovor zavisi.
+
+        Odgovor za koji `keep` kaže `False` ne čuva se nigde: ni ovde ni na CDN-u ni u pregledaču
+        (nepotpuna procena, bezbednost-v2 A3). Sledeći isti zahtev ga računa ponovo.
+        """
         if settings.response_cache_seconds <= 0:
-            return _response(_render(make()))
+            result = make()
+            return _response(_render(result), stored=keep is None or keep(result))
         version = self.current_version()
         body = self._get(key)
         if body is None:
             with self._only_one(key, settings.public_query_timeout_seconds):
                 body = self._get(key)
                 if body is None:
-                    body = _render(make())
+                    result = make()
+                    body = _render(result)
+                    if keep is not None and not keep(result):
+                        return _response(body, stored=False)
                     self._put(key, body, version)
         return _response(body)
 
@@ -171,8 +185,19 @@ def _render(result: BaseModel) -> bytes:
     return result.model_dump_json(by_alias=True).encode()
 
 
-def _response(body: bytes) -> Response:
+def _response(body: bytes, *, stored: bool = True) -> Response:
     """Samo uspešan odgovor nosi ova zaglavlja; greška se nigde ne čuva."""
+    if not stored:
+        return Response(
+            body,
+            media_type="application/json",
+            headers={
+                "Cache-Control": "no-store",
+                "CDN-Cache-Control": "no-store",
+                "Access-Control-Allow-Origin": settings.cors_allowed_origins[0],
+                "Vary": "Origin",
+            },
+        )
     return Response(
         body,
         media_type="application/json",

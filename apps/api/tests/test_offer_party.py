@@ -288,3 +288,45 @@ def test_posle_roka_solvera_termini_ostaju_bez_procene(
     monkeypatch.setattr(settings, "offer_party_max_solver_seconds", 2)
     assert _detail(client, offer_id, childAges=5)["estimatesIncomplete"] is False
     assert _detail(client, offer_id)["estimatesIncomplete"] is False
+
+
+def test_nepotpuna_procena_se_ne_cuva_u_kesu(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Odgovor sa `estimatesIncomplete` ne ide u keš API-ja ni CDN-a (bezbednost-v2 A3): isti zahtev
+    računa ponovo. Potpun odgovor se čuva kao i do sada."""
+    from travelapi.config import settings
+    from travelapi.response_cache import cache
+
+    monkeypatch.setattr(settings, "response_cache_seconds", 1500)
+    monkeypatch.setattr(settings, "response_cache_check_seconds", 0)
+    cache.clear()
+    _age_on(_MINE, "DEPARTURE")
+    offer_id = _ingest_weeks(client, "Vila Kes", [40, 41, 42, 43])
+    monkeypatch.setattr(settings, "offer_party_max_solver_seconds", 0.05)
+    calls = _count_solves(monkeypatch, pause=0.1)
+    try:
+        url = f"/api/offers/{offer_id}"
+        for expected_calls in (1, 2):
+            response = client.get(url, params={"childAges": 5})
+            assert response.json()["estimatesIncomplete"] is True
+            assert response.headers["Cache-Control"] == "no-store"
+            assert response.headers["CDN-Cache-Control"] == "no-store"
+            assert len(calls) == expected_calls
+
+        ids = f"{offer_id}-{response.json()['departures'][0]['departureId']}"
+        ids += f",{offer_id}-{response.json()['departures'][1]['departureId']}"
+        compared = client.get("/api/compare", params={"ids": ids, "childAges": 5})
+        assert compared.json()["estimatesIncomplete"] is True
+        assert compared.headers["Cache-Control"] == "no-store"
+
+        monkeypatch.setattr(settings, "offer_party_max_solver_seconds", 2)
+        calls.clear()
+        complete = client.get(url, params={"childAges": 6})
+        assert complete.json()["estimatesIncomplete"] is False
+        assert complete.headers["Cache-Control"].startswith("public")
+        solved = len(calls)
+        client.get(url, params={"childAges": 6})
+        assert len(calls) == solved
+    finally:
+        cache.clear()
