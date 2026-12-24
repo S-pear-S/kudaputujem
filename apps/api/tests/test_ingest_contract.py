@@ -9,7 +9,9 @@ proveren od kraja do kraja pre ADR 0002 (§9, §13) — ovo je taj test.
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import uuid
 from datetime import date
 from decimal import Decimal
@@ -502,6 +504,45 @@ def test_predugacak_tekst_ide_u_neuspele_sa_razlogom(client: TestClient) -> None
     result = resp.json()
     assert (result["created"], result["failed"]) == (1, 1)
     assert result["errors"] == [f"{too_long.external_id}: title: 501 znakova, najviše je 500"]
+
+
+def test_predugacak_opis_se_skracuje_a_ponuda_upisuje(client: TestClient) -> None:
+    offer = _sized_offer(1, 1).model_copy(
+        update={"description": "x" * 5001, "raw_attributes": {"tekst": "ana@primer.rs"}}
+    )
+    batch = IngestBatch(run_id=_start_run(client), source_slug="soleazur-grcka", offers=[offer])
+    result = client.post(
+        "/internal/ingest/offers", json=batch.model_dump(mode="json"), headers=_auth_headers()
+    ).json()
+    assert (result["created"], result["failed"]) == (1, 0)
+    assert result["warnings"][0] == (
+        f"{offer.external_id}: skraceno, description: 5001 znakova, najviše je 5000"
+    )
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        written = conn.execute(
+            "SELECT length(description), raw_attributes FROM offer WHERE external_id = %s",
+            (offer.external_id,),
+        ).fetchone()
+    assert written == (5000, {"tekst": "[kontakt]"})
+
+
+def test_sirova_polja_nisu_na_javnom_api_ju() -> None:
+    """Samo `/internal` sme da ih pominje, i to pri upisu."""
+    from travelapi.app import app
+
+    schema = app.openapi()
+
+    def reachable(node: object, seen: set[str]) -> str:
+        text = json.dumps(node)
+        for name in set(re.findall(r"#/components/schemas/(\w+)", text)) - seen:
+            seen.add(name)
+            text += reachable(schema["components"]["schemas"][name], seen)
+        return text
+
+    mentions = {
+        path for path, node in schema["paths"].items() if "raw_attributes" in reachable(node, set())
+    }
+    assert mentions == {"/internal/ingest/offers"}
 
 
 def _priced(amount: str, currency: str = "EUR", original: str | None = None) -> OfferIn:

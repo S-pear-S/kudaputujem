@@ -24,7 +24,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 import psycopg
 from psycopg.types.json import Jsonb
-from travelcore.limits import offer_problems
+from travelcore.limits import offer_problems, trimmed
 from travelcore.models import IngestBatch, IngestResult, OfferIn
 from travelcore.normalize.text import normalize
 from travelcore.surcharges import surcharge_warnings
@@ -107,9 +107,10 @@ def ingest(batch: IngestBatch) -> IngestResult:
     completeness_sum = 0.0
     without_place: Counter[str] = Counter()
 
-    for offer in batch.offers:
+    for received in batch.offers:
+        offer, cut = trimmed(received)
         completeness_sum += offer.completeness_score()
-        for text in surcharge_warnings(offer):
+        for text in (*cut, *surcharge_warnings(offer)):
             warnings.append(f"{offer.external_id}: {text}")
             log.warning("Ponuda %s sa izvora %s: %s", offer.external_id, source.slug, text)
         if batch.dry_run:

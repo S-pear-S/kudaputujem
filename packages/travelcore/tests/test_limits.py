@@ -123,3 +123,68 @@ def test_termin_cena_i_put_imaju_granice() -> None:
         "termin 2027-07-01 legs: 21 stavki, najviše je 20",
         "termin 2027-07-01 notes: 5001 znakova, najviše je 5000",
     ]
+
+
+# --- skrati i oznaci, umesto da se ponuda odbije (docs/design/prijem-v1.md)
+
+
+def test_opis_i_slike_preko_granice_se_skracuju_uz_oznaku() -> None:
+    offer = _offer(
+        description="x" * 5001,
+        images=["https://primer.rs/a.jpg"] * 51 + ["https://primer.rs/" + "x" * 2048],
+        highlights=["x" * 501],
+        raw_attributes={"a": "x" * 10_000},
+        accommodation=AccommodationIn(name="Vila Proba", amenities=["x"] * 51),
+    )
+    kept, cut = limits.trimmed(offer)
+    assert limits.offer_problems(kept) == []
+    assert cut == [f"skraceno, {problem}" for problem in limits.offer_problems(offer)]
+    assert len(kept.description or "") == limits.LONG_TEXT
+    assert kept.raw_attributes == {}
+    assert kept.departures == offer.departures
+
+
+def test_napomene_se_skracuju_a_cene_i_doplate_ostaju() -> None:
+    tax = SurchargeIn(
+        name="Taksa",
+        kind=SurchargeKind.MANDATORY,
+        unit=SurchargeUnit.PER_PERSON,
+        payable=Payable.IN_ADVANCE,
+        amount=Decimal(5),
+        raw_text="x" * 5001,
+    )
+    price = PriceIn(room_code="1/2", amount=Decimal("300"), notes="x" * 5001)
+    departure = DepartureIn(
+        start_date=date(2027, 7, 1), end_date=date(2027, 7, 11), prices=[price], surcharges=[tax]
+    )
+    kept, cut = limits.trimmed(_offer(departures=[departure], surcharges=[tax]))
+    assert len(cut) == 3
+    assert limits.offer_problems(kept) == []
+    [after] = kept.departures
+    assert after.prices[0] == price.model_copy(update={"notes": "x" * 5000})
+    assert (after.surcharges[0].amount, kept.surcharges[0].amount) == (5, 5)
+
+
+def test_ono_sto_menja_cenu_ili_identitet_se_ne_skracuje() -> None:
+    offer = _offer(title="x" * 501)
+    kept, cut = limits.trimmed(offer)
+    assert (kept, cut) == (offer, [])
+    assert limits.offer_problems(kept) != []
+
+
+def test_obicna_ponuda_ostaje_ista() -> None:
+    offer = _offer(raw_attributes={"sezona": "leto", "cenovnik": 3, "rok": "do 01.09.2026"})
+    assert limits.trimmed(offer) == (offer, [])
+
+
+@pytest.mark.parametrize(
+    "contact",
+    ["ana.anic@primer.rs", "+381 60 123 45 67", "060/123-4567", "011 123 4567", "00381601234567"],
+)
+def test_kontakt_ne_ostaje_u_sirovim_poljima(contact: str) -> None:
+    raw = {"napomena": [{"tekst": f"Javite se: {contact}, do 12h"}], "cena": "1.250,00"}
+    kept, _ = limits.trimmed(_offer(raw_attributes=raw))
+    assert kept.raw_attributes == {
+        "napomena": [{"tekst": "Javite se: [kontakt], do 12h"}],
+        "cena": "1.250,00",
+    }
