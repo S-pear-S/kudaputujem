@@ -299,7 +299,7 @@ export interface components {
         };
         /**
          * BasePriceOut
-         * @description Procena za poređenje, u izabranoj valuti. Doplate nisu uračunate.
+         * @description Procena za poređenje, u izabranoj valuti, sa obaveznim doplatama koje agencija navodi.
          */
         BasePriceOut: {
             /** Totalamount */
@@ -323,8 +323,18 @@ export interface components {
             childAgeOn?: components["schemas"]["ChildAgeOn"] | null;
             /** Assumedchildage */
             assumedChildAge?: number | null;
-            /** Hasmandatorysurcharges */
-            hasMandatorySurcharges: boolean;
+            /** Baseamount */
+            baseAmount: string;
+            /** Surchargeitems */
+            surchargeItems: components["schemas"]["SurchargeItemOut"][];
+            /** Unknownsurcharges */
+            unknownSurcharges: components["schemas"]["UnknownSurchargeOut"][];
+            /** Inadvanceamount */
+            inAdvanceAmount: string;
+            /** Onsiteamount */
+            onSiteAmount: string;
+            /** Notstatedamount */
+            notStatedAmount: string;
         };
         /**
          * BoardType
@@ -390,6 +400,8 @@ export interface components {
         /** CompareResponse */
         CompareResponse: {
             exchangeRate: components["schemas"]["ExchangeRateOut"];
+            /** Surchargesinprices */
+            surchargesInPrices: boolean;
             /** Data */
             data: components["schemas"]["ComparedItemOut"][];
             /** Estimatesincomplete */
@@ -775,6 +787,8 @@ export interface components {
             /** Surcharges */
             surcharges: components["schemas"]["SurchargeOut"][];
             exchangeRate: components["schemas"]["ExchangeRateOut"];
+            /** Surchargesinprices */
+            surchargesInPrices: boolean;
             /** Clicks */
             clicks: number;
             /** Description */
@@ -985,8 +999,18 @@ export interface components {
             childAgeOn?: components["schemas"]["ChildAgeOn"] | null;
             /** Assumedchildage */
             assumedChildAge?: number | null;
-            /** Hasmandatorysurcharges */
-            hasMandatorySurcharges: boolean;
+            /** Baseamount */
+            baseAmount: string;
+            /** Surchargeitems */
+            surchargeItems: components["schemas"]["SurchargeItemOut"][];
+            /** Unknownsurcharges */
+            unknownSurcharges: components["schemas"]["UnknownSurchargeOut"][];
+            /** Inadvanceamount */
+            inAdvanceAmount: string;
+            /** Onsiteamount */
+            onSiteAmount: string;
+            /** Notstatedamount */
+            notStatedAmount: string;
             /** Rooms */
             rooms: components["schemas"]["RoomOut"][];
         };
@@ -1080,6 +1104,8 @@ export interface components {
         /** SearchResponse */
         SearchResponse: {
             exchangeRate: components["schemas"]["ExchangeRateOut"];
+            /** Surchargesinprices */
+            surchargesInPrices: boolean;
             destination: components["schemas"]["DestinationOut"] | null;
             accommodation: components["schemas"]["RequestedAccommodationOut"] | null;
             /** Data */
@@ -1246,6 +1272,21 @@ export interface components {
             raw_text?: string | null;
         };
         /**
+         * SurchargeItemOut
+         * @description Jedna obavezna doplata, za sve putnike i ceo boravak.
+         */
+        SurchargeItemOut: {
+            /** Name */
+            name: string;
+            payable: components["schemas"]["Payable"];
+            /** Amount */
+            amount: string;
+            /** Agencyamount */
+            agencyAmount: string;
+            /** Agencycurrency */
+            agencyCurrency: string;
+        };
+        /**
          * SurchargeKind
          * @enum {string}
          */
@@ -1341,6 +1382,21 @@ export interface components {
          * @enum {string}
          */
         TransportType: "BUS" | "PLANE" | "TRAIN" | "FERRY" | "MINIVAN" | "OWN" | "NONE";
+        /**
+         * UnknownReason
+         * @enum {string}
+         */
+        UnknownReason: "NO_AMOUNT" | "NO_CURRENCY" | "NO_RATE" | "NO_NIGHTS" | "AMBIGUOUS";
+        /** UnknownSurchargeOut */
+        UnknownSurchargeOut: {
+            /** Name */
+            name: string;
+            reason: components["schemas"]["UnknownReason"];
+            /** Agencyamount */
+            agencyAmount: string | null;
+            /** Agencycurrency */
+            agencyCurrency: string | null;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */

@@ -6,7 +6,16 @@ import PorediPage from '@/app/poredi/page';
 import PretragaPage from '@/app/pretraga/page';
 import { carry, idsIn, selectedIn } from '@/lib/compare';
 import type { ComparedItem } from '@/lib/types';
-import { RATE, compared, departure, detail, offer, other, results } from './fixtures';
+import {
+  RATE,
+  UNKNOWN_SURCHARGE,
+  compared,
+  departure,
+  detail,
+  offer,
+  other,
+  results,
+} from './fixtures';
 
 const fetchMock = vi.fn();
 
@@ -178,7 +187,12 @@ describe('strana poređenja', () => {
           agencyCurrency: 'EUR',
           adults: 2,
           childAges: [],
-          hasMandatorySurcharges: true,
+          baseAmount: '333.33',
+          surchargeItems: [],
+          unknownSurcharges: [UNKNOWN_SURCHARGE],
+          inAdvanceAmount: '333.33',
+          onSiteAmount: '0.00',
+          notStatedAmount: '0.00',
           rooms: [{ roomCode: '1/2', roomName: 'Studio', count: 1 }],
         },
         surcharges: [{ ...tax, name: 'Izlet', kind: 'OPTIONAL', amount: null, currency: null }],

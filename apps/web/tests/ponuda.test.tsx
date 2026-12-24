@@ -2,7 +2,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PonudaPage from '@/app/ponuda/[idSlug]/page';
 import type { OfferDetail, Surcharge } from '@/lib/types';
-import { bus, departure, detail, other, roomPrice } from './fixtures';
+import { UNKNOWN_SURCHARGE, bus, departure, detail, other, roomPrice } from './fixtures';
 
 const fetchMock = vi.fn();
 
@@ -256,7 +256,7 @@ describe('isti smeštaj kod drugih agencija', () => {
       other({
         departure: { ...term, startDate: '2099-07-08', endDate: '2099-07-15', boardType: 'HB' },
         transportIncluded: false,
-        price: price && { ...price, hasMandatorySurcharges: true },
+        price: price && { ...price, unknownSurcharges: [UNKNOWN_SURCHARGE] },
       }),
     );
     expect(section().textContent).toContain('Razlikuje se: termin, usluga, prevoz, doplate');

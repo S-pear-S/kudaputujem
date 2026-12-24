@@ -34,7 +34,7 @@ from .. import db
 from ..response_cache import data_changed
 from .exchange import Rate, latest_rate
 from .occupancy import MAX_ADULTS, OccupancySolver, PriceOption, Solution
-from .surcharges import read_mandatory
+from .surcharges import amounts, read_mandatory
 
 log = logging.getLogger(__name__)
 
@@ -73,12 +73,7 @@ def rebuild_offer(conn: psycopg.Connection[db.Row], offer_id: int) -> int:
     ).fetchall()
 
     surcharges = read_mandatory(conn, [offer_id])[offer_id]
-    currencies = {row["currency"] for row in options} | surcharges.currencies
-    rates = {
-        currency: rate
-        for currency in sorted(currencies)
-        if (rate := current_rate(conn, currency)) is not None
-    }
+    rates = known_rates(conn, {row["currency"] for row in options} | surcharges.currencies)
     rows: list[dict[str, Any]] = []
     for departure_id, group in groupby(options, key=lambda row: row["departure_id"]):
         departure_options = list(group)
@@ -196,6 +191,15 @@ def _rebuild_with_other_currency(
             changed[other] = changed.get(other, 0) + rows
 
 
+def known_rates(conn: psycopg.Connection[db.Row], currencies: set[str]) -> dict[str, Rate]:
+    """Kursevi traženih valuta; valuta bez kursa nije u rezultatu."""
+    return {
+        currency: rate
+        for currency in sorted(currencies)
+        if (rate := current_rate(conn, currency)) is not None
+    }
+
+
 def current_rate(conn: psycopg.Connection[db.Row], currency: str) -> Rate | None:
     """Kurs koji već važi u indeksu, a za valutu koje tamo nema poslednji poznat."""
     return _indexed_rate(conn, currency) or latest_rate(conn, currency)
@@ -270,37 +274,16 @@ def _departure_rows(
 
 
 def _index_row(adults: int, solution: Solution, rate: Rate, totals: Totals) -> dict[str, Any]:
-    known = totals.by_currency()
-    surcharge = known.pop(solution.currency, Decimal(0))
-    other: dict[str, dict[str, str | None]] = {
-        currency: {"amount": str(amount), "rate": str(totals.rates[currency])}
-        for currency, amount in known.items()
-    }
-    other_rsd = sum((a * totals.rates[c] for c, a in known.items()), Decimal(0))
-    without_rate: dict[str, Decimal] = {}
-    for unknown in totals.unknown:
-        if unknown.amount is not None and unknown.surcharge.currency is not None:
-            code = unknown.surcharge.currency
-            without_rate[code] = without_rate.get(code, Decimal(0)) + unknown.amount
-    other |= {code: {"amount": str(a), "rate": None} for code, a in without_rate.items()}
-    total_rsd = ((solution.total + surcharge) * rate.rsd + other_rsd).quantize(
-        _CENTS, rounding=ROUND_HALF_UP
-    )
+    price = amounts(solution.total, solution.currency, rate.rsd, totals)
     return {
+        **vars(price),
+        "surcharge_other": Jsonb(price.surcharge_other),
         "pax": adults,
         "rooms_used": solution.room_count,
-        "total_amount": solution.total,
-        "total_rsd": total_rsd,
-        "per_person_rsd": (total_rsd / adults).quantize(_CENTS, rounding=ROUND_HALF_UP),
-        "currency": solution.currency,
-        "fx_rate": rate.rsd,
+        "per_person_rsd": (price.total_rsd / adults).quantize(_CENTS, rounding=ROUND_HALF_UP),
         "fx_date": rate.published,
         "fx_source": rate.source.value,
         "plan": Jsonb(plan(solution)),
-        "surcharge_amount": surcharge,
-        "surcharge_other": Jsonb(other),
-        "surcharge_other_rsd": other_rsd,
-        "surcharges_unknown": bool(totals.unknown),
     }
 
 

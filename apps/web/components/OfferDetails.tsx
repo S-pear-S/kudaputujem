@@ -110,7 +110,8 @@ export default function OfferDetails({
           <section>
             <h2 className="text-lg font-semibold text-slate-900 mb-1">Termini i cene</h2>
             <p className="text-xs text-slate-500 mb-4">
-              Procena služi za poređenje i ne sadrži doplate. Konačnu cenu potvrđuje agencija.
+              Procena služi za poređenje{!offer.surchargesInPrices && ' i ne sadrži doplate'}. Konačnu
+              cenu potvrđuje agencija.
             </p>
             {offer.estimatesIncomplete && (
               <p role="status" className="text-sm text-amber-800 mb-4">
@@ -130,7 +131,11 @@ export default function OfferDetails({
           </section>
 
           {comparison && compared && (
-            <SameAccommodation comparison={comparison} departure={compared} />
+            <SameAccommodation
+              comparison={comparison}
+              departure={compared}
+              surchargesInPrices={offer.surchargesInPrices}
+            />
           )}
 
           <Surcharges heading="h2" surcharges={offer.surcharges} />
@@ -206,7 +211,7 @@ function Departure({
             <>
               <p className="text-lg font-bold text-slate-900">
                 {formatPrice(estimate.totalAmount, estimate.currency)}
-                {estimate.hasMandatorySurcharges && (
+                {estimate.unknownSurcharges.length > 0 && (
                   <span className="ml-1 text-sm font-medium text-slate-500">+ doplate</span>
                 )}
               </p>

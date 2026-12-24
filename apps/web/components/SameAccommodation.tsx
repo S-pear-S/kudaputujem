@@ -15,9 +15,11 @@ import {
 export default function SameAccommodation({
   comparison,
   departure,
+  surchargesInPrices,
 }: {
   comparison: Comparison;
   departure: OfferDeparture;
+  surchargesInPrices: boolean;
 }) {
   return (
     <section>
@@ -28,7 +30,7 @@ export default function SameAccommodation({
         <>
           <p className="text-xs text-slate-500 mb-4">
             U odnosu na termin {formatDate(departure.startDate)} – {formatDate(departure.endDate)}{' '}
-            iz ove ponude. Doplate nisu uračunate u cene.
+            iz ove ponude.{!surchargesInPrices && ' Doplate nisu uračunate u cene.'}
           </p>
           <ul className="space-y-4">
             {comparison.offers.map((offer) => (
@@ -71,7 +73,7 @@ function Other({ offer, compared }: { offer: OtherOffer; compared: OfferDepartur
           <>
             <p className="text-lg font-bold text-slate-900">
               {formatPrice(price.totalAmount, price.currency)}
-              {price.hasMandatorySurcharges && (
+              {price.unknownSurcharges.length > 0 && (
                 <span className="ml-1 text-sm font-medium text-slate-500">+ doplate</span>
               )}
             </p>
@@ -107,7 +109,7 @@ function differences({ departure, transportIncluded, price }: OtherOffer, compar
       'prevoz',
     price &&
       compared.estimate &&
-      price.hasMandatorySurcharges !== compared.estimate.hasMandatorySurcharges &&
+      price.unknownSurcharges.length > 0 !== compared.estimate.unknownSurcharges.length > 0 &&
       'doplate',
   ].filter((item) => typeof item === 'string');
 }

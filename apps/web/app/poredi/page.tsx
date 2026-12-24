@@ -72,7 +72,11 @@ export default async function PorediPage({ searchParams }: PageProps) {
               {ESTIMATES_INCOMPLETE}
             </p>
           )}
-          <Comparison items={outcome.items} party={partyOf(params)} />
+          <Comparison
+            items={outcome.items}
+            party={partyOf(params)}
+            surchargesInPrices={outcome.surchargesInPrices}
+          />
           {outcome.items.some((item) => item.offer?.departure?.estimate) && (
             <div className="mt-4">
               <RateNote rate={outcome.exchangeRate} />

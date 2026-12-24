@@ -148,23 +148,36 @@ def test_ponuda_druge_agencije_sa_razlikom_u_ceni(client: TestClient) -> None:
     assert found["departure"]["boardType"] == "HB"
     assert found["transportIncluded"] is True
     assert found["price"] == {
-        "totalAmount": "170.00",
-        "perPersonAmount": "85.00",
+        "totalAmount": "172.00",
+        "perPersonAmount": "86.00",
         "currency": "EUR",
-        "agencyTotalAmount": "170.00",
+        "agencyTotalAmount": "172.00",
         "agencyCurrency": "EUR",
         "adults": 2,
         "childAges": [],
         "childPricing": None,
         "childAgeOn": None,
         "assumedChildAge": None,
-        "hasMandatorySurcharges": True,
+        "baseAmount": "170.00",
+        "surchargeItems": [
+            {
+                "name": "Taksa",
+                "payable": "IN_ADVANCE",
+                "amount": "2.00",
+                "agencyAmount": "2.00",
+                "agencyCurrency": "EUR",
+            }
+        ],
+        "unknownSurcharges": [],
+        "inAdvanceAmount": "172.00",
+        "onSiteAmount": "0.00",
+        "notStatedAmount": "0.00",
     }
-    assert found["priceDifference"] == "-30.00"
+    assert found["priceDifference"] == "-28.00"
 
     # Isti broj odraslih sa obe strane, i obrnut znak iz ugla druge agencije.
-    assert _same(client, mine, adults=4)["offers"][0]["priceDifference"] == "-60.00"
-    assert _same(client, other)["offers"][0]["priceDifference"] == "30.00"
+    assert _same(client, mine, adults=4)["offers"][0]["priceDifference"] == "-56.00"
+    assert _same(client, other)["offers"][0]["priceDifference"] == "28.00"
 
 
 def test_bira_se_isti_pa_najblizi_termin(client: TestClient) -> None:

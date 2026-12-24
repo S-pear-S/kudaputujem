@@ -107,7 +107,7 @@ export default function OfferCard({ offer, transportMode }: Props) {
           )}
           <p className="text-xl font-bold text-slate-900">
             {formatPrice(price.totalAmount, price.currency)}
-            {price.hasMandatorySurcharges && (
+            {price.unknownSurcharges.length > 0 && (
               <span className="ml-1 text-sm font-medium text-slate-500">+ doplate</span>
             )}
           </p>

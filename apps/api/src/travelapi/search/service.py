@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager
+from dataclasses import replace
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from itertools import groupby
@@ -12,7 +13,8 @@ from threading import BoundedSemaphore
 from typing import Any
 
 import psycopg
-from travelcore.enums import ChildAgeOn
+from travelcore.enums import ChildAgeOn, Payable
+from travelcore.surcharges import Applied, add_up, per_room
 
 from .. import db
 from ..click.service import CLICKS
@@ -21,7 +23,15 @@ from ..errors import NotFoundError, QueryTimeoutError, SearchTooBroadError
 from ..pricing.display import Display, display_for
 from ..pricing.exchange import Rate
 from ..pricing.occupancy import ChildPricing, OccupancySolver, Party, PriceOption, Solution
-from ..pricing.price_index import PRICE_OPTION_COLUMNS, current_rate, plan, price_option
+from ..pricing.price_index import PRICE_OPTION_COLUMNS, known_rates, plan, price_option
+from ..pricing.surcharges import (
+    Amounts,
+    agency_total,
+    amounts,
+    in_prices,
+    read_mandatory,
+    row_rates,
+)
 from . import party
 from .models import (
     AccommodationOut,
@@ -38,8 +48,10 @@ from .models import (
     SearchParams,
     SearchResponse,
     SortBy,
+    SurchargeItemOut,
     TransportMode,
     TransportOptionOut,
+    UnknownSurchargeOut,
 )
 
 _CENTS = Decimal("0.01")
@@ -60,6 +72,12 @@ _MAX_BROAD = 3
 _broad_slots = BoundedSemaphore(_MAX_BROAD)
 
 _solver = OccupancySolver()
+
+#: Kolone indeksa iz kojih `price_fields` pravi cenu, uz `total_rsd` i `surcharges_unknown`.
+PRICE_COLUMNS = """
+    i.total_amount, i.currency, i.fx_rate, i.rooms_used,
+    i.surcharge_amount, i.surcharge_other, i.surcharge_other_rsd
+"""
 
 FROM_BASE = """
     FROM departure d
@@ -129,7 +147,8 @@ _SHOWN = f"""
     matching AS (
         SELECT o.id, o.agency_id, o.accommodation_id, o.last_seen_at,
                d.id AS departure_id, d.start_date, d.nights,
-               NOT {WITHOUT_TRANSPORT} AS transport_included, i.total_rsd, st.state,
+               NOT {WITHOUT_TRANSPORT} AS transport_included, i.total_rsd,
+               i.surcharges_unknown, st.state,
                bool_or(st.state = 'ACTIVE') OVER (PARTITION BY o.id) AS offer_is_active
         {FROM} {DEPARTURE_STATE} WHERE {{where}}
     ), candidate AS (
@@ -156,14 +175,6 @@ _PARTY_CANDIDATES = f"""
            NOT {WITHOUT_TRANSPORT} AS transport_included, st.state, s.child_age_on
     {FROM_BASE} {DEPARTURE_STATE} WHERE {{where}}
     LIMIT %(candidate_limit)s
-"""
-
-HAS_MANDATORY_SURCHARGES = """
-    EXISTS (
-        SELECT 1 FROM surcharge x
-        WHERE x.offer_id = {offer} AND x.kind = 'MANDATORY'
-          AND (x.departure_id IS NULL OR x.departure_id = {departure})
-    ) AS has_mandatory_surcharges
 """
 
 
@@ -237,7 +248,11 @@ def search(
         shown = _SHOWN.format(where=where)
 
         direction = params.sort_dir.sql
-        order = f"offer_is_active DESC, {params.sort_by.sql} {direction} NULLS LAST, id"
+        # Kod iste cene prvo ide ona bez nepoznate doplate, u oba smera.
+        known_first = "surcharges_unknown, " if params.sort_by is SortBy.PRICE else ""
+        order = (
+            f"offer_is_active DESC, {params.sort_by.sql} {direction} NULLS LAST, {known_first}id"
+        )
         # Ponudu predstavlja najjeftiniji termin, a kod sortiranja po datumu prvi po redu. Termin
         # bez cene je na redu tek kad ponuda nema nijedan sa cenom; takva se broji, a ne izlazi.
         shown_first = f"start_date {direction}, " if params.sort_by is SortBy.DATE else ""
@@ -247,7 +262,8 @@ def search(
                 SELECT DISTINCT ON (id)
                        *, count(total_rsd) OVER (PARTITION BY id) AS matching_departures
                 FROM shown
-                ORDER BY id, total_rsd IS NULL, {shown_first}total_rsd, start_date, departure_id
+                ORDER BY id, total_rsd IS NULL, {shown_first}total_rsd, surcharges_unknown,
+                         start_date, departure_id
             ), totals AS (
                 SELECT count(*) FILTER (WHERE offer_is_active) AS matching,
                        count(*) FILTER (WHERE offer_is_active AND total_rsd IS NOT NULL) AS priced,
@@ -266,13 +282,10 @@ def search(
                        a.name AS agency_name, a.slug AS agency_slug,
                        d.end_date, d.transport_type, d.departure_place_raw,
                        COALESCE(d.board_type, o.board_type) AS board_type,
-                       i.total_amount, i.currency, i.plan,
+                       {PRICE_COLUMNS}, i.plan,
                        acc.name AS accommodation_name, acc.stars,
                        dest.name_sr AS destination_name, dest.slug AS destination_slug,
                        dest.country_code,
-                       {
-                HAS_MANDATORY_SURCHARGES.format(offer="page.id", departure="page.departure_id")
-            },
                        {CLICKS.format(offer="page.id")}
                 FROM page
                 JOIN offer o ON o.id = page.id
@@ -292,7 +305,8 @@ def search(
         ).fetchall()
         counts = found[0]
         # Zbir stiže i kad je strana prazna, u jednom redu bez ponude.
-        rows = [row for row in found if row["id"] is not None]
+        rows = with_surcharges(conn, [row for row in found if row["id"] is not None])
+        surcharges_in_prices = in_prices(conn)
 
         options: dict[int, list[TransportOptionOut]] = {}
         if params.transport_mode is TransportMode.AGENCY:
@@ -312,6 +326,7 @@ def search(
     listed: int = total + counts["unavailable"]
     return SearchResponse(
         exchange_rate=exchange_rate_out(display),
+        surcharges_in_prices=surcharges_in_prices,
         destination=root,
         accommodation=accommodation,
         data=[_card(row, params, display, options.get(row["departure_id"], [])) for row in rows],
@@ -363,7 +378,9 @@ def _party_search(
     )
 
     details = _card_details(conn, [c.candidate.departure_id for c in totals.page], args)
-    cards = [_party_row(c, details[c.candidate.departure_id]) for c in totals.page]
+    cards = with_surcharges(
+        conn, [_party_row(c, details[c.candidate.departure_id]) for c in totals.page]
+    )
     options: dict[int, list[TransportOptionOut]] = {}
     if params.transport_mode is TransportMode.AGENCY:
         options = transport_options(
@@ -381,6 +398,7 @@ def _party_search(
     listed = totals.priced + totals.unavailable
     return SearchResponse(
         exchange_rate=exchange_rate_out(display),
+        surcharges_in_prices=in_prices(conn),
         destination=root,
         accommodation=accommodation,
         data=[_card(row, params, display, options.get(row["departure_id"], [])) for row in cards],
@@ -408,13 +426,21 @@ def _priced(
     if solver_deadline is not None:
         deadline = min(deadline, solver_deadline)
     by_departure = price_options(conn, [c.departure_id for c in candidates])
-    rates: dict[str, Rate | None] = {}
+    offers = read_mandatory(conn, list({c.offer_id for c in candidates}))
+    surcharges = {c.departure_id: offers[c.offer_id].of(c.departure_id) for c in candidates}
+    rates = rates_for(conn, by_departure, surcharges.values())
     solved: SolvedPrices = {}
     priced = []
     for candidate in candidates:
         prices = by_departure.get(candidate.departure_id, [])
         found = party_price(
-            conn, rates, prices, candidate.child_age_on, params, candidate.nights, solved
+            rates,
+            prices,
+            candidate.child_age_on,
+            params,
+            candidate.nights,
+            surcharges[candidate.departure_id],
+            solved,
         )
         if time.monotonic() >= deadline:
             raise SearchTooBroadError
@@ -440,6 +466,17 @@ def price_options(
         departure_id: [price_option(row) for row in group]
         for departure_id, group in groupby(options, key=lambda row: row["departure_id"])
     }
+
+
+def rates_for(
+    conn: psycopg.Connection[db.Row],
+    options: Mapping[int, list[PriceOption]],
+    surcharges: Iterable[Applied],
+) -> dict[str, Rate]:
+    """Kurs svake valute u kojoj je neka od ovih cena ili njihovih obaveznih doplata."""
+    currencies = {price.currency for prices in options.values() for price in prices}
+    currencies |= {s.currency for a in surcharges for s in a.surcharges if s.currency and s.amount}
+    return known_rates(conn, currencies)
 
 
 #: Rešenja solvera u jednom zahtevu, po tačnom ulazu (`_solve_key`).
@@ -479,46 +516,49 @@ def _solve_key(
 
 
 def party_price(
-    conn: psycopg.Connection[db.Row] | None,
-    rates: dict[str, Rate | None],
+    rates: Mapping[str, Rate],
     prices: list[PriceOption],
     child_age_on: ChildAgeOn,
     params: PartyParams,
     nights: int,
+    surcharges: Applied,
     solved: SolvedPrices | None = None,
-    room_surcharge: Decimal = Decimal(0),
-) -> tuple[Solution, Decimal] | None:
-    """Cena termina za traženi sastav i njen iznos u RSD po kursu iz indeksa.
+) -> tuple[Solution, Amounts] | None:
+    """Cena termina za traženi sastav, sa obaveznim doplatama, po kursu iz indeksa.
 
-    `None` kad sastav ne staje u sobe ili za valutu nema kursa. `rates` čuva kurs po valuti
-    između poziva istog zahteva; bez `conn` kurs mora već da bude u njemu (detalji i poređenje
-    ga čitaju pre solvera, bezbednost-v2 A1). `solved` čuva rešenja istog zahteva: termini sa
-    istim cenama i istim sastavom ne računaju se ponovo (brzina-v1.md, 3.3); redosled pretrage
-    u solveru se ne menja. `room_surcharge` je u valuti cena i utiče samo na izbor soba.
+    `None` kad sastav ne staje u sobe ili za valutu nema kursa. `rates` su pročitani pre solvera
+    (`rates_for`), pa on ne drži vezu (bezbednost-v2 A1). `solved` čuva rešenja istog zahteva:
+    termini sa istim cenama i istim sastavom ne računaju se ponovo (brzina-v1.md, 3.3); redosled
+    pretrage u solveru se ne menja. Doplate se računaju za sve putnike, i za decu.
     """
+    if not prices or prices[0].currency not in rates:
+        return None
+    in_rsd = {code: rate.rsd for code, rate in rates.items()}
+    room = per_room(surcharges, nights=nights, rates=in_rsd, currency=prices[0].currency)
     if params.assumed_child_age is None:
         adults, ages = party.ages_for(child_age_on, params.adults, params.child_ages)
     else:  # uzrast nije poznat, pa ni rođendan tokom boravka (ADR 0006 tačka 34)
         adults, ages = params.adults, params.ages
     who = Party(adults=adults, child_ages=party.compress_ages(prices, ages), rooms=params.rooms)
     if solved is None:
-        solution = _solver.solve(prices, who, nights, room_surcharge)
+        solution = _solver.solve(prices, who, nights, room)
     else:
-        key = _solve_key(prices, who, nights, room_surcharge)
+        key = _solve_key(prices, who, nights, room)
         if key in solved:
             solution = solved[key]
         else:
-            solution = solved[key] = _solver.solve(prices, who, nights, room_surcharge)
+            solution = solved[key] = _solver.solve(prices, who, nights, room)
     if solution is None:
         return None
-    if solution.currency not in rates:
-        if conn is None:
-            raise RuntimeError(f"kurs za {solution.currency} nije pročitan pre solvera")
-        rates[solution.currency] = current_rate(conn, solution.currency)
-    rate = rates[solution.currency]
-    if rate is None:
-        return None
-    return solution, (solution.total * rate.rsd).quantize(_CENTS, rounding=ROUND_HALF_UP)
+    totals = add_up(
+        surcharges,
+        travellers=params.party_size,
+        nights=nights,
+        rooms=solution.room_count,
+        rates=in_rsd,
+    )
+    fx_rate = in_rsd[solution.currency]
+    return solution, amounts(solution.total, solution.currency, fx_rate, totals)
 
 
 def _card_details(
@@ -534,7 +574,6 @@ def _card_details(
                acc.name AS accommodation_name, acc.stars,
                dest.name_sr AS destination_name, dest.slug AS destination_slug,
                dest.country_code,
-               {HAS_MANDATORY_SURCHARGES.format(offer="o.id", departure="d.id")},
                {CLICKS.format(offer="o.id")}
         FROM departure d
         JOIN offer o ON o.id = d.offer_id
@@ -551,7 +590,7 @@ def _card_details(
 def _party_row(chosen: party.Chosen, details: db.Row) -> dict[str, Any]:
     """Isti ključevi kao red iz SQL pretrage, da `_card` radi za oba puta."""
     c = chosen.candidate
-    assert c.solution is not None  # na strani su samo termini sa cenom
+    assert c.solution is not None and c.amounts is not None  # na strani su samo termini sa cenom
     return {
         **details,
         "id": c.offer_id,
@@ -562,9 +601,8 @@ def _party_row(chosen: party.Chosen, details: db.Row) -> dict[str, Any]:
         "offer_is_active": c.offer_is_active,
         "transport_included": c.transport_included,
         "matching_departures": chosen.matching_departures,
-        "total_amount": c.solution.total,
-        "total_rsd": c.total_rsd,
-        "currency": c.solution.currency,
+        **vars(c.amounts),
+        "rooms_used": c.solution.room_count,
         "plan": plan(c.solution),
         "child_pricing": c.solution.child_pricing,
         "child_age_on": c.child_age_on,
@@ -693,7 +731,8 @@ def transport_options(
     prevoza uzima se prvi polazak od noći pre početka do poslednjeg dana termina.
 
     Sa decom ili brojem soba cena je zbir sedišta, po jedno za svakog putnika; broj soba na
-    prevoz ne utiče (search-v2.md, odeljak 4). Dete plaća sedište kao odrasli.
+    prevoz ne utiče (search-v2.md, odeljak 4). Dete plaća sedište kao odrasli. Doplate se računaju
+    posebno, jer se doplata po rezervaciji ne množi brojem putnika.
     """
     if not departure_ids:
         return {}
@@ -721,8 +760,7 @@ def transport_options(
                        a.name AS agency_name, a.slug AS agency_slug,
                        d.id AS departure_id, d.start_date, d.end_date, d.nights,
                        d.transport_type, COALESCE(d.board_type, o.board_type) AS board_type,
-                       d.departure_place_raw, i.total_rsd, i.total_amount, i.currency,
-                       {HAS_MANDATORY_SURCHARGES.format(offer="o.id", departure="d.id")}
+                       d.departure_place_raw, i.total_rsd, i.surcharges_unknown, {PRICE_COLUMNS}
                 {FROM}
                 WHERE {VISIBLE}
                   AND o.product_kind = 'TRANSPORT'
@@ -732,29 +770,39 @@ def transport_options(
                   AND o.destination_id IN (
                       SELECT u.id FROM upward u WHERE u.root = shown.destination_id
                   )
-                ORDER BY o.id, d.start_date, i.total_rsd NULLS LAST, d.id
+                ORDER BY o.id, d.start_date, i.total_rsd NULLS LAST, i.surcharges_unknown, d.id
             ) per_offer
-            ORDER BY start_date, total_rsd NULLS LAST, id
+            ORDER BY start_date, total_rsd NULLS LAST, surcharges_unknown, id
             LIMIT {_MAX_TRANSPORT_OPTIONS}
         ) best
-        ORDER BY shown.id, best.start_date, best.total_rsd NULLS LAST, best.id
+        ORDER BY shown.id, best.start_date, best.total_rsd NULLS LAST, best.surcharges_unknown,
+                 best.id
         """,  # nosec B608  # umeću se samo konstante
         {**args, "departure_ids": departure_ids},
     ).fetchall()
+
+    rows = with_surcharges(conn, rows)
+    if params.has_party:
+        rows = [_for_all_seats(row, params.party_size) for row in rows]
+        # Doplata po rezervaciji menja redosled kad putuje više njih nego što je u indeksu.
+        rows.sort(
+            key=lambda row: (
+                row["start_date"],
+                row["total_amount"] is None,
+                row["total_rsd"] or 0,
+                bool(row["surcharges_unknown"]),
+                row["id"],
+            )
+        )
 
     options: dict[int, list[TransportOptionOut]] = {}
     for row in rows:
         price = None
         if row["total_amount"] is not None and params.has_party:
-            seats = {
-                **row,
-                "total_amount": row["total_amount"] * params.party_size,
-                "total_rsd": row["total_rsd"] * params.party_size,
-            }
             child_pricing = ChildPricing.AS_ADULT if params.ages else None
             price = BasePriceOut(
                 **price_fields(
-                    seats,
+                    row,
                     params.adults,
                     display,
                     params.ages,
@@ -778,6 +826,30 @@ def transport_options(
     return options
 
 
+def _for_all_seats(row: db.Row, seats: int) -> db.Row:
+    """Cena jednog sedišta iz indeksa, kao cena za sve putnike."""
+    if row["total_amount"] is None:
+        return row
+    rooms = row["rooms_used"] * seats
+    totals = add_up(
+        row["surcharges"],
+        travellers=seats,
+        nights=row["nights"],
+        rooms=rooms,
+        rates=row_rates(row),
+    )
+    price = amounts(row["total_amount"] * seats, row["currency"], row["fx_rate"], totals)
+    return {**row, **vars(price), "rooms_used": rooms}
+
+
+def with_surcharges(conn: psycopg.Connection[db.Row], rows: Sequence[db.Row]) -> list[db.Row]:
+    """Dodaje obavezne doplate svakog termina, za razlaganje cene u `price_fields`."""
+    if not rows:
+        return []
+    found = read_mandatory(conn, list({row["id"] for row in rows}))
+    return [{**row, "surcharges": found[row["id"]].of(row["departure_id"])} for row in rows]
+
+
 def departure_out(row: db.Row) -> DepartureOut:
     return DepartureOut(
         departure_id=row["departure_id"],
@@ -798,17 +870,18 @@ def price_fields(
     child_pricing: ChildPricing | None = None,
     assumed_child_age: int | None = None,
 ) -> dict[str, Any]:
-    """Iznos u izabranoj valuti; red nosi `total_amount`, `currency` i `total_rsd` iz indeksa.
+    """Iznos u izabranoj valuti; red nosi `Amounts` iz indeksa ili solvera, `rooms_used` i
+    `surcharges`.
 
     Prosek po osobi deli i sa decom (search-v2.md, 5.2).
     """
-    total = display.amount(row["total_amount"], row["currency"], row["total_rsd"])
+    total = shown_total(row, display)
     travelers = adults + len(child_ages)
     return {
         "total_amount": total,
         "per_person_amount": (total / travelers).quantize(_CENTS, rounding=ROUND_HALF_UP),
         "currency": display.currency.value,
-        "agency_total_amount": row["total_amount"],
+        "agency_total_amount": agency_total(row),
         "agency_currency": row["currency"],
         "adults": adults,
         "child_ages": list(child_ages),
@@ -816,7 +889,57 @@ def price_fields(
         # Kod pretpostavljenog uzrasta dan uzrasta nije primenjen (`party_price`).
         "child_age_on": row.get("child_age_on") if child_ages and not assumed_child_age else None,
         "assumed_child_age": assumed_child_age if child_ages else None,
-        "has_mandatory_surcharges": row["has_mandatory_surcharges"],
+        **_breakdown(row, travelers, total, display),
+    }
+
+
+def shown_total(row: Mapping[str, Any], display: Display) -> Decimal:
+    """Cena sa obaveznim doplatama u izabranoj valuti."""
+    return display.amount(agency_total(row), row["currency"], row["total_rsd"])
+
+
+def _breakdown(
+    row: Mapping[str, Any], travellers: int, total: Decimal, display: Display
+) -> dict[str, Any]:
+    """Od čega je cena i gde se plaća. Ono što se plaća agenciji dobija se oduzimanjem od ukupnog,
+    pa delovi uvek daju iznos koji je prikazan."""
+    rates = row_rates(row)
+    totals = add_up(
+        row["surcharges"],
+        travellers=travellers,
+        nights=row["nights"],
+        rooms=row["rooms_used"],
+        rates=rates,
+    )
+    shown = replace(totals, rates={**rates, "EUR": display.eur_rsd})
+    currency = display.currency.value
+    on_site = shown.converted(Payable.ON_SITE, currency)
+    not_stated = shown.converted(Payable.NOT_STATED, currency)
+    base_rsd = (row["total_amount"] * row["fx_rate"]).quantize(_CENTS, rounding=ROUND_HALF_UP)
+    return {
+        "base_amount": display.amount(row["total_amount"], row["currency"], base_rsd),
+        "surcharge_items": [
+            SurchargeItemOut(
+                name=item.surcharge.name,
+                payable=item.surcharge.payable,
+                amount=replace(shown, items=(item,)).converted(item.surcharge.payable, currency),
+                agency_amount=item.amount,
+                agency_currency=item.currency,
+            )
+            for item in totals.items
+        ],
+        "unknown_surcharges": [
+            UnknownSurchargeOut(
+                name=unknown.surcharge.name,
+                reason=unknown.reason,
+                agency_amount=unknown.amount,
+                agency_currency=unknown.surcharge.currency,
+            )
+            for unknown in totals.unknown
+        ],
+        "in_advance_amount": total - on_site - not_stated,
+        "on_site_amount": on_site,
+        "not_stated_amount": not_stated,
     }
 
 

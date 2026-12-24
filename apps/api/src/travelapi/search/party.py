@@ -18,6 +18,7 @@ from typing import Any
 from travelcore.enums import ChildAgeOn, PriceSlot
 
 from ..pricing.occupancy import PriceOption, Solution
+from ..pricing.surcharges import Amounts
 from .models import SortBy, SortDirection
 
 #: Ista podrazumevana gornja granica uzrasta kao u solveru (`_build_room_types`).
@@ -79,7 +80,7 @@ class Candidate:
     #: Da li ponuda ima aktivan termin među onima koji su prošli filtere; puni `shown_departures`.
     offer_is_active: bool = False
     solution: Solution | None = None
-    total_rsd: Decimal | None = None
+    amounts: Amounts | None = None
     child_age_on: ChildAgeOn = ChildAgeOn.DEPARTURE
 
     @classmethod
@@ -97,8 +98,16 @@ class Candidate:
             child_age_on=ChildAgeOn(row.get("child_age_on", ChildAgeOn.DEPARTURE)),
         )
 
-    def priced(self, solution: Solution, total_rsd: Decimal) -> Candidate:
-        return replace(self, solution=solution, total_rsd=total_rsd)
+    def priced(self, solution: Solution, amounts: Amounts) -> Candidate:
+        return replace(self, solution=solution, amounts=amounts)
+
+    @property
+    def total_rsd(self) -> Decimal | None:
+        return None if self.amounts is None else self.amounts.total_rsd
+
+    @property
+    def surcharges_unknown(self) -> bool:
+        return self.amounts is not None and self.amounts.surcharges_unknown
 
 
 @dataclass(frozen=True)
@@ -172,7 +181,8 @@ def choose(candidates: list[Candidate], sort_by: SortBy, direction: SortDirectio
     def rank(c: Candidate) -> tuple[Any, ...]:
         day = c.start_date.toordinal()
         first = (-day if descending else day) if by_date else 0
-        return (c.total_rsd is None, first, c.total_rsd or 0, day, c.departure_id)
+        price = c.total_rsd or 0
+        return (c.total_rsd is None, first, price, c.surcharges_unknown, day, c.departure_id)
 
     chosen = []
     ordered = sorted(candidates, key=lambda c: c.offer_id)
@@ -196,7 +206,8 @@ def page(
     chosen: list[Chosen], sort_by: SortBy, direction: SortDirection, limit: int, offset: int
 ) -> Totals:
     """Zbir i jedna strana, kao `totals` i `page` u SQL-u: aktivne prve, pa po izabranoj koloni,
-    pa po ponudi. Na strani su samo ponude sa cenom."""
+    pa po ponudi. Na strani su samo ponude sa cenom. Kod iste cene je prva ona bez nepoznate
+    doplate."""
     totals = Totals(
         matching=sum(1 for c in chosen if c.candidate.offer_is_active),
         priced=sum(
@@ -213,6 +224,8 @@ def page(
         (c for c in chosen if c.candidate.total_rsd is not None),
         key=lambda c: c.candidate.offer_id,
     )
+    if sort_by is SortBy.PRICE:
+        listed.sort(key=lambda c: c.candidate.surcharges_unknown)
     key = _SORT_KEY[sort_by]
     listed.sort(key=lambda c: key(c.candidate), reverse=direction is SortDirection.DESC)
     listed.sort(key=lambda c: not c.candidate.offer_is_active)

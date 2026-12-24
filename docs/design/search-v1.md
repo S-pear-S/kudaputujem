@@ -65,7 +65,8 @@ u indeksu, umesto Kotlinovog kursa 1:1.
 
 * Cena je procena za poređenje. Tekst uz cenu: "Procena za N odraslih, konačnu cenu potvrđuje
   agencija."
-* Doplate nisu uračunate. Kad postoji obavezna doplata, piše "+ doplate".
+* Cena sadrži obavezne doplate koje agencija navodi ([cena-sa-doplatama-v1.md](cena-sa-doplatama-v1.md)).
+  "+ doplate" piše samo kad nekoj doplati nedostaje iznos ili kurs.
 * Solver ne popunjava sobu delimično. Nad fixture-ima **jedan odrasli nema cenu ni u jednom
   terminu**, a dvoje nemaju cenu u Neos Marmarasu (samo 1/3+1, 1/4 i 1/4+1). Takve ponude broji
   `unpricedOffers`. Cena se ne izmišlja.

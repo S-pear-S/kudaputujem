@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import OfferCard from '@/components/OfferCard';
-import { bus, offer } from './fixtures';
+import { UNKNOWN_SURCHARGE, bus, offer } from './fixtures';
 
 const OTHER_AGENCIES = 'Prevoz drugih agencija (kupuje se posebno)';
 const NO_TRANSPORT = 'Prevoz nije u ponudi, putujete samostalno';
@@ -106,7 +106,7 @@ describe('prevoz', () => {
 });
 
 it('obavezne doplate se vide uz cenu', () => {
-  const price = { ...offer().price, hasMandatorySurcharges: true };
+  const price = { ...offer().price, unknownSurcharges: [UNKNOWN_SURCHARGE] };
   render(<OfferCard offer={offer({ price })} transportMode="AGENCY" />);
   expect(screen.getByText('+ doplate')).toBeTruthy();
 });

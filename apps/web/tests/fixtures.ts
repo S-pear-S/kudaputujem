@@ -10,6 +10,24 @@ import type {
   TransportOption,
 } from '@/lib/types';
 
+/** Cena bez ijedne obavezne doplate. */
+const withoutSurcharges = (total: string) => ({
+  baseAmount: total,
+  surchargeItems: [],
+  unknownSurcharges: [],
+  inAdvanceAmount: total,
+  onSiteAmount: '0.00',
+  notStatedAmount: '0.00',
+});
+
+/** Doplata koja nije u ceni, jer joj agencija ne navodi iznos. */
+export const UNKNOWN_SURCHARGE = {
+  name: 'Putno osiguranje',
+  reason: 'NO_AMOUNT',
+  agencyAmount: null,
+  agencyCurrency: null,
+} as const;
+
 /** Izmišljena ponuda: smeštaj bez prevoza. Test menja samo ono što proverava. */
 export function offer(changes: Partial<OfferCard> = {}): OfferCard {
   return {
@@ -40,7 +58,7 @@ export function offer(changes: Partial<OfferCard> = {}): OfferCard {
       agencyCurrency: 'EUR',
       adults: 2,
       childAges: [],
-      hasMandatorySurcharges: false,
+      ...withoutSurcharges('400.00'),
       rooms: [],
     },
     clicks: 0,
@@ -74,7 +92,7 @@ export function bus(changes: Partial<TransportOption> = {}): TransportOption {
       agencyCurrency: 'EUR',
       adults: 2,
       childAges: [],
-      hasMandatorySurcharges: false,
+      ...withoutSurcharges('120.00'),
     },
     ...changes,
   };
@@ -86,6 +104,7 @@ export function results(changes: Partial<SearchResponse> = {}): SearchResponse {
   const data = changes.data ?? [offer()];
   return {
     exchangeRate: RATE,
+    surchargesInPrices: false,
     data,
     total: data.length,
     page: 1,
@@ -185,7 +204,7 @@ export function other(changes: Partial<OtherOffer> = {}): OtherOffer {
       agencyCurrency: 'EUR',
       adults: 2,
       childAges: [],
-      hasMandatorySurcharges: false,
+      ...withoutSurcharges('370.00'),
     },
     priceDifference: '-30.00',
     ...changes,
@@ -196,6 +215,7 @@ export function detail(changes: Partial<OfferDetail> = {}): OfferDetail {
   const { offerId, title, slug, url, lastSeenAt, agency, accommodation, destination } = offer();
   return {
     exchangeRate: RATE,
+    surchargesInPrices: false,
     offerId,
     title,
     slug,

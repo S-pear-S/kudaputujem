@@ -68,7 +68,8 @@ const OURS = new Set([
   ...['state', 'transportType', 'boardType', 'slot', 'pricingBasis', 'kind', 'unit', 'payable'],
   ...['startDate', 'endDate', 'lastSeenAt', 'currency', 'amount', 'originalAmount'],
   ...['totalAmount', 'perPersonAmount', 'priceDifference', 'url', 'agencyTotalAmount'],
-  ...['agencyCurrency', 'eurRsd', 'source', 'published'],
+  ...['agencyCurrency', 'eurRsd', 'source', 'published', 'reason', 'agencyAmount'],
+  ...['baseAmount', 'inAdvanceAmount', 'onSiteAmount', 'notStatedAmount'],
 ]);
 
 /** Isti podatak sa napadom u svakom tekstu, pa i u polju koje neko tek bude dodao. */

@@ -7,8 +7,10 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from travelcore.enums import PriceSlot, PricingBasis
+from travelcore.surcharges import Totals
 
 from travelapi.pricing.occupancy import OccupancySolver, Party, PriceOption, Solution
+from travelapi.pricing.surcharges import amounts
 from travelapi.search.party import Candidate, compress_ages, drop_replaced_by_transport
 
 _PER_PERSON = PricingBasis.PER_PERSON_PER_STAY
@@ -91,7 +93,8 @@ def _candidate(departure_id: int, *, transport: bool, total: str | None) -> Cand
     )
     if total is None:
         return candidate
-    return candidate.priced(Solution(Decimal(total), "EUR", []), Decimal(total))
+    price = amounts(Decimal(total), "EUR", Decimal(1), Totals())
+    return candidate.priced(Solution(Decimal(total), "EUR", []), price)
 
 
 def test_red_bez_prevoza_ostaje_kad_red_sa_prevozom_nema_cenu() -> None:

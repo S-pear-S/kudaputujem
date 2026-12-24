@@ -19,12 +19,13 @@ from ..errors import NotFoundError
 from ..pricing.display import Display, DisplayCurrency, display_for
 from ..pricing.exchange import Rate
 from ..pricing.occupancy import PriceOption
-from ..pricing.price_index import current_rate, plan
+from ..pricing.price_index import plan
+from ..pricing.surcharges import in_prices
 from ..search.models import AgencyOut, BasePriceOut, DepartureState, PartyParams, PriceOut
 from ..search.service import (
     DEPARTURE_STATE,
     FROM,
-    HAS_MANDATORY_SURCHARGES,
+    PRICE_COLUMNS,
     VISIBLE,
     WITHOUT_TRANSPORT,
     SolvedPrices,
@@ -36,7 +37,10 @@ from ..search.service import (
     price_fields,
     price_options,
     price_out,
+    rates_for,
+    shown_total,
     transport_options,
+    with_surcharges,
 )
 from .models import (
     ComparedDepartureOut,
@@ -69,11 +73,10 @@ _OFFER = f"""
 """
 
 _DEPARTURES = f"""
-    SELECT d.id AS departure_id, d.start_date, d.end_date, d.nights, d.transport_type,
+    SELECT o.id, d.id AS departure_id, d.start_date, d.end_date, d.nights, d.transport_type,
            COALESCE(d.board_type, o.board_type) AS board_type, d.departure_place_raw, st.state,
            NOT {WITHOUT_TRANSPORT} AS transport_included,
-           i.total_amount, i.total_rsd, i.currency, i.plan, s.child_age_on,
-           {HAS_MANDATORY_SURCHARGES.format(offer="o.id", departure="d.id")}
+           i.total_rsd, i.surcharges_unknown, {PRICE_COLUMNS}, i.plan, s.child_age_on
     FROM departure d
     JOIN offer o ON o.id = d.offer_id
     JOIN source s ON s.id = o.source_id
@@ -91,10 +94,9 @@ _OTHER_DEPARTURES = f"""
                d.id AS departure_id, d.start_date, d.end_date, d.nights, d.transport_type,
                COALESCE(d.board_type, o.board_type) AS board_type, d.departure_place_raw,
                NOT {WITHOUT_TRANSPORT} AS transport_included,
-               i.total_rsd, i.total_amount, i.currency,
+               i.total_rsd, i.surcharges_unknown, {PRICE_COLUMNS},
                abs(d.start_date - %(start_date)s) AS days_apart,
-               abs(d.nights - %(nights)s) AS nights_apart, s.child_age_on,
-               {HAS_MANDATORY_SURCHARGES.format(offer="o.id", departure="d.id")}
+               abs(d.nights - %(nights)s) AS nights_apart, s.child_age_on
         {FROM}
         WHERE {VISIBLE}
           AND o.accommodation_id = %(accommodation_id)s AND o.agency_id <> %(agency_id)s
@@ -106,9 +108,10 @@ _OTHER_DEPARTURES = f"""
 _OTHER_AGENCIES = f"""
     SELECT * FROM (
         SELECT DISTINCT ON (o.id) {_OTHER_DEPARTURES}
-        ORDER BY o.id, i.total_rsd IS NULL, days_apart, nights_apart, i.total_rsd, d.id
+        ORDER BY o.id, i.total_rsd IS NULL, days_apart, nights_apart, i.total_rsd,
+                 i.surcharges_unknown, d.id
     ) nearest
-    ORDER BY total_rsd IS NULL, days_apart, nights_apart, total_rsd, id
+    ORDER BY total_rsd IS NULL, days_apart, nights_apart, total_rsd, surcharges_unknown, id
 """
 
 
@@ -150,6 +153,7 @@ def get_offer(
         ):
             prices[row["departure_id"]].append(_room_price(row))
         surcharges = _surcharges(conn, offer_id, shown)
+        surcharges_in_prices = in_prices(conn)
         options = transport_options(
             conn,
             [
@@ -192,6 +196,7 @@ def get_offer(
     ]
     return OfferDetail(
         exchange_rate=exchange_rate_out(display),
+        surcharges_in_prices=surcharges_in_prices,
         **_summary_fields(offer, rows),
         clicks=offer["clicks"],
         description=offer["description"],
@@ -219,6 +224,7 @@ def compare(
             _read_compared(conn, offer_id, departure_id, party, today)
             for offer_id, departure_id in items
         ]
+        surcharges_in_prices = in_prices(conn)
     # Solver radi posle transakcije, pa veza ne čeka na njega (bezbednost-v2 A1).
     data = [
         ComparedItemOut(
@@ -230,6 +236,7 @@ def compare(
     ]
     return CompareResponse(
         exchange_rate=exchange_rate_out(display),
+        surcharges_in_prices=surcharges_in_prices,
         data=data,
         estimates_incomplete=budget.skipped,
     )
@@ -237,10 +244,10 @@ def compare(
 
 @dataclass
 class _PriceInputs:
-    """Sve što solveru treba iz baze: cene termina i kurs svake njihove valute."""
+    """Što solveru treba iz baze, a nije u redu: cene termina i kurs svake njihove valute."""
 
     options: dict[int, list[PriceOption]]
-    rates: dict[str, Rate | None]
+    rates: dict[str, Rate]
 
 
 @dataclass
@@ -318,7 +325,7 @@ def _shown_departures(
     today: date,
 ) -> list[db.Row]:
     """Termini ponude, još bez cene za sastav (`_priced_for`)."""
-    return conn.execute(
+    rows = conn.execute(
         _DEPARTURES,
         {
             "offer_id": offer["id"],
@@ -329,6 +336,7 @@ def _shown_departures(
             "is_current": offer["is_active"] and offer["is_fresh"],
         },
     ).fetchall()
+    return with_surcharges(conn, rows)
 
 
 def _read_inputs(
@@ -338,9 +346,7 @@ def _read_inputs(
     if not party.has_party:
         return _PriceInputs({}, {})
     options = price_options(conn, [row["departure_id"] for row in rows])
-    currencies = sorted({price.currency for prices in options.values() for price in prices})
-    rates = {currency: current_rate(conn, currency) for currency in currencies}
-    return _PriceInputs(options, rates)
+    return _PriceInputs(options, rates_for(conn, options, [row["surcharges"] for row in rows]))
 
 
 def _priced_for(
@@ -364,17 +370,25 @@ def _priced_for(
             budget.skipped = True
         else:
             found = party_price(
-                None, inputs.rates, prices, row["child_age_on"], party, row["nights"], solved
+                inputs.rates,
+                prices,
+                row["child_age_on"],
+                party,
+                row["nights"],
+                row["surcharges"],
+                solved,
             )
-        solution, total_rsd = found if found is not None else (None, None)
+        if found is None:
+            priced.append({**row, "total_amount": None, "total_rsd": None})
+            continue
+        solution, price = found
         priced.append(
             {
                 **row,
-                "total_amount": solution.total if solution else None,
-                "total_rsd": total_rsd,
-                "currency": solution.currency if solution else None,
-                "plan": plan(solution) if solution else None,
-                "child_pricing": solution.child_pricing if solution else None,
+                **vars(price),
+                "rooms_used": solution.room_count,
+                "plan": plan(solution),
+                "child_pricing": solution.child_pricing,
             }
         )
     return priced
@@ -453,8 +467,10 @@ def _other_departures(
         "max_staleness_hours": settings.search_max_staleness_hours,
     }
     if not party.has_party:
-        return _Others(conn.execute(_OTHER_AGENCIES, args).fetchall(), _PriceInputs({}, {}))
-    rows = conn.execute(f"SELECT {_OTHER_DEPARTURES}", args).fetchall()  # nosec B608  # konstanta
+        nearest = with_surcharges(conn, conn.execute(_OTHER_AGENCIES, args).fetchall())
+        return _Others(nearest, _PriceInputs({}, {}))
+    found = conn.execute(f"SELECT {_OTHER_DEPARTURES}", args).fetchall()  # nosec B608  # konstanta
+    rows = with_surcharges(conn, found)
     return _Others(rows, _read_inputs(conn, rows, party))
 
 
@@ -481,7 +497,8 @@ def _nearest_for_party(others: _Others, party: PartyParams, budget: _SolverBudge
 
     def rank(row: db.Row) -> tuple[Any, ...]:
         price = row["total_rsd"]
-        return (price is None, row["days_apart"], row["nights_apart"], price or 0)
+        distance = (row["days_apart"], row["nights_apart"])
+        return (price is None, *distance, price or 0, bool(row["surcharges_unknown"]))
 
     nearest: dict[int, db.Row] = {}
     for row in _priced_for(others.rows, others.inputs, party, budget):
@@ -525,10 +542,7 @@ def _other_offer(
             and compared["total_amount"] is not None
             and compared["currency"] == row["currency"]
         ):
-            shown = display.amount(
-                compared["total_amount"], compared["currency"], compared["total_rsd"]
-            )
-            difference = price.total_amount - shown
+            difference = price.total_amount - shown_total(compared, display)
     return OtherOfferOut(
         offer_id=row["id"],
         title=row["title"],

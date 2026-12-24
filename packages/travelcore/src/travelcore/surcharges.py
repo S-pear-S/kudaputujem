@@ -99,9 +99,13 @@ class Totals:
         parts = self.by_currency()
         parts[base_currency] = parts.get(base_currency, Decimal(0)) + base
         total = self._convert(parts, currency)
-        on_site = self._convert(self.by_currency(Payable.ON_SITE), currency)
-        not_stated = self._convert(self.by_currency(Payable.NOT_STATED), currency)
+        on_site = self.converted(Payable.ON_SITE, currency)
+        not_stated = self.converted(Payable.NOT_STATED, currency)
         return Price(total, total - on_site - not_stated, on_site, not_stated, currency)
+
+    def converted(self, payable: Payable, currency: str) -> Decimal:
+        """Poznate doplate koje se plaćaju na jednom mestu, u `currency`."""
+        return self._convert(self.by_currency(payable), currency)
 
     def _convert(self, parts: Mapping[str, Decimal], currency: str) -> Decimal:
         return _in_currency(parts, currency, self.rates).quantize(_CENTS, rounding=ROUND_HALF_UP)
@@ -159,6 +163,8 @@ def per_room(
 ) -> Decimal:
     """Poznate doplate za jednu sobu i ceo boravak, nezaokruženo: po njima solver bira sobe."""
     only = Applied(tuple(s for s in surcharges.surcharges if s.unit in _PER_ROOM))
+    if not only.surcharges:
+        return Decimal(0)
     sums = add_up(only, travellers=1, nights=nights, rooms=1, rates=rates)
     return _in_currency(sums.by_currency(), currency, rates)
 

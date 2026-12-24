@@ -13,7 +13,8 @@ from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
-from travelcore.enums import BoardType, ChildAgeOn, FxSource, TransportType
+from travelcore.enums import BoardType, ChildAgeOn, FxSource, Payable, TransportType
+from travelcore.surcharges import UnknownReason
 
 from ..config import settings
 from ..pricing.display import DisplayCurrency
@@ -231,14 +232,35 @@ class ExchangeRateOut(ApiOut):
     published: date
 
 
-class BasePriceOut(ApiOut):
-    """Procena za poređenje, u izabranoj valuti. Doplate nisu uračunate."""
+class SurchargeItemOut(ApiOut):
+    """Jedna obavezna doplata, za sve putnike i ceo boravak."""
 
+    name: str
+    payable: Payable
+    #: U izabranoj valuti.
+    amount: Decimal
+    agency_amount: Decimal
+    agency_currency: str
+
+
+class UnknownSurchargeOut(ApiOut):
+    name: str
+    reason: UnknownReason
+    #: Poznat samo kad nedostaje kurs, za sve putnike i ceo boravak.
+    agency_amount: Decimal | None
+    agency_currency: str | None
+
+
+class BasePriceOut(ApiOut):
+    """Procena za poređenje, u izabranoj valuti, sa obaveznim doplatama koje agencija navodi."""
+
+    #: Osnovna cena i poznate obavezne doplate, za sve putnike i ceo boravak. Po ovom iznosu se
+    #: ređa i filtrira.
     total_amount: Decimal
     per_person_amount: Decimal
     #: Izabrana valuta.
     currency: str
-    #: Ista procena u valuti agencije, kako je agencija piše.
+    #: Ista procena, dakle sa doplatama, u valuti agencije.
     agency_total_amount: Decimal
     agency_currency: str
     adults: int
@@ -252,7 +274,17 @@ class BasePriceOut(ApiOut):
     #: Uzrast kojim je računato svako dete kad je zadat samo broj dece (`children`), pa uzrast i
     #: dan uzrasta nisu poznati (`child_age_on` je tada `None`). `None` kad su uzrasti zadati.
     assumed_child_age: int | None = None
-    has_mandatory_surcharges: bool
+    #: Cena agencije bez doplata.
+    base_amount: Decimal
+    #: Doplate koje su u `total_amount`.
+    surcharge_items: list[SurchargeItemOut]
+    #: Obavezne doplate koje nisu u `total_amount`, ili nisu sigurno tačne.
+    unknown_surcharges: list[UnknownSurchargeOut]
+    #: Gde se šta plaća; tri iznosa uvek daju `total_amount`.
+    in_advance_amount: Decimal
+    on_site_amount: Decimal
+    #: Agencija ne kaže gde se plaća.
+    not_stated_amount: Decimal
 
 
 class PriceOut(BasePriceOut):
@@ -302,6 +334,8 @@ class RequestedAccommodationOut(ApiOut):
 
 class SearchResponse(ApiOut):
     exchange_rate: ExchangeRateOut
+    #: Da li neka ponuda na sajtu ima obaveznu doplatu. Dok je `False`, cene su bez doplata.
+    surcharges_in_prices: bool
     #: Traženo mesto, da forma dobije ime bez još jednog zahteva. `None` bez mesta.
     destination: DestinationOut | None
     #: Traženi smeštaj, iz istog razloga.

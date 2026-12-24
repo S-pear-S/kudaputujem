@@ -128,6 +128,7 @@ def test_vila_penny_za_dvoje(client: TestClient) -> None:
     assert (destination["slug"], destination["nameSr"]) == ("hanioti", "Hanioti")
     assert body == {
         "accommodation": None,
+        "surchargesInPrices": False,
         "total": 1,
         "page": 1,
         "pageSize": 20,
@@ -150,7 +151,12 @@ def test_vila_penny_za_dvoje(client: TestClient) -> None:
         "childAgeOn": None,
         "assumedChildAge": None,
         "rooms": [{"roomCode": "1/2-std", "roomName": "1/2 STD", "count": 1}],
-        "hasMandatorySurcharges": False,
+        "baseAmount": "340.00",
+        "surchargeItems": [],
+        "unknownSurcharges": [],
+        "inAdvanceAmount": "340.00",
+        "onSiteAmount": "0.00",
+        "notStatedAmount": "0.00",
     }
     assert card["title"] == PENNY
     assert card["url"] == "https://www.oktopod.rs/sr/putovanje/vila-penny-hanioti/8339"
@@ -175,7 +181,7 @@ def test_bez_cene_za_jednog_odraslog_ponude_se_samo_broje(client: TestClient) ->
 def test_obavezna_doplata_se_oznacava(client: TestClient) -> None:
     def flag() -> bool:
         (card,) = _search(client, destinationSlug="hanioti")["data"]
-        return bool(card["price"]["hasMandatorySurcharges"])
+        return bool(card["price"]["unknownSurcharges"])
 
     with _db() as conn:
         conn.execute(
@@ -653,7 +659,12 @@ def test_prevoz_druge_agencije_za_dete_je_jos_jedno_sediste(
             "childPricing": "AS_ADULT",
             "childAgeOn": None,
             "assumedChildAge": None,
-            "hasMandatorySurcharges": False,
+            "baseAmount": "180.00",
+            "surchargeItems": [],
+            "unknownSurcharges": [],
+            "inAdvanceAmount": "180.00",
+            "onSiteAmount": "0.00",
+            "notStatedAmount": "0.00",
         }
 
 
@@ -746,7 +757,12 @@ def test_prevoz_druge_agencije_uz_smestaj(client: TestClient, without_ridos_bus:
         "childPricing": None,
         "childAgeOn": None,
         "assumedChildAge": None,
-        "hasMandatorySurcharges": False,
+        "baseAmount": "240.00",
+        "surchargeItems": [],
+        "unknownSurcharges": [],
+        "inAdvanceAmount": "240.00",
+        "onSiteAmount": "0.00",
+        "notStatedAmount": "0.00",
     }
 
 

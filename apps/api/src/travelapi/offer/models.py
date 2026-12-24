@@ -169,6 +169,8 @@ class OfferSummaryOut(ApiOut):
 
 class OfferDetail(OfferSummaryOut):
     exchange_rate: ExchangeRateOut
+    #: Kao u pretrazi (`SearchResponse`).
+    surcharges_in_prices: bool
     #: Odlasci na sajt agencije u poslednjih 30 dana.
     clicks: int
     description: str | None
@@ -201,6 +203,7 @@ class ComparedItemOut(ApiOut):
 
 class CompareResponse(ApiOut):
     exchange_rate: ExchangeRateOut
+    surcharges_in_prices: bool
     #: Istim redom kao u zahtevu.
     data: list[ComparedItemOut]
     #: Kao `OfferDetail.estimates_incomplete`.

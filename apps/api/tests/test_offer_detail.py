@@ -251,14 +251,15 @@ def test_procena_je_ista_kao_u_pretrazi(client: TestClient) -> None:
         _departure(_SECOND, prices=[]),
     )
     params = {"destinationSlug": "hanioti", "dateFrom": "2097-01-01", "dateTo": "2097-12-31"}
-    for adults, total in ((2, "200.00"), (4, "400.00")):
+    for adults, total in ((2, "202.00"), (4, "404.00")):
         response = client.get("/api/search", params={**params, "adults": adults})
         (card,) = response.json()["data"]
         assert card["slug"] == "probni-detalji-hanioti"
         first, second = _get(client, offer_id, adults=adults)["departures"]
         assert first["estimate"] == card["price"]
         assert first["estimate"]["totalAmount"] == total
-        assert first["estimate"]["hasMandatorySurcharges"] is True
+        assert first["estimate"]["onSiteAmount"] == "0.00"
+        assert [i["name"] for i in first["estimate"]["surchargeItems"]] == ["Taksa"]
         assert second["estimate"] is None  # termin bez cene ostaje vidljiv, bez izmišljene cene
 
 

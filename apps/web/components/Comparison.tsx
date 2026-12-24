@@ -42,7 +42,15 @@ const ROWS: [string, (offer: Shown) => React.ReactNode][] = [
 
 const CELL = 'py-3 pr-4 text-left align-top font-normal';
 
-export default function Comparison({ items, party }: { items: ComparedItem[]; party: Party }) {
+export default function Comparison({
+  items,
+  party,
+  surchargesInPrices,
+}: {
+  items: ComparedItem[];
+  party: Party;
+  surchargesInPrices: boolean;
+}) {
   const { adults } = party;
   const shown = items.flatMap(({ offer }) => (offer && isShown(offer) ? [offer] : []));
   const different = differences(shown);
@@ -50,8 +58,8 @@ export default function Comparison({ items, party }: { items: ComparedItem[]; pa
   return (
     <>
       <p className="text-sm text-slate-600 mb-4">
-        Procena za {partyText(adults, party.children)}, bez doplata. Konačnu cenu potvrđuje
-        agencija.
+        Procena za {partyText(adults, party.children)}
+        {!surchargesInPrices && ', bez doplata'}. Konačnu cenu potvrđuje agencija.
         {shown.length > 1 && (
           <span className="block">
             {different.length > 0
@@ -168,7 +176,7 @@ function TotalPrice({ departure: { estimate, state } }: Shown) {
       <span className="text-lg font-bold text-slate-900">
         {formatPrice(estimate.totalAmount, estimate.currency)}
       </span>
-      {estimate.hasMandatorySurcharges && ' + doplate'}
+      {estimate.unknownSurcharges.length > 0 && ' + doplate'}
       <PriceNotes price={estimate} />
     </>
   );
@@ -229,7 +237,7 @@ function differences(offers: Shown[]): string[] {
     ['termin', termOf],
     ['usluga', (d) => d.boardType],
     ['prevoz', (d) => d.transportIncluded && d.transportType],
-    ['obavezne doplate', (d) => d.estimate?.hasMandatorySurcharges],
+    ['obavezne doplate', (d) => d.estimate && d.estimate.unknownSurcharges.length > 0],
     ['valuta', (d) => d.estimate?.currency],
   ];
   return aspects

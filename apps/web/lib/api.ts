@@ -208,7 +208,13 @@ export async function fetchSitemap(): Promise<Sitemap> {
 }
 
 export type CompareOutcome =
-  | { ok: true; items: ComparedItem[]; exchangeRate: ExchangeRate; estimatesIncomplete: boolean }
+  | {
+      ok: true;
+      items: ComparedItem[];
+      exchangeRate: ExchangeRate;
+      surchargesInPrices: boolean;
+      estimatesIncomplete: boolean;
+    }
   | { ok: false };
 
 /** `ids` su oznake iz `lib/compare.ts`, najviše četiri. Jedan zahtev za sve ponude. */
@@ -232,12 +238,14 @@ export async function fetchComparison(
     const body = (await res.json()) as {
       data: ComparedItem[];
       exchangeRate: ExchangeRate;
+      surchargesInPrices: boolean;
       estimatesIncomplete?: boolean;
     };
     return {
       ok: true,
       items: body.data,
       exchangeRate: body.exchangeRate,
+      surchargesInPrices: body.surchargesInPrices,
       estimatesIncomplete: body.estimatesIncomplete === true,
     };
   } catch (err) {

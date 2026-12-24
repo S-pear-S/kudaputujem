@@ -81,7 +81,10 @@ export default async function PretragaPage({ searchParams }: PageProps) {
       </div>
 
       {/* Stoji i uz prazan rezultat i grešku, da filter može da se ukloni */}
-      <ResultControls params={params} />
+      <ResultControls
+        params={params}
+        withoutSurcharges={outcome.ok && !outcome.result.surchargesInPrices}
+      />
 
       {outcome.ok && <JsonLd data={searchData(outcome.result, canonicalPath(params))} />}
       {outcome.ok ? (
@@ -180,7 +183,7 @@ function Results({
 
       <p className="mt-8 text-xs text-slate-500 text-center">
         Prikazane su ponude viđene na sajtovima agencija u poslednjih 96 sati, a istekle i popunjene
-        su označene. Doplate nisu uračunate u cenu.
+        su označene.{!result.surchargesInPrices && ' Doplate nisu uračunate u cenu.'}
       </p>
       <div className="mt-2 text-center">
         <RateNote rate={result.exchangeRate} />

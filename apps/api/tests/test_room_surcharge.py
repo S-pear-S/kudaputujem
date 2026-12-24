@@ -8,7 +8,17 @@ from __future__ import annotations
 from decimal import Decimal
 
 import pytest
-from travelcore.enums import ChildAgeOn, FxSource, PriceSlot, PricingBasis
+from travelcore.enums import (
+    ChildAgeOn,
+    FxSource,
+    Payable,
+    PriceSlot,
+    PricingBasis,
+    SurchargeKind,
+    SurchargeUnit,
+)
+from travelcore.models import SurchargeIn
+from travelcore.surcharges import Applied
 
 from travelapi.pricing.exchange import Rate
 from travelapi.pricing.occupancy import OccupancySolver, Party, PriceOption
@@ -67,15 +77,24 @@ def test_negativna_doplata_je_greska() -> None:
 
 
 def test_doplata_po_sobi_stize_do_izbora_soba_i_u_pretrazi() -> None:
-    rates: dict[str, Rate | None] = {"EUR": Rate(Decimal(100), None, FxSource.FALLBACK)}
+    rates = {"EUR": Rate(Decimal(100), None, FxSource.FALLBACK)}
     params = PartyParams.model_validate({"adults": 4})
     kept: service.SolvedPrices = {}
 
     def rooms(tax: Decimal, solved: service.SolvedPrices | None = kept) -> int:
+        surcharge = SurchargeIn(
+            name="Taksa",
+            kind=SurchargeKind.MANDATORY,
+            unit=SurchargeUnit.PER_UNIT,
+            payable=Payable.ON_SITE,
+            amount=tax,
+            currency="EUR",
+        )
         found = service.party_price(
-            None, rates, _PRICES, ChildAgeOn.DEPARTURE, params, 10, solved, tax
+            rates, _PRICES, ChildAgeOn.DEPARTURE, params, 10, Applied((surcharge,)), solved
         )
         assert found is not None
+        assert found[1].surcharge_amount == tax * found[0].room_count
         return found[0].room_count
 
     assert [rooms(Decimal(0)), rooms(_TAX), rooms(Decimal(0))] == [2, 1, 2]

@@ -39,7 +39,7 @@ function TransportRow({ option }: { option: TransportOption }) {
           {price ? (
             <>
               {formatPrice(price.totalAmount, price.currency)}
-              {price.hasMandatorySurcharges && ' + doplate'}
+              {price.unknownSurcharges.length > 0 && ' + doplate'}
             </>
           ) : (
             'cena na upit'

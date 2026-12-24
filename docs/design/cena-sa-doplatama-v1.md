@@ -1,6 +1,6 @@
 # Cena sa obaveznim doplatama
 
-Status: predlog, čeka potvrdu. Nema koda ni migracije. Odluka vlasnika 24.12.2026: istaknuta cena sadrži i obavezne doplate. Menja „Doplate nisu uračunate“ iz
+Status: izrada 1 do 7 i 10 su urađene (V31 do V34). Novi tekstovi na sajtu (izrada 8 i 9) čekaju vlasnika. Odluka vlasnika 24.12.2026: istaknuta cena sadrži i obavezne doplate. Menja „Doplate nisu uračunate“ iz
 [search-v1.md](search-v1.md), odeljak 3.
 
 ## 1. Šta danas imamo
@@ -79,6 +79,7 @@ Izmereno 24.12.2026. nad izmišljenim skupom, 20 izvora, 84.000 termina, doplata
 
 * `surcharge_amount`: poznate doplate u valuti ponude;
 * `surcharge_other`: poznate doplate u drugim valutama, po valuti; skoro uvek prazno;
+* `surcharge_other_rsd`: njihov zbir u dinarima, da baza može da proveri `total_rsd`;
 * `surcharges_unknown`: da li postoji nepoznata.
 
 `total_amount` ostaje osnovna cena, a **`total_rsd` i `per_person_rsd` postaju iznosi sa doplatama**. Po `total_rsd` već rade redosled, filter, predlozi i izbor termina, pa se svi menjaju
@@ -111,6 +112,9 @@ zajedno. Stavke razlaganja se čitaju samo za prikazane redove. Pretraga sa deco
 
 Bez izmene ostaju „Obavezne doplate“ i „Opcione doplate“ kao naslovi, „Nisu navedene“ i opis strane u `poredi/page.tsx`. Menjaju se i opis u šemi API-ja („Doplate nisu uračunate“), search-v1,
 `analitika-v1.md` 3.1 i ADR 0006. Oznaka „Razlikuje se: doplate“ ostaje samo za nepoznate.
+
+**Dok novi tekstovi ne stignu**, API uz svaki odgovor javlja `surchargesInPrices`: da li ijedna ponuda na sajtu ima obaveznu doplatu. Tvrdnje iz kolone „Danas“ stoje samo dok nema nijedne, a „+ doplate“
+samo uz cenu kojoj nešto nedostaje.
 
 ## 7. Izrada, zadaci od oko pola sata
 

@@ -7,9 +7,11 @@ skup dva puta, jednom za zbir, jednom za stranu.
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
 from datetime import date
 from typing import Any
 
+import psycopg
 import pytest
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
@@ -31,7 +33,7 @@ _OLD_SHOWN = f"""
                d.transport_type, COALESCE(d.board_type, o.board_type) AS board_type,
                d.departure_place_raw,
                NOT {service.WITHOUT_TRANSPORT} AS transport_included,
-               i.total_rsd, i.total_amount, i.currency, i.plan, st.state,
+               i.total_rsd, {service.PRICE_COLUMNS}, i.surcharges_unknown, i.plan, st.state,
                bool_or(st.state = 'ACTIVE') OVER (PARTITION BY o.id) AS offer_is_active
         {service.FROM} {service.DEPARTURE_STATE} WHERE {{where}}
     ), candidate AS (
@@ -97,9 +99,6 @@ def _old_search(params: SearchParams) -> tuple[dict[str, Any], list[dict[str, An
                    acc.name AS accommodation_name, acc.stars,
                    dest.name_sr AS destination_name, dest.slug AS destination_slug,
                    dest.country_code,
-                   {service.HAS_MANDATORY_SURCHARGES.format(
-                       offer="page.id", departure="page.departure_id"
-                   )},
                    {CLICKS.format(offer="page.id")}
             FROM page
             LEFT JOIN accommodation acc ON acc.id = page.accommodation_id
@@ -112,7 +111,7 @@ def _old_search(params: SearchParams) -> tuple[dict[str, Any], list[dict[str, An
                 "offset": (params.page - 1) * params.page_size,
             },
         ).fetchall()
-    return counts, rows
+        return counts, service.with_surcharges(conn, rows)
 
 
 # Malo hotela, datuma i iznosa, da se često sretnu isti hotel sa prevozom i bez njega, i iste cene.
@@ -229,15 +228,70 @@ _PRICES = """
     WHERE o.external_id LIKE 'isto-%' AND i.pax = 1;
 
     UPDATE departure_price_index i
-    SET plan = jsonb_build_array(
+    SET rooms_used = i.pax, plan = jsonb_build_array(
         jsonb_build_object('room_code', 'jednokrevetna', 'room_name', NULL, 'count', i.pax)
     )
     FROM offer o WHERE o.id = i.offer_id AND o.external_id LIKE 'isto-%';
 """
 
 
+# Svaka jedinica, tri valute od kojih je jedna bez kursa, i doplate bez iznosa, na ponudi i na
+# terminu. Oko pola ponuda nema nijednu.
+_SURCHARGES = """
+    INSERT INTO surcharge (offer_id, departure_id, code, name, kind, unit, amount, currency,
+                           payable)
+    SELECT o.id, CASE WHEN random() < 0.3 THEN d.id END,
+           (ARRAY['TOURIST_TAX', 'FUEL', 'OTHER'])[1 + floor(random() * 3)::int], 'Doplata ' || n,
+           CASE WHEN random() < 0.8 THEN 'MANDATORY' ELSE 'OPTIONAL' END,
+           (ARRAY['PER_PERSON', 'PER_PERSON_PER_NIGHT', 'PER_UNIT', 'PER_UNIT_PER_NIGHT',
+                  'PER_BOOKING'])[1 + floor(random() * 5)::int],
+           CASE WHEN random() < 0.9 THEN 1 + floor(random() * 3) END,
+           (ARRAY['EUR', 'EUR', 'USD', 'TND'])[1 + floor(random() * 4)::int],
+           (ARRAY['IN_ADVANCE', 'ON_SITE', 'NOT_STATED'])[1 + floor(random() * 3)::int]
+    FROM offer o
+    CROSS JOIN generate_series(1, 2) n
+    CROSS JOIN LATERAL (SELECT id FROM departure WHERE offer_id = o.id ORDER BY id LIMIT 1) d
+    WHERE o.external_id LIKE 'isto-%' AND o.id % 2 = 0;
+"""
+
+
+@pytest.fixture
+def usd_rate() -> Iterator[None]:
+    with psycopg.connect(DATABASE_URL or "") as conn:
+        conn.execute(
+            "INSERT INTO exchange_rate (rate_date, currency, rate_rsd)"
+            " VALUES ('2026-12-18', 'USD', 100.123456)"
+        )
+    yield
+    with psycopg.connect(DATABASE_URL or "") as conn:
+        conn.execute("DELETE FROM exchange_rate")
+
+
+def _add_surcharges() -> None:
+    from travelapi import db
+    from travelapi.pricing.price_index import rebuild_offer
+
+    with db.transaction() as conn:
+        conn.execute(_SURCHARGES)
+        for row in conn.execute("SELECT id FROM offer WHERE external_id LIKE 'isto-%'").fetchall():
+            rebuild_offer(conn, row["id"])
+        found = conn.execute(
+            """
+            SELECT count(*) FILTER (WHERE surcharge_amount > 0) AS same,
+                   count(*) FILTER (WHERE surcharge_other_rsd > 0) AS other,
+                   count(*) FILTER (WHERE surcharges_unknown) AS unknown
+            FROM departure_price_index
+            """
+        ).fetchone()
+    assert found is not None and min(found.values()) > 50, found
+
+
 @pytest.mark.database_owner
-def test_put_sa_solverom_daje_isto_sto_i_indeks(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.usefixtures("usd_rate")
+@pytest.mark.parametrize("with_surcharges", [False, True], ids=["bez-doplata", "sa-doplatama"])
+def test_put_sa_solverom_daje_isto_sto_i_indeks(
+    monkeypatch: pytest.MonkeyPatch, with_surcharges: bool
+) -> None:
     """Pretraga sa decom prepisuje korake SQL-a u Python-u (search-v2.md, odeljak 4). Za odrasle
     oba puta moraju da daju isti odgovor: isti zbir, iste ponude, termine, cene i redosled."""
     from travelapi import db
@@ -245,6 +299,8 @@ def test_put_sa_solverom_daje_isto_sto_i_indeks(monkeypatch: pytest.MonkeyPatch)
     with db.transaction() as conn:
         conn.execute(_RANDOM_SET)
         conn.execute(_PRICES)
+    if with_surcharges:
+        _add_surcharges()
 
     compared = 0
     for raw in _PARAMS:

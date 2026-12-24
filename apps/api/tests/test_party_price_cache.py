@@ -11,7 +11,17 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
-from travelcore.enums import ChildAgeOn, FxSource, PriceSlot, PricingBasis
+from travelcore.enums import (
+    ChildAgeOn,
+    FxSource,
+    Payable,
+    PriceSlot,
+    PricingBasis,
+    SurchargeKind,
+    SurchargeUnit,
+)
+from travelcore.models import SurchargeIn
+from travelcore.surcharges import Applied
 
 from travelapi.pricing.exchange import Rate
 from travelapi.pricing.occupancy import Party, PriceOption
@@ -48,9 +58,7 @@ _PRICES = [
     ),
 ]
 _NONE = Decimal(0)
-#: Kurs je vec u `_RATES`, pa se baza ne cita.
-_NO_CONN: Any = None
-_RATES: dict[str, Rate | None] = {"EUR": Rate(Decimal("117"), None, FxSource.FALLBACK)}
+_RATES = {"EUR": Rate(Decimal("117"), None, FxSource.FALLBACK)}
 
 _CHANGED: dict[str, Any] = {
     "room_code": "1/3",
@@ -99,6 +107,18 @@ def test_sastav_nocenja_i_redosled_menjaju_kljuc(
     assert service._solve_key(prices, who, nights, _NONE) != base
 
 
+def _room_tax(amount: int) -> Applied:
+    tax = SurchargeIn(
+        name="Taksa",
+        kind=SurchargeKind.MANDATORY,
+        unit=SurchargeUnit.PER_UNIT,
+        payable=Payable.ON_SITE,
+        amount=Decimal(amount),
+        currency="EUR",
+    )
+    return Applied((tax,))
+
+
 def test_isti_ulaz_racuna_se_jednom_i_daje_isto_resenje(monkeypatch: pytest.MonkeyPatch) -> None:
     calls = []
     solve = service._solver.solve
@@ -113,7 +133,7 @@ def test_isti_ulaz_racuna_se_jednom_i_daje_isto_resenje(monkeypatch: pytest.Monk
 
     def price(prices: list[PriceOption], nights: int = 7, tax: int = 0) -> Any:
         return service.party_price(
-            _NO_CONN, _RATES, prices, ChildAgeOn.DEPARTURE, params, nights, solved, Decimal(tax)
+            _RATES, prices, ChildAgeOn.DEPARTURE, params, nights, _room_tax(tax), solved
         )
 
     first = price(_PRICES)
@@ -126,5 +146,8 @@ def test_isti_ulaz_racuna_se_jednom_i_daje_isto_resenje(monkeypatch: pytest.Monk
     price(_PRICES, tax=10)  # ista cena, ali doplata po sobi moze da promeni sobe
     assert len(calls) == 3
     # bez keša svaki poziv računa
-    assert service.party_price(_NO_CONN, _RATES, _PRICES, ChildAgeOn.DEPARTURE, params, 7) == first
+    without = service.party_price(
+        _RATES, _PRICES, ChildAgeOn.DEPARTURE, params, 7, _room_tax(0)
+    )
+    assert without == first
     assert len(calls) == 4
