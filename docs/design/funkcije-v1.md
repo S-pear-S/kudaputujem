@@ -35,6 +35,7 @@ prikazuje, a praznina se nikad ne tumači kao "nije uključeno".
 
 **Odluke:**
 * Slike: verdikt za oba uključena izvora (V7) kaže da se njihove slike ne preuzimaju i ne prikazuju. Stranica je zato bez slika.
+* Slike iz dozvoljenih izvora i mapa su kasnija funkcija ([0006], tačka 38); predlog je u [slike-v1](slike-v1.md).
 * A3: dok traje rok iz 1.1, strana se prikazuje sa oznakom "Isteklo" ili "Popunjena". Posle roka piše "Ova ponuda više nije na sajtu agencije".
   Uz oznaku stoji i poslednja cena, jasno označena; posle roka cene nema. Popunjena, i svaka kojoj je rok prošao, imaju link na pretragu istog odredišta. Istekla nema link ni ka agenciji ni ka novoj pretrazi (odluka vlasnika 24.12.2026).
 * Ponuda koju nismo videli duže od 96 sati, a ne znamo da je nestala: piše da su podaci zastareli, bez cene. Isključen izvor ili agencija: 404.

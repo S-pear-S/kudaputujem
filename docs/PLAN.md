@@ -87,7 +87,8 @@ Posle toga sledi **objava** (odluka vlasnika, `docs/decisions/0006-odluke-prikaz
 
 ### Kasnije, ne sada
 Avio ponude (kad postoji izvor), provera cene uzivo za otvorenu ponudu, lead forma (samo ako
-projekat postane velik), drugi trzisni regioni.
+projekat postane velik), drugi trzisni regioni, slike mesta i smestaja i mapa
+(`docs/design/slike-v1.md`).
 
 ## 3. Kako radimo
 

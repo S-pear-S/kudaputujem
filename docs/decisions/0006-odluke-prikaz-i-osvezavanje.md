@@ -153,6 +153,12 @@ Odgovori na pitanja iz `docs/design/brzina-v1.md`, odeljak 10.
     * **Istaknuta cena sadrzi i obavezne doplate.** Menja pravilo "Doplate nisu uracunate" (search-v1, odeljak 3). Dizajn:
       `docs/design/cena-sa-doplatama-v1.md`; razlaganje i cena po nocenju su samo u detaljima, a u listi je sto manje teksta.
 
+## Slike i mapa, 24.12.2026
+
+38. **Slike smestaja i mesta i mapa su kasnija funkcija, ne sada** (ZADATAK 149). Slike sa sajtova agencija se i dalje ne preuzimaju i ne prikazuju.
+    Predlog odakle slike smeju da dodju, kako se pregledaju i uklanjaju, i koja polja mapa trazi: `docs/design/slike-v1.md`. Taj predlog
+    vlasnik jos nije prihvatio.
+
 ## Prihvaceno po predlogu
 
 Ostali predlozi iz tabela odluka u ta tri dokumenta, medju njima:
