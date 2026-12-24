@@ -50,8 +50,10 @@ export default function OfferDetails({
   const notice = NOTICE[offer.state];
   const hasDetails = offer.state !== 'GONE' && offer.state !== 'STALE';
   const comparison = offer.sameAccommodation;
+  // Dugme na vrhu: izabrani termin ako nije istekao, pa prvi aktivan, pa popunjen.
   const linked =
-    offer.departures.find((d) => String(d.departureId) === selectedId) ??
+    offer.departures.find((d) => String(d.departureId) === selectedId && d.state !== 'EXPIRED') ??
+    offer.departures.find((d) => d.state === 'ACTIVE') ??
     offer.departures.find((d) => d.state !== 'EXPIRED') ??
     offer.departures[0];
   const compared = offer.departures.find((d) => d.departureId === comparison?.departureId);

@@ -57,9 +57,9 @@ it('istekao termin aktivne ponude nema link, a dugme na vrhu vodi na važeći', 
   expect(within(old).getByText('Isteklo')).toBeTruthy();
 });
 
-it('kad je izabran baš istekao termin, dugmeta na vrhu nema', async () => {
+it('kad je izabran baš istekao termin, dugme na vrhu vodi na prvi aktivan (ZADATAK 154)', async () => {
   await openDetails(detail({ departures: [expired(9), departure()] }), '9');
-  expect(toAgency()).toEqual(go(10));
+  expect(toAgency()).toEqual(go(10, 10));
 });
 
 it('isti smeštaj uz istekao termin i dalje vodi na važeće ponude drugih', async () => {

@@ -213,6 +213,22 @@ describe('izabrani termin', () => {
     expect(link.getAttribute('href')).toBe(`http://localhost:8080/go/${id}`);
   });
 
+  it.each([
+    ['izabran aktivan', '12', ['EXPIRED', 'SOLD_OUT', 'ACTIVE', 'ACTIVE'], 12],
+    ['izabran popunjen', '11', ['EXPIRED', 'SOLD_OUT', 'ACTIVE', 'ACTIVE'], 11],
+    ['izabran istekao: prvi aktivan, a ne popunjen pre njega', '10', ['EXPIRED', 'SOLD_OUT', 'ACTIVE', 'ACTIVE'], 12],
+    ['nijedan izabran: prvi aktivan, a ne popunjen pre njega', undefined, ['EXPIRED', 'SOLD_OUT', 'ACTIVE', 'ACTIVE'], 12],
+    ['izabran istekao, aktivnog nema: popunjen', '10', ['EXPIRED', 'SOLD_OUT'], 11],
+    ['nijedan izabran, aktivnog nema: popunjen', undefined, ['EXPIRED', 'SOLD_OUT'], 11],
+    ['svi istekli: nema dugmeta', '10', ['EXPIRED', 'EXPIRED'], null],
+  ] as const)('dugme na vrhu, %s (ZADATAK 154)', async (_, departureId, states, id) => {
+    const departures = states.map((state, i) => departure({ departureId: 10 + i, state }));
+    const state = states.find((s) => s === 'ACTIVE') ?? states.find((s) => s === 'SOLD_OUT') ?? 'EXPIRED';
+    await open(detail({ state, departures }), { departureId });
+    const link = screen.queryByRole('link', { name: 'Na sajt: Prva agencija' });
+    expect(link?.getAttribute('href') ?? null).toBe(id && `http://localhost:8080/go/${id}`);
+  });
+
   it.each([undefined, '99', 'x', '', ['10', '11']])('departureId=%s: nema oznake', async (id) => {
     await open(two(), { departureId: id });
     expect(marked()).toEqual([]);
