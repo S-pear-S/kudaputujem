@@ -22,6 +22,9 @@ build/
 .env.local
 *.local
 
+# Podaci van baze (docs/PODACI.md)
+/podaci/
+
 # Skreper keš i snapshotovi
 apps/scrapers/.cache/
 apps/scrapers/.playwright/

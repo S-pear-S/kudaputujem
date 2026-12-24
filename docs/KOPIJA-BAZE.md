@@ -20,7 +20,8 @@ Izlaz različit od 0 znači da nešto ne valja, i tada se **nijedna stara kopija
 kad je neka tabela, koja je u prethodnoj kopiji imala redove, sada prazna: nova kopija se sačuva, ali
 je možda kopija kvara. Uzrok treba naći istog dana, jer se sutra poredi sa ovom kopijom.
 
-Folder sa kopijama je van repoa.
+Folder za kopije je `kopije` u korenu za podatke: `podaci/kopije` na ovom računaru, `/srv/kudaputujem/podaci/kopije` na serveru
+(`docs/PODACI.md`). Nije u gitu. Ranije kopije ostaju gde su.
 
 ## Probno vraćanje
 

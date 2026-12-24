@@ -88,7 +88,7 @@ Provera posle postavljanja: sa dva razlicita prikljucka otvoriti sajt i pogledat
 ## 4. Nova verzija
 
 ```sh
-python scripts/backup.py dump "$(dc ps -q db)" /var/backups/kudaputujem     # docs/KOPIJA-BAZE.md
+python scripts/backup.py dump "$(dc ps -q db)" /srv/kudaputujem/podaci/kopije     # docs/PODACI.md, docs/KOPIJA-BAZE.md
 git pull
 dc --profile owner --profile scraper build
 dc run --rm owner                     # nove migracije, pre novog API-ja
