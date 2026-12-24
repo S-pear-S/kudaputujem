@@ -37,7 +37,14 @@ def _execute(query: str, **args: Any) -> list[dict[str, Any]]:
 
 
 def _age_on(slug: str, on: str) -> None:
-    _execute("UPDATE source SET child_age_on = %(on)s WHERE slug = %(slug)s", on=on, slug=slug)
+    verdict = "NOT_STATED" if on == "DEPARTURE" else "STATED"
+    _execute(
+        "UPDATE source SET child_age_on = %(on)s, child_age_verdict = %(verdict)s"
+        " WHERE slug = %(slug)s",
+        on=on,
+        verdict=verdict,
+        slug=slug,
+    )
 
 
 @pytest.fixture

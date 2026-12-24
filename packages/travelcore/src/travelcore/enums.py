@@ -84,6 +84,14 @@ class ChildAgeOn(StrEnum):
     RETURN = "RETURN"        # dan povratka: dete može napuniti godine tokom boravka
 
 
+class ChildAgeVerdict(StrEnum):
+    """Da li izvor navodi pravilo za uzrast deteta (`source.child_age_verdict`, CHECK u V35)."""
+
+    UNKNOWN = "UNKNOWN"        # nije gledano; podrazumevano, izvor ne može da se uključi
+    STATED = "STATED"          # prepisano u `child_age_upper` i `child_age_on`
+    NOT_STATED = "NOT_STATED"  # sajt ne navodi: ostaju podrazumevane vrednosti
+
+
 class SurchargeCode(StrEnum):
     TOURIST_TAX = "TOURIST_TAX"          # boravišna taksa
     INSURANCE = "INSURANCE"              # putno osiguranje

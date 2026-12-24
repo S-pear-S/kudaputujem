@@ -1,4 +1,5 @@
 """V5: baza ne dozvoljava uključen izvor bez proverene dozvole. V7: verdikti dva izvora.
+V35: ni bez upisanog pravila za uzrast deteta i najmanjeg broja ponuda.
 
 Svaki test radi u transakciji koja se na kraju poništava, pa u bazi ne ostaje ništa.
 """
@@ -13,7 +14,7 @@ from typing import Any
 import psycopg
 import pytest
 from psycopg import sql
-from travelcore.enums import AcquisitionMode, RobotsVerdict, TosVerdict
+from travelcore.enums import AcquisitionMode, ChildAgeVerdict, RobotsVerdict, TosVerdict
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
 pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="nema DATABASE_URL")
@@ -26,7 +27,11 @@ _FULL_PERMISSION: dict[str, Any] = {
     "tos_checked_at": _NOW,
     "robots_verdict": "ALLOW_NO_ROBOTS",
     "robots_checked_at": _NOW,
+    "child_age_verdict": "NOT_STATED",
+    "child_age_checked_at": _NOW,
+    "expected_min_items": 5,
 }
+_RULES_CHECK = "ck_source_enabled_requires_rules"
 
 
 @pytest.fixture
@@ -100,9 +105,53 @@ def test_enabled_with_full_permission_is_accepted(
 
 
 def test_enabled_feed_does_not_need_robots_verdict(conn: psycopg.Connection[Any]) -> None:
-    assert _insert_source(
-        conn, is_enabled=True, acquisition_mode="FEED", tos_verdict="ALLOW", tos_checked_at=_NOW
-    )
+    without_robots = {"robots_verdict": "UNKNOWN", "robots_checked_at": None}
+    feed = {**_FULL_PERMISSION, **without_robots, "acquisition_mode": "FEED"}
+    assert _insert_source(conn, **feed)
+
+
+@pytest.mark.parametrize(
+    "missing", ["child_age_verdict", "child_age_checked_at", "expected_min_items"]
+)
+def test_ukljucen_bez_upisanog_pravila_se_odbija(
+    conn: psycopg.Connection[Any], missing: str
+) -> None:
+    """Izostavljeno polje: ono što bi se desilo kad se zaboravi u migraciji za nov izvor."""
+    columns = {key: value for key, value in _FULL_PERMISSION.items() if key != missing}
+    with pytest.raises(psycopg.errors.CheckViolation) as exc:
+        _insert_source(conn, **columns)
+    assert exc.value.diag.constraint_name == _RULES_CHECK
+
+
+@pytest.mark.parametrize(
+    ("rule", "constraint"),
+    [
+        ({"child_age_upper": "INCLUSIVE"}, "ck_source_child_age_not_stated"),
+        ({"child_age_on": "RETURN"}, "ck_source_child_age_not_stated"),
+        ({"expected_min_items": 0}, "ck_source_expected_min_items"),
+    ],
+)
+def test_pravilo_koje_nema_smisla_se_odbija(
+    conn: psycopg.Connection[Any], rule: dict[str, Any], constraint: str
+) -> None:
+    with pytest.raises(psycopg.errors.CheckViolation) as exc:
+        _insert_source(conn, **{**_FULL_PERMISSION, **rule})
+    assert exc.value.diag.constraint_name == constraint
+
+
+def test_navedeno_pravilo_sme_da_se_razlikuje(conn: psycopg.Connection[Any]) -> None:
+    stated = {"child_age_verdict": "STATED", "child_age_upper": "INCLUSIVE"}
+    assert _insert_source(conn, **{**_FULL_PERMISSION, **stated})
+
+
+@pytest.mark.parametrize("slug", ["soleazur-grcka", "oktopod-grcka"])
+def test_v35_postojeci_izvori_ostaju_ukljuceni(conn: psycopg.Connection[Any], slug: str) -> None:
+    row = conn.execute(
+        "SELECT is_enabled, child_age_verdict, child_age_upper, child_age_on, expected_min_items"
+        " FROM source WHERE slug = %s",
+        (slug,),
+    ).fetchone()
+    assert row == (True, "NOT_STATED", "EXCLUSIVE", "DEPARTURE", 20)
 
 
 @pytest.mark.parametrize(
@@ -150,7 +199,9 @@ def test_enabled_source_cannot_lose_its_verdict(conn: psycopg.Connection[Any], s
     assert exc.value.diag.constraint_name == _ENABLED_CHECK
 
 
-@pytest.mark.parametrize("column", ["acquisition_mode", "robots_verdict", "tos_verdict"])
+@pytest.mark.parametrize(
+    "column", ["acquisition_mode", "robots_verdict", "tos_verdict", "child_age_verdict"]
+)
 def test_unknown_enum_value_is_rejected(conn: psycopg.Connection[Any], column: str) -> None:
     with pytest.raises(psycopg.errors.CheckViolation) as exc:
         _insert_source(conn, **{column: "NE_POSTOJI"})
@@ -161,7 +212,8 @@ def test_unknown_enum_value_is_rejected(conn: psycopg.Connection[Any], column: s
     ("column", "value"),
     [("acquisition_mode", m.value) for m in AcquisitionMode]
     + [("robots_verdict", v.value) for v in RobotsVerdict]
-    + [("tos_verdict", v.value) for v in TosVerdict],
+    + [("tos_verdict", v.value) for v in TosVerdict]
+    + [("child_age_verdict", v.value) for v in ChildAgeVerdict],
 )
 def test_every_enum_member_is_accepted(
     conn: psycopg.Connection[Any], column: str, value: str

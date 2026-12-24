@@ -86,11 +86,13 @@ def _add_example_source() -> None:
             """
             INSERT INTO source (
                 agency_id, slug, label, base_url, adapter_key, product_kind,
-                acquisition_mode, tos_verdict, tos_checked_at, tos_rights, is_enabled
+                acquisition_mode, tos_verdict, tos_checked_at, tos_rights,
+                child_age_verdict, child_age_checked_at, expected_min_items, is_enabled
             )
             SELECT id, slug, 'PRIMER (izmišljen izvor)', 'https://example.com', 'primer',
                    'TRANSPORT', 'FEED', 'ALLOW', now(),
-                   '{"napomena": "izmisljen izvor, samo za pregled"}', TRUE
+                   '{"napomena": "izmisljen izvor, samo za pregled"}',
+                   'NOT_STATED', now(), 1, TRUE
             FROM agency WHERE slug = %(slug)s
             ON CONFLICT (slug) DO NOTHING
             """,

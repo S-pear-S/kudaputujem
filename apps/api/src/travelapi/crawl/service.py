@@ -42,7 +42,8 @@ class SourceRow:
     crawl_delay_ms: int
     max_concurrency: int
     requires_browser: bool
-    expected_min_items: int
+    #: Prazno samo kod isključenog izvora (CHECK u V35).
+    expected_min_items: int | None
     robots_allowed: bool
     is_enabled: bool
     config: dict[str, Any]
@@ -259,7 +260,8 @@ def _is_suspiciously_low(
     expected_row = conn.execute(
         "SELECT expected_min_items FROM source WHERE id = %(id)s", {"id": source_id}
     ).fetchone()
-    expected_min_items: int = expected_row["expected_min_items"] if expected_row else 1
+    # Prazno samo ako je izvor isključen usred kruga.
+    expected_min_items: int = (expected_row and expected_row["expected_min_items"]) or 1
 
     if items_seen < expected_min_items:
         return True

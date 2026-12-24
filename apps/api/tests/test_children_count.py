@@ -37,7 +37,9 @@ def _execute(query: str, **args: Any) -> list[dict[str, Any]]:
 
 def _rules(upper: str = "EXCLUSIVE", on: str = "DEPARTURE") -> None:
     _execute(
-        "UPDATE source SET child_age_upper = %(upper)s, child_age_on = %(on)s"
+        "UPDATE source SET child_age_upper = %(upper)s, child_age_on = %(on)s,"
+        " child_age_verdict = CASE WHEN %(upper)s = 'EXCLUSIVE' AND %(on)s = 'DEPARTURE'"
+        " THEN 'NOT_STATED' ELSE 'STATED' END"
         " WHERE slug = %(slug)s",
         upper=upper,
         on=on,

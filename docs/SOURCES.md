@@ -119,7 +119,8 @@ putnika i rasporedu po sobama.** To je slobodan prostor.
 3. Ako ToS zabranjuje automatizovan pristup → poslati mejl za dozvolu/feed, izvor ostaje isključen
    * Obavezno upisati **pravilo uzrasta deteta** u izveštaj recona: kako agencija piše granicu, primer sa stranice,
      `child_age_upper` (`EXCLUSIVE` ili `INCLUSIVE`) i `child_age_on` (`DEPARTURE` ili `RETURN`). Ta dva se unose u
-     `source` pri uključivanju; olympic.rs ("2 - 11" uz "12+") dobija `INCLUSIVE` već uz prvi adapter
+     `source` pri uključivanju, uz `child_age_verdict` (`STATED`, ili `NOT_STATED` kad sajt ne navodi) i datum; bez
+     toga baza odbija da uključi izvor (V35). olympic.rs ("2 - 11" uz "12+") dobija `INCLUSIVE` već uz prvi adapter
      (`docs/recon/uzrast-deteta.md`).
 4. Napisati adapter (vidi `travel-scraping` veštinu)
 5. Fixture test

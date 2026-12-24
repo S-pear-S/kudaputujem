@@ -41,8 +41,11 @@ _STEPS: list[tuple[str, str]] = [
         FROM generate_series(1, {sources}) n;
 
         INSERT INTO source (agency_id, slug, label, base_url, adapter_key, product_kind,
-                            acquisition_mode, tos_verdict, tos_checked_at, is_enabled)
-        SELECT id, slug, name, website_url, 'load', 'PACKAGE', 'FEED', 'ALLOW', now(), TRUE
+                            acquisition_mode, tos_verdict, tos_checked_at,
+                            child_age_verdict, child_age_checked_at, expected_min_items,
+                            is_enabled)
+        SELECT id, slug, name, website_url, 'load', 'PACKAGE', 'FEED', 'ALLOW', now(),
+               'NOT_STATED', now(), 1, TRUE
         FROM agency WHERE slug LIKE 'load-%' ORDER BY id;
         """,
     ),

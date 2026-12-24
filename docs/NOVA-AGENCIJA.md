@@ -17,10 +17,10 @@ izvora u [STRATEGIJA-IZVORA.md](STRATEGIJA-IZVORA.md), a ovde je samo redosled i
 | 5 | Nova mesta u `apps/api/data/geo.yaml`, pa `gen_geo_seed.py` za migraciju | Claude | mesto | `check`; posle upisa upozorenje u dnevnom krugu |
 | 6 | Migracija sa redovima `agency` i `source` (kao V3 i V7) | Claude, pokrece vlasnik | ceo red, ili `slug` nije isti kao u adapteru | krug stane: `source_not_found` |
 | | | | pogresan `base_url`, ili `link_domains` | sve ponude odbijene, krug SUSPECT, uzbuna |
-| | | | `expected_min_items` (podrazumevano 1) | **nista**: prvi krug sa jednom ponudom je OK |
-| | | | `child_age_upper`, `child_age_on` | **nista**: vazi "do 12" je najvise 11, na dan polaska |
+| | | | `expected_min_items`: oko polovine ponuda sa probnog kruga | CHECK `ck_source_enabled_requires_rules` |
+| | | | pravilo za uzrast: `child_age_verdict` i `child_age_checked_at`, uz `STATED` i `child_age_upper`, `child_age_on` | isti CHECK; kad sajt ne navodi, upisuje se `NOT_STATED` |
 | 7 | Prvi krug: `travelscrape run <slug> --dry-run`, pa bez `--dry-run` | vlasnik | da se procitaju upozorenja | broj i prva dva stoje u ispisu; svako jutro ponovo |
-| 8 | `python -m travelapi.review`: mesta, pa parovi smestaja | vlasnik | pregled | mesta: upozorenje svaki dan; parovi: **nista** |
+| 8 | `python -m travelapi.review`: mesta, pa parovi smestaja | vlasnik | pregled | mesta: upozorenje svaki dan; parovi: broj u `python -m travelapi.crawl.health` i u `review` |
 | 9 | [`python -m travelapi.coverage`](POKRIVENOST.md) i pretraga na sajtu | vlasnik | ponude bez cene | red u izvestaju |
 
 Prvi krug nema sa cim da se poredi. Zato su koraci 3 i 9 jedino mesto gde se vidi da je pola cenovnika izostalo.
@@ -56,9 +56,7 @@ Zatvoreno u zadatku 140:
 * **Nepoznato mesto.** Ponuda je bila u bazi, ali ne i u pretrazi po mestu, i to je pisalo samo u logu. Sada je upozorenje u
   dnevnom krugu dok vlasnik ne odluci.
 
-Ostaje, po redu vaznosti:
+Zatvoreno u zadatku 153: izvor se ne ukljucuje bez upisanog pravila za uzrast deteta i najmanjeg broja ponuda (V35), a broj
+parova smestaja na cekanju stoji u ispisu stanja izvora.
 
-1. `child_age_upper` i `child_age_on` se ne traze pri ukljucivanju. Predlog: migracija po kojoj ukljucen izvor mora da ima
-   upisano pravilo, kao sto vec mora verdikt.
-2. `expected_min_items` ostaje 1. Predlog: isti uslov, uz broj ponuda iz probnog kruga.
-3. Parovi smestaja na cekanju se nigde ne javljaju. Ne kvare podatke, samo ima manje spojenih smestaja.
+Ostaje: `expected_min_items` je procena dok ne prodje prvi pravi krug, pa ga tada treba ispraviti.

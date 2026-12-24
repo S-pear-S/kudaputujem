@@ -25,3 +25,15 @@ Univerzalnog pisanog pravila nema. Stil ",99" znači "do navršenih N".
 
 ADR 0006, tačka 32: "do N" i "2-N" su najviše N-1, uzrast na dan polaska; oba se čuvaju po izvoru (`source.child_age_upper`,
 `source.child_age_on`, migracija 0027) i menja ih vlasnik baze. Kod izvora sa danom povratka dete na granici plaća kao odrasli, uz napomenu na kartici.
+
+## Uključeni izvori
+
+Od migracije 0035 uključen izvor mora da ima upisano šta sajt kaže (`source.child_age_verdict`) i kad je to gledano.
+
+| Izvor | Verdikt | Na osnovu čega |
+|---|---|---|
+| soleazur-grcka | `NOT_STATED`, 24.12.2026. | sačuvana strana i `docs/recon` ne pominju decu; odeljak OUP o deci nije čitan |
+| oktopod-grcka | `NOT_STATED`, 24.12.2026. | sačuvana strana i `docs/recon` ne pominju decu |
+
+To govori samo o onome što je sačuvano. Oba treba proveriti na sajtu kad živo čitanje bude dozvoljeno; ako pravilo postoji,
+nova migracija upisuje `STATED` i pravilo.

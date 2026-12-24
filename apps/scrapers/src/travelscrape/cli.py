@@ -373,6 +373,8 @@ def _render_recon_md(slug: str, base_url: str, data: dict[str, Any]) -> str:
         "- Primer: (kratak citat i stranica na kojoj stoji)",
         '- `child_age_upper`: EXCLUSIVE (podrazumevano, "do N" je najviše N-1) ili INCLUSIVE',
         "- `child_age_on`: DEPARTURE (podrazumevano) ili RETURN, iz opštih uslova putovanja",
+        "- `child_age_verdict`: STATED, ili NOT_STATED kad ni cenovnik ni opšti uslovi ne navode",
+        "- `child_age_checked_at`: (datum čitanja; bez njega izvor ne može da se uključi)",
     ]
 
     lines += [
