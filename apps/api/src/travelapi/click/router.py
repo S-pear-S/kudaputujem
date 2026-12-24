@@ -7,7 +7,6 @@ nema zaštite od ponovljenog klika.
 from __future__ import annotations
 
 import logging
-import re
 from datetime import UTC, date, datetime
 from typing import Annotated
 
@@ -15,7 +14,7 @@ import psycopg
 from fastapi import APIRouter, Path, Request
 from fastapi.responses import RedirectResponse
 
-from ..visitor import visitor_key
+from ..visitor import is_visit, visitor_key
 from . import service
 from .seen import seen
 
@@ -23,20 +22,9 @@ log = logging.getLogger(__name__)
 
 router = APIRouter(tags=["click"])
 
-# CUBOT je marka telefona.
-_ROBOT = re.compile(r"(?<!cu)bot|crawl|spider|slurp|preview", re.IGNORECASE)
-
 
 def utc_today() -> date:
     return datetime.now(UTC).date()
-
-
-def _is_visit(request: Request) -> bool:
-    """Robot koji se predstavlja i učitavanje unapred nisu klik."""
-    headers = request.headers
-    agent = headers.get("user-agent", "")
-    purpose = headers.get("sec-purpose", "") + headers.get("purpose", "")
-    return bool(agent) and not _ROBOT.search(agent) and "prefetch" not in purpose
 
 
 @router.get("/go/{departure_id}", include_in_schema=False)
@@ -45,7 +33,7 @@ def go(
 ) -> RedirectResponse:
     target = service.find_target(departure_id)
     client = visitor_key(request.client.host) if request.client else "?"
-    if _is_visit(request) and seen.is_first(client, target.offer_id, utc_today()):
+    if is_visit(request.headers) and seen.is_first(client, target.offer_id, utc_today()):
         try:
             service.record(target)
         except psycopg.Error:

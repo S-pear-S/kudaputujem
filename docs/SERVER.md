@@ -80,6 +80,9 @@ Ako `SERVER_IPS` nije tacan, svi posetioci preko sajta dele jedno ogranicenje i 
 sa nje moze da se lazira posetilac. Zato slika odbija `*` i `/0`. Ako ispred servera stoji CDN, proxy mora prvo da iz njega izvuce
 pravu adresu (podesavanje "real IP" za adrese tog CDN-a); CDN se ne dodaje ovde.
 
+Ako se uvodi CDN, **`/api/search` ide mimo njegovog kesa**. Pretraga na koju odgovori CDN ne stize do API-ja, pa se ne broji u
+`search_miss`. Kes u samom API-ju ne smeta, jer se broji i odgovor iz njega.
+
 Provera posle postavljanja: sa dva razlicita prikljucka otvoriti sajt i pogledati da jedan ne trosi ogranicenje drugog.
 
 ## 4. Nova verzija

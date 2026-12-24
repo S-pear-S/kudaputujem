@@ -1,8 +1,21 @@
-"""Po čemu se posetioci razlikuju kad se broje zahtevi i klikovi."""
+"""Po čemu se posetioci razlikuju kad se broje zahtevi, klikovi i pretrage bez rezultata."""
 
 from __future__ import annotations
 
 import ipaddress
+import re
+from collections.abc import Mapping
+
+# CUBOT je marka telefona.
+_ROBOT = re.compile(r"(?<!cu)bot|crawl|spider|slurp|preview", re.IGNORECASE)
+
+
+def is_visit(headers: Mapping[str, str]) -> bool:
+    """Robot koji se predstavlja i učitavanje unapred nisu poseta, pa se ne broje. Isto pravilo
+    važi za klik i za pretragu bez rezultata. Zaglavlja se samo čitaju, ne upisuju se nigde."""
+    agent = headers.get("user-agent", "")
+    purpose = headers.get("sec-purpose", "") + headers.get("purpose", "")
+    return bool(agent) and not _ROBOT.search(agent) and "prefetch" not in purpose
 
 
 def visitor_key(host: str) -> str:

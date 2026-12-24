@@ -45,11 +45,18 @@ const QUERY_KEYS: Record<keyof SearchParams, true> = {
 // stara cena je gora od jednog zahteva više. Keš, ako zatreba, ide u API.
 const NO_STORE: RequestCache = 'no-store';
 
-/** API ograničava broj zahteva po posetiocu, a konekcija mu stiže sa adrese web servera. Zaglavlje
- * ide neizmenjeno: koje adrese u njemu važe odlučuje API (`rate_limit.py`). */
+/** API ograničava broj zahteva po posetiocu, a konekcija mu stiže sa adrese web servera. Zaglavlja
+ * idu neizmenjena: koje adrese važe odlučuje API (`rate_limit.py`), a ostala mu govore da li je to
+ * robot ili učitavanje unapred, koji se ne broje (`visitor.py`). */
 async function visitorHeaders(): Promise<HeadersInit> {
-  const forwarded = (await headers()).get('X-Forwarded-For');
-  return forwarded ? { 'X-Forwarded-For': forwarded } : {};
+  const visitor = await headers();
+  // I prazno: bez vrednosti bi `fetch` poslao svoje ime, a API bi to brojao kao posetu.
+  const sent: Record<string, string> = { 'User-Agent': visitor.get('User-Agent') ?? '' };
+  for (const name of ['X-Forwarded-For', 'Sec-Purpose', 'Purpose']) {
+    const value = visitor.get(name);
+    if (value) sent[name] = value;
+  }
+  return sent;
 }
 
 function buildSearchQuery(params: SearchParams): string {

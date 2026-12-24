@@ -85,6 +85,28 @@ describe('fetchOffers', () => {
     expect(sent(1)).toBe('9.9.9.9, 1.1.1.1');
   });
 
+  it('prosleđuje i po čemu API prepoznaje robota i učitavanje unapred', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 500 }));
+    const sent = async () => {
+      await fetchOffers({});
+      return new Headers(fetchMock.mock.lastCall?.[1].headers);
+    };
+    // Bez vrednosti bi `fetch` poslao svoje ime, a API bi zahtev bez imena brojao kao posetu.
+    let got = await sent();
+    expect(got.get('User-Agent')).toBe('');
+    expect([got.has('Sec-Purpose'), got.has('Purpose')]).toEqual([false, false]);
+
+    requestHeaders.set('User-Agent', 'Mozilla/5.0 (compatible; Googlebot/2.1)');
+    requestHeaders.set('Sec-Purpose', 'prefetch;prerender');
+    requestHeaders.set('Purpose', 'prefetch');
+    requestHeaders.set('Cookie', 'tajna=1');
+    got = await sent();
+    expect(got.get('User-Agent')).toBe('Mozilla/5.0 (compatible; Googlebot/2.1)');
+    expect(got.get('Sec-Purpose')).toBe('prefetch;prerender');
+    expect(got.get('Purpose')).toBe('prefetch');
+    expect(got.has('Cookie')).toBe(false);
+  });
+
   it('kad API ne odgovara, status je prazan', async () => {
     fetchMock.mockRejectedValue(new TypeError('fetch failed'));
     expect(await fetchOffers({})).toEqual({

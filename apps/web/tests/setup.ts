@@ -5,7 +5,7 @@ import { afterEach, beforeEach, vi } from 'vitest';
 /** Zaglavlja zahteva posetioca; test ih menja preko `requestHeaders.set`. */
 export const requestHeaders = new Headers();
 vi.mock('next/headers', () => ({ headers: async () => requestHeaders }));
-beforeEach(() => requestHeaders.delete('X-Forwarded-For'));
+beforeEach(() => [...requestHeaders.keys()].forEach((name) => requestHeaders.delete(name)));
 
 /** Kao u Next-u: `useSearchParams` prati adresu i kad je promeni `history.replaceState`. */
 const listeners = new Set<() => void>();

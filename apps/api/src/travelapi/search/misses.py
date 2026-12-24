@@ -3,6 +3,7 @@
 Bez oznake posetioca: upisuje se samo dan, odredište i zbir. Govori koja odredišta i agencije
 treba dodati sledeće. Broji se i zahtev na koji odgovori keš, ali jedan posetilac (ista adresa,
 od IPv6 mreža /64) samo jednom po mestu i danu, kao klik (`click/seen.py`, bezbednost-v2 A5).
+Robot i učitavanje unapred se ne broje, po istom pravilu kao klik (`visitor.is_visit`).
 """
 
 from __future__ import annotations

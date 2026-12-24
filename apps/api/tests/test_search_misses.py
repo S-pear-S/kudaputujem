@@ -144,6 +144,41 @@ def test_broji_se_i_odgovor_iz_kesa(client: TestClient, monkeypatch: pytest.Monk
     assert _misses() == {"neos-marmaras": 3}
 
 
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"User-Agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"},
+        {"User-Agent": ""},
+        {"Sec-Purpose": "prefetch;prerender"},
+        {"Purpose": "prefetch"},
+    ],
+)
+def test_robot_i_ucitavanje_unapred_se_ne_broje(
+    client: TestClient, headers: dict[str, str], caplog: pytest.LogCaptureFixture
+) -> None:
+    """Isto pravilo kao za klik (`visitor.is_visit`). Čovek sa iste adrese se posle toga broji, i
+    kad mu odgovori keš koji je napunio robot."""
+    from travelapi.config import settings
+    from travelapi.response_cache import cache
+
+    with pytest.MonkeyPatch.context() as patch, caplog.at_level("DEBUG"):
+        patch.setattr(settings, "response_cache_seconds", 1500)
+        cache.clear()
+        try:
+            url = "/api/search?destinationSlug=neos-marmaras"
+            robot = client.get(url, headers=headers)
+            assert _misses() == {}
+            patch.setattr("travelapi.search.service.search", None)  # dalje odgovara samo keš
+            person = client.get(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0)"})
+        finally:
+            cache.clear()
+    assert _misses() == {"neos-marmaras": 1}
+    assert (robot.status_code, robot.content) == (200, person.content)
+    assert robot.headers.items() == person.headers.items()
+    assert "Googlebot" not in caplog.text
+    assert "Windows NT" not in caplog.text
+
+
 def test_upis_nema_nista_o_posetiocu() -> None:
     columns = _execute(
         "SELECT column_name FROM information_schema.columns WHERE table_name = 'search_miss'"

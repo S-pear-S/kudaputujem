@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from ..config import settings
 from ..errors import SearchTooBroadError
 from ..response_cache import cache
-from ..visitor import visitor_key
+from ..visitor import is_visit, visitor_key
 from . import misses, service, suggestions
 from .models import SearchParams, SearchResponse, SuggestionsResponse
 
@@ -32,8 +32,9 @@ def search(
     response = cache.get_or_make(
         (params, today), lambda: service.search(params, today), remember=(SearchTooBroadError,)
     )
-    client = visitor_key(request.client.host) if request.client else "?"
-    misses.record(params, response, today, client)
+    if is_visit(request.headers):
+        client = visitor_key(request.client.host) if request.client else "?"
+        misses.record(params, response, today, client)
     return response
 
 
