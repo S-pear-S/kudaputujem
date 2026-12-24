@@ -104,7 +104,7 @@ Veličina: mala je do pola dana, srednja jedan do dva dana.
 | 6 | Dva važeća ključa u isto vreme | Zamena ključa bez prekida | mala | posle objave |
 | 7 | HTTPS i tačna adresa posetioca iza proxy-ja (`FORWARDED_ALLOW_IPS` samo za naš web i proxy), `--no-server-header` | Bez toga ograničenje broji proxy kao jednog posetioca, ili veruje lažnom zaglavlju | mala | pre objave, uz hosting |
 | 8 | Zajednički brojač zahteva | Tek ako API radi u više procesa | srednja | po potrebi |
-| 9 | Provera Docker slika (Trivy) | Danas nemamo svoju sliku | mala | kad slika nastane |
+| 9 | Provera Docker slika (Trivy) | Slike postoje ([SERVER.md](../SERVER.md)); prvi pregled 24.12.2026: nijedan nalaz HIGH ili CRITICAL koji ima ispravku. U `security.sh` još nije, jer traži gradnju slika | mala | pre objave |
 | 10 | Prijava za admin i review, uz zapis ko je šta uradio | Danas je to komanda na računaru, bez javne adrese | srednja | pre prve admin strane |
 
 ## 6. Lista pred objavu

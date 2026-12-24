@@ -80,6 +80,7 @@ migraciji da napravi korisnika, napraviti ga ranije u njegovoj konzoli, pod isti
 
 ## Dokumentacija
 
+* [docs/SERVER.md](docs/SERVER.md): paket za server, prvo pokretanje i nova verzija
 * [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): kako delovi rade zajedno
 * [docs/PLAN.md](docs/PLAN.md): šta je sledeće i koje su odluke otvorene
 * [docs/ISTORIJA.md](docs/ISTORIJA.md): šta je urađeno, poznati problemi, komande

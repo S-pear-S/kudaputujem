@@ -1,0 +1,25 @@
+# U sliku ide samo ono sto je ovde navedeno: nov folder ili fajl sa tajnom ne moze da udje slucajno.
+*
+!docker/server/api.lock
+!docker/server/scraper.lock
+!docker/server/require-env.sh
+!packages/travelcore/src
+!apps/api/alembic.ini
+!apps/api/migrations
+!apps/api/src
+!apps/scrapers/src
+!apps/web
+
+# I unutar dozvoljenog: tajne, tudje sacuvane strane, testovi i lokalni ostaci.
+**/.env*
+**/*.local
+**/*.key
+**/*.pem
+**/__pycache__
+**/*.html
+**/.git
+**/CLAUDE.md
+**/node_modules
+**/.next
+**/tests
+**/*.tsbuildinfo

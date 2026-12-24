@@ -1,0 +1,121 @@
+# Server (M5), nezavisno od hostinga. Uputstvo i spisak vrednosti: docs/SERVER.md.
+#
+#   docker compose -f compose.server.yml --env-file /etc/kudaputujem/server.vars up -d --wait
+#
+# Sve vrednosti dolaze iz tog fajla, van repoa. `:?` znaci da bez vrednosti nista ne krece, a `?` da
+# mora da bude navedena, ali sme da bude prazna. Svaka usluga dobija samo ono sto joj treba.
+# docker-compose.yml je za razvoj i sa ovim nema veze.
+#
+# `pull_policy: never`: nase slike se grade ovde (`build`), pa se tudja slika istog imena ne skida.
+name: kudaputujem-server
+
+x-safe: &safe
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "5" }
+
+services:
+  db:
+    <<: *safe
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    user: "70:70"
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: kudaputujem
+      POSTGRES_USER: kudaputujem
+      POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:?}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+    # Bez `ports`: bazu vide samo usluge u mrezi `data`, a ona nema izlaz na internet.
+    networks: [data]
+    volumes: ["db:/var/lib/postgresql/data"]
+    tmpfs: ["/tmp", "/var/run/postgresql:uid=70,gid=70,mode=0775"]
+    shm_size: 256m
+    healthcheck:
+      # TCP, ne socket: privremeni server tokom inicijalizacije slusa samo na socket-u.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U kudaputujem -d kudaputujem"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Rucni korak pod vlasnikom baze: migracije i komande vlasnika. `up` ga ne pokrece.
+  owner:
+    <<: *safe
+    image: kudaputujem-api
+    pull_policy: never
+    profiles: [owner]
+    entrypoint: []
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql://kudaputujem:${DB_OWNER_PASSWORD:?}@db:5432/kudaputujem
+    networks: [data]
+    tmpfs: ["/tmp"]
+    healthcheck: { disable: true }
+    depends_on: { db: { condition: service_healthy } }
+
+  api:
+    <<: *safe
+    image: kudaputujem-api
+    pull_policy: never
+    build: { context: ., dockerfile: docker/server/api.Dockerfile }
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://kudaputujem_api:${DB_API_PASSWORD:?}@db:5432/kudaputujem
+      INGEST_DATABASE_URL: postgresql://kudaputujem_ingest:${DB_INGEST_PASSWORD:?}@db:5432/kudaputujem
+      INGEST_API_KEY: ${INGEST_API_KEY:?}
+      ADMIN_API_KEY: ${ADMIN_API_KEY:?}
+      CORS_ALLOWED_ORIGINS: '["${WEB_ORIGIN:?}"]'
+      # Kome API veruje adresu posetioca: nasoj mrezi (proxy na serveru stize preko njenog izlaza, a
+      # web je u njoj) i javnoj adresi samog servera, sa koje web stize preko proxy-ja.
+      FORWARDED_ALLOW_IPS: ${PUBLIC_SUBNET:-172.31.250.0/24},${SERVER_IPS:?}
+      SENTRY_DSN: ${SENTRY_DSN-}
+    # Samo ovaj racunar: ka internetu ide proxy na serveru, sa HTTPS-om.
+    ports: ["127.0.0.1:${API_PORT:-8080}:8080"]
+    networks: [data, public]
+    tmpfs: ["/tmp"]
+    depends_on: { db: { condition: service_healthy } }
+
+  web:
+    <<: *safe
+    image: kudaputujem-web
+    pull_policy: never
+    build: { context: ., dockerfile: docker/server/web.Dockerfile }
+    restart: unless-stopped
+    environment:
+      API_BASE_URL: ${API_BASE_URL:?}
+      SITE_URL: ${SITE_URL?}
+      CONTACT_EMAIL: ${CONTACT_EMAIL?}
+      SENTRY_DSN: ${SENTRY_DSN-}
+    ports: ["127.0.0.1:${WEB_PORT:-3000}:3000"]
+    networks: [public]
+    tmpfs: ["/tmp", "/app/.next/cache:uid=10001,gid=10001"]
+
+  # Ne krece sam: ni uz `up`, ni posle restarta servera. Zivo skrepovanje ceka vlasnika.
+  scraper:
+    <<: *safe
+    image: kudaputujem-scraper
+    pull_policy: never
+    build: { context: ., dockerfile: docker/server/scraper.Dockerfile }
+    profiles: [scraper]
+    restart: "no"
+    environment:
+      # Isti mrezni prostor kao API: kljuc preko http sme samo na localhost (settings.py).
+      SCRAPER_API_URL: http://localhost:8080
+      SCRAPER_INGEST_API_KEY: ${INGEST_API_KEY:?}
+      SCRAPER_CONTACT_EMAIL: ${CONTACT_EMAIL?}
+    network_mode: service:api
+    # Brava "jedan krug po izvoru" je fajl u /tmp, pa ga dele sva pokretanja (run_lock.py).
+    volumes: ["scraper_tmp:/tmp"]
+    depends_on: { api: { condition: service_healthy } }
+
+networks:
+  data: { internal: true }
+  # Stalan opseg, da API zna kome veruje. Menja se samo ako se sudari sa postojecom mrezom.
+  public:
+    ipam: { config: [{ subnet: "${PUBLIC_SUBNET:-172.31.250.0/24}" }] }
+
+volumes:
+  db: {}
+  scraper_tmp: {}
