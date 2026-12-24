@@ -39,7 +39,7 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
   const { total, page, destination, accommodation } = outcome.result;
   const name = accommodation?.name ?? destination?.nameSr;
   return {
-    title: `${name ? `${name}: ponude agencija` : 'Ponude svih agencija'}${page > 1 ? `, strana ${page}` : ''}`,
+    title: `${name ? `${name}: ponude agencija` : 'Ponude agencija'}${page > 1 ? `, strana ${page}` : ''}`,
     description: name
       ? `${name}: termini i cene iz ponuda srpskih turističkih agencija na jednom mestu.`
       : 'Termini i cene iz ponuda srpskih turističkih agencija na jednom mestu.',

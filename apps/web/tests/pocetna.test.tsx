@@ -22,6 +22,6 @@ it('nigde se ne tvrdi da su tu sve agencije', () => {
       .map((name) => join(WEB, folder, name)),
   );
   expect(files.length).toBeGreaterThan(20);
-  const claims = files.filter((file) => /sve agencije|svih srpskih/i.test(readFileSync(file, 'utf-8')));
+  const claims = files.filter((file) => /sve agencije|svih (srpskih )?agencija|svih srpskih/i.test(readFileSync(file, 'utf-8')));
   expect(claims).toEqual([]);
 });

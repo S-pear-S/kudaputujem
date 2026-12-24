@@ -55,7 +55,9 @@ describe('pretraga', () => {
     const second = await search({ ...params, page: '2' }, results({ destination: krf, page: 2 }));
     expect(canonicalOf(second)).toBe('https://primer.rs/pretraga?destinationSlug=krf&page=2');
     expect(second.title).toBe('Krf: ponude agencija, strana 2');
-    expect(canonicalOf(await search({ adults: '2' }))).toBe('https://primer.rs/pretraga');
+    const everywhere = await search({ adults: '2' });
+    expect(canonicalOf(everywhere)).toBe('https://primer.rs/pretraga');
+    expect(everywhere.title).toBe('Ponude agencija');
   });
 
   it('prazna pretraga i greška ne idu u pretraživač', async () => {
