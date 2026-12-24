@@ -8,7 +8,7 @@ import ResultControls from '@/components/ResultControls';
 import SearchError from '@/components/SearchError';
 import SearchForm from '@/components/SearchForm';
 import Suggestions from '@/components/Suggestions';
-import { type SuggestionsOutcome, fetchOffers, fetchSuggestions } from '@/lib/api';
+import { type SearchOutcome, type SuggestionsOutcome, fetchOffers, fetchSuggestions } from '@/lib/api';
 import { API_BASE_URL } from '@/lib/config';
 import { resultsHref, sortOf } from '@/lib/refinements';
 import { displayName } from '@/lib/names';
@@ -32,15 +32,23 @@ function canonicalPath(params: SearchParams): string {
   return `/pretraga${kept.size > 0 ? `?${kept}` : ''}`;
 }
 
+/** Naslov strane, isti u kartici pregledača i u `h1`. */
+function headingOf(outcome: SearchOutcome): string {
+  if (!outcome.ok) return 'Rezultati pretrage';
+  const { destination, accommodation } = outcome.result;
+  const name = accommodation ? displayName(accommodation.name) : destination?.nameSr;
+  return name ? `${name}: ponude agencija` : 'Ponude agencija';
+}
+
 export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
   const params = await searchParams;
   // Next spaja isti zahtev odavde i iz stranice u jedan.
   const outcome = await fetchOffers(params);
-  if (!outcome.ok) return { title: 'Rezultati pretrage', robots: NO_INDEX };
+  if (!outcome.ok) return { title: headingOf(outcome), robots: NO_INDEX };
   const { total, page, destination, accommodation } = outcome.result;
   const name = accommodation ? displayName(accommodation.name) : destination?.nameSr;
   return {
-    title: `${name ? `${name}: ponude agencija` : 'Ponude agencija'}${page > 1 ? `, strana ${page}` : ''}`,
+    title: `${headingOf(outcome)}${page > 1 ? `, strana ${page}` : ''}`,
     description: name
       ? `${name}: termini i cene iz ponuda srpskih turističkih agencija na jednom mestu.`
       : 'Termini i cene iz ponuda srpskih turističkih agencija na jednom mestu.',
@@ -70,6 +78,7 @@ export default async function PretragaPage({ searchParams }: PageProps) {
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
+      <h1 className="sr-only">{headingOf(outcome)}</h1>
       {/* Forma za refinement pretrage */}
       <div className="mb-8">
         <SearchForm

@@ -36,6 +36,21 @@ async function show(params: SearchParams) {
 const pages = () => screen.queryByRole('navigation', { name: 'Strane' });
 const href = (name: string) => screen.getByRole('link', { name }).getAttribute('href');
 
+describe('glavni naslov (ZADATAK 154)', () => {
+  const place = { id: 1, nameSr: 'Hanioti', slug: 'hanioti', countryCode: 'GR' };
+  it.each([
+    ['mesto', () => Response.json(results({ destination: place })), 'Hanioti: ponude agencija'],
+    ['bez mesta', () => Response.json(results()), 'Ponude agencija'],
+    ['prazno', () => Response.json(results({ data: [] })), 'Ponude agencija'],
+    ['greška', () => new Response(null, { status: 503 }), 'Rezultati pretrage'],
+  ])('%s: tačno jedan h1', async (_, answer, text) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    fetchMock.mockImplementation(async () => answer());
+    render(await PretragaPage({ searchParams: Promise.resolve({}) }));
+    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual([text]);
+  });
+});
+
 describe('broj ponuda', () => {
   it.each([
     [1, '1 ponuda.'],
