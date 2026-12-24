@@ -175,6 +175,27 @@ describe('mesto', () => {
   });
 });
 
+it('lista ne treperi: stari predlozi stoje dok novi ne stignu (ZADATAK 154)', async () => {
+  let answer: (res: Response) => void = () => {};
+  render(<SearchForm apiBaseUrl={API} />);
+  await userEvent.type(destination(), 'ha');
+  await screen.findByRole('option', { name: /Hanioti/ });
+
+  fetchMock.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+  await userEvent.type(destination(), 'l');
+  await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+  expect(screen.getByRole('option', { name: /Hanioti/ })).toBeTruthy();
+
+  // Strelicom izabran iz stare liste ne sme da postane drugi predlog u novoj.
+  await userEvent.keyboard('{ArrowDown}');
+  await act(async () => answer(Response.json({ data: [{ ...HANIOTI, slug: 'halkidiki', nameSr: 'Halkidiki' }], accommodations: [] })));
+  expect(screen.getByRole('option', { name: /^Halkidiki/ }).getAttribute('aria-selected')).toBe('false');
+  expect(screen.queryByRole('option', { name: /^Hanioti/ })).toBeNull();
+
+  await userEvent.clear(destination());
+  expect(screen.queryByRole('listbox')).toBeNull();
+});
+
 describe('smeštaj', () => {
   it('stoji odvojeno od mesta, sa mestom, zvezdicama i brojem ponuda', async () => {
     const bare = { ...LAGUNA, id: 8, kind: 'OTHER', stars: null, country: null, activeOffers: 1 };

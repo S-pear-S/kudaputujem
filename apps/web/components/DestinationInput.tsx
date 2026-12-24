@@ -90,11 +90,20 @@ export default function DestinationInput({ apiBaseUrl, value, onChange, errorId 
   const query = value.chosen === null ? value.text.trim() : '';
 
   useEffect(() => {
-    setPlaces([]);
-    setAccommodations([]);
+    const show = (places: Option[], accommodations: Option[], message: string) => {
+      setPlaces(places);
+      setAccommodations(accommodations);
+      setActive(-1); // redni broj iz stare liste bi u novoj bio drugi predlog
+      setMessage(message);
+    };
     setActive(-1);
+    if (query.length < MIN_CHARS) {
+      show([], [], '');
+      return;
+    }
+    // Stari predlozi ostaju dok novi ne stignu, inače lista treperi na svako slovo. Poruka o starom
+    // upisu ne ostaje, jer za novi još ne važi.
     setMessage('');
-    if (query.length < MIN_CHARS) return;
 
     const abort = new AbortController();
     const timer = setTimeout(async () => {
@@ -104,15 +113,18 @@ export default function DestinationInput({ apiBaseUrl, value, onChange, errorId 
         });
         if (!res.ok) throw new Error(`API greška ${res.status}`);
         const found = (await res.json()) as DestinationsResponse;
-        setPlaces(found.data.map(placeOption));
-        setAccommodations(found.accommodations.map(accommodationOption));
         const all = [...found.data, ...found.accommodations];
-        if (all.length === 0) setMessage('Nema takvog mesta ni smeštaja.');
-        else if (all.every((s) => s.similar)) {
-          setMessage('Nema takvog mesta ni smeštaja. Da li ste mislili:');
-        }
+        show(
+          found.data.map(placeOption),
+          found.accommodations.map(accommodationOption),
+          all.length === 0
+            ? 'Nema takvog mesta ni smeštaja.'
+            : all.every((s) => s.similar)
+              ? 'Nema takvog mesta ni smeštaja. Da li ste mislili:'
+              : '',
+        );
       } catch {
-        if (!abort.signal.aborted) setMessage('Predlozi trenutno nisu dostupni.');
+        if (!abort.signal.aborted) show([], [], 'Predlozi trenutno nisu dostupni.');
       }
     }, DEBOUNCE_MS);
 
