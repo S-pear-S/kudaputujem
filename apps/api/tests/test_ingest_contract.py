@@ -205,6 +205,8 @@ def test_full_offer_ingested_unchanged(client: TestClient) -> None:
         "unchanged": 0,
         "failed": 0,
         "errors": [],
+        "warnings": [],
+        "warning_count": 0,
     }
 
     with db.transaction() as conn:
@@ -386,6 +388,8 @@ def test_dry_run_does_not_write(client: TestClient) -> None:
         "unchanged": 0,
         "failed": 0,
         "errors": [],
+        "warnings": [],
+        "warning_count": 0,
     }
 
     with db.transaction() as conn:
@@ -539,3 +543,25 @@ def test_cena_preko_granice_ide_u_neuspele(
     assert (result["created"], result["failed"]) == (2, 1), result
     [error] = result["errors"]
     assert error.startswith(f"{rejected.external_id}: termin 2097-06-01 {reason}"), error
+
+
+def test_doplata_koja_je_vec_u_ceni_je_upozorenje(client: TestClient) -> None:
+    """Ponuda se upisuje, a upozorenje ide skreperu i ostaje uz krug."""
+    offer = _full_offer("doplata-u-ceni")
+    tax = offer.departures[0].surcharges[0]
+    tax.raw_text = "Boravišna taksa je uračunata u cenu."
+    run_id = _start_run(client)
+    batch = IngestBatch(
+        run_id=run_id, source_slug=offer.source_slug, offers=[offer], batch_key="0"
+    )
+    answer = client.post(
+        "/internal/ingest/offers", json=batch.model_dump(mode="json"), headers=_auth_headers()
+    ).json()
+    assert (answer["created"], answer["failed"], answer["warning_count"]) == (1, 0, 1)
+    (warning,) = answer["warnings"]
+    assert warning.startswith("doplata-u-ceni: doplata 'Boravišna taksa' je obavezna")
+    with psycopg.connect(DATABASE_URL or "") as conn:
+        stored = conn.execute(
+            "SELECT stats -> 'batches' -> '0' -> 'warnings' FROM crawl_run WHERE id = %s", (run_id,)
+        ).fetchone()
+    assert stored == ([warning],)

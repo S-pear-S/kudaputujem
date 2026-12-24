@@ -12,7 +12,14 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
-from travelcore.enums import BoardType, ProductKind, SurchargeKind, TransportType
+from travelcore.enums import (
+    BoardType,
+    Payable,
+    ProductKind,
+    SurchargeKind,
+    SurchargeUnit,
+    TransportType,
+)
 from travelcore.models import (
     AccommodationIn,
     DepartureIn,
@@ -121,9 +128,23 @@ def test_izabrani_termin_sa_istom_cenom_kao_na_detaljima(client: TestClient) -> 
         _departure(
             _AUGUST,
             "150.50",
-            surcharges=[SurchargeIn(name="Taksa", kind=SurchargeKind.MANDATORY)],
+            surcharges=[
+                SurchargeIn(
+                    name="Taksa",
+                    kind=SurchargeKind.MANDATORY,
+                    unit=SurchargeUnit.PER_PERSON,
+                    payable=Payable.IN_ADVANCE,
+                )
+            ],
         ),
-        surcharges=[SurchargeIn(name="Osiguranje", kind=SurchargeKind.OPTIONAL)],
+        surcharges=[
+            SurchargeIn(
+                name="Osiguranje",
+                kind=SurchargeKind.OPTIONAL,
+                unit=SurchargeUnit.PER_PERSON,
+                payable=Payable.IN_ADVANCE,
+            )
+        ],
     )
     chosen = _departure_id(offer_id, _AUGUST)
     (item,) = _compare(client, f"{offer_id}-{chosen}", adults=4)
@@ -155,7 +176,14 @@ def test_nestao_termin_se_ne_zamenjuje_drugim(client: TestClient) -> None:
         client,
         "Prva",
         _departure(_JULY),
-        surcharges=[SurchargeIn(name="Taksa", kind=SurchargeKind.MANDATORY)],
+        surcharges=[
+            SurchargeIn(
+                name="Taksa",
+                kind=SurchargeKind.MANDATORY,
+                unit=SurchargeUnit.PER_PERSON,
+                payable=Payable.IN_ADVANCE,
+            )
+        ],
     )
     foreign = _ingest(client, "Druga", _departure(_AUGUST))
     for departure_id in (2**62, _departure_id(foreign, _AUGUST)):

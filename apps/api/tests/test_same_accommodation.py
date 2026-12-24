@@ -16,7 +16,14 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
-from travelcore.enums import BoardType, ProductKind, TransportType
+from travelcore.enums import (
+    BoardType,
+    Payable,
+    ProductKind,
+    SurchargeKind,
+    SurchargeUnit,
+    TransportType,
+)
 from travelcore.models import (
     AccommodationIn,
     DepartureIn,
@@ -115,7 +122,18 @@ def test_ponuda_druge_agencije_sa_razlikom_u_ceni(client: TestClient) -> None:
         client,
         _OTHER,
         "Druga",
-        _departure(price=85, surcharges=[SurchargeIn(name="Taksa", amount=Decimal("1"))]),
+        _departure(
+            price=85,
+            surcharges=[
+                SurchargeIn(
+                    name="Taksa",
+                    kind=SurchargeKind.MANDATORY,
+                    unit=SurchargeUnit.PER_PERSON,
+                    amount=Decimal("1"),
+                    payable=Payable.IN_ADVANCE,
+                )
+            ],
+        ),
         board_type=BoardType.HB,
     )
     same = _same(client, mine)

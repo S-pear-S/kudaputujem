@@ -152,13 +152,24 @@ def test_sve_sto_agencija_prikazuje(client: TestClient) -> None:
         _departure(
             _FIRST,
             prices=prices,
-            surcharges=[SurchargeIn(name="Taksa", amount=Decimal("1.5"), payable=Payable.ON_SITE)],
+            surcharges=[
+                SurchargeIn(
+                    name="Taksa",
+                    kind=SurchargeKind.MANDATORY,
+                    unit=SurchargeUnit.PER_PERSON,
+                    amount=Decimal("1.5"),
+                    payable=Payable.ON_SITE,
+                )
+            ],
         ),
         included=["Prevoz autobusom"],
         not_included=["Osiguranje"],
         surcharges=[
             SurchargeIn(
-                name="Izlet", kind=SurchargeKind.OPTIONAL, unit=SurchargeUnit.PER_BOOKING
+                name="Izlet",
+                kind=SurchargeKind.OPTIONAL,
+                unit=SurchargeUnit.PER_BOOKING,
+                payable=Payable.IN_ADVANCE,
             )
         ],
     )
@@ -225,7 +236,18 @@ def test_sve_sto_agencija_prikazuje(client: TestClient) -> None:
 def test_procena_je_ista_kao_u_pretrazi(client: TestClient) -> None:
     offer_id = _ingest(
         client,
-        _departure(_FIRST, surcharges=[SurchargeIn(name="Taksa", amount=Decimal("1"))]),
+        _departure(
+            _FIRST,
+            surcharges=[
+                SurchargeIn(
+                    name="Taksa",
+                    kind=SurchargeKind.MANDATORY,
+                    unit=SurchargeUnit.PER_PERSON,
+                    amount=Decimal("1"),
+                    payable=Payable.IN_ADVANCE,
+                )
+            ],
+        ),
         _departure(_SECOND, prices=[]),
     )
     params = {"destinationSlug": "hanioti", "dateFrom": "2097-01-01", "dateTo": "2097-12-31"}

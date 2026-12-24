@@ -8,7 +8,16 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-from travelcore.enums import BoardType, PriceSlot, PricingBasis, ProductKind, TransportType
+from travelcore.enums import (
+    BoardType,
+    Payable,
+    PriceSlot,
+    PricingBasis,
+    ProductKind,
+    SurchargeKind,
+    SurchargeUnit,
+    TransportType,
+)
 from travelcore.models import AccommodationIn, DepartureIn, OfferIn, PriceIn, SurchargeIn
 
 
@@ -32,7 +41,14 @@ def build_offer() -> OfferIn:
         images=["https://example.rs/a.jpg", "https://example.rs/b.jpg"],
         raw_attributes=raw_attributes,
         surcharges=[
-            SurchargeIn(name="Boravišna taksa", amount=Decimal("1.50"), currency="EUR"),
+            SurchargeIn(
+                name="Boravišna taksa",
+                kind=SurchargeKind.MANDATORY,
+                unit=SurchargeUnit.PER_PERSON,
+                amount=Decimal("1.50"),
+                currency="EUR",
+                payable=Payable.IN_ADVANCE,
+            ),
         ],
         departures=[
             DepartureIn(

@@ -54,6 +54,7 @@ class _World:
         self.problems: list[str] = []
         self.final_status: str | None = None
         self.batch_keys: list[str] = []
+        self.ingest_extra: dict[str, Any] = {}
         self.lost_answers: list[Answer] = []  # API je seriju primio, a odgovor nije stigao
 
     def site(self, request: httpx.Request) -> httpx.Response:
@@ -81,7 +82,8 @@ class _World:
             if self.lost_answers:
                 return self.lost_answers.pop(0)()
             count = len(body["offers"])
-            return httpx.Response(200, json={"received": count, "created": count})
+            answer = {"received": count, "created": count, **self.ingest_extra}
+            return httpx.Response(200, json=answer)
         if request.url.path == "/internal/runs/7/check":
             assert not self.sent
             self.checked = body
@@ -112,12 +114,13 @@ def world(monkeypatch: pytest.MonkeyPatch) -> _World:
     return world
 
 
-def _run(*, dry_run: bool = False, force: bool = False) -> RunSummary:
+def _run(*, dry_run: bool = False, force: bool = False, batch_size: int = 50) -> RunSummary:
     cfg = Settings(
         _env_file=None,
         contact_email="kontakt@kudaputujem.rs",
         min_request_delay_s=0,
         api_retry_wait_s=0,
+        batch_size=batch_size,
     )
     return PipelineRunner(cfg).run(OktopodAdapter(), dry_run=dry_run, force=force)
 
@@ -228,6 +231,14 @@ def test_summary_carries_the_final_status(world: _World) -> None:
     world.final_status = "SUSPECT"
     summary = _run()
     assert (summary.status, summary.items_expired) == ("SUSPECT", 3)
+
+
+def test_warnings_of_all_batches_reach_the_summary(world: _World) -> None:
+    world.ingest_extra = {"warnings": ["w"] * 40, "warning_count": 60}
+    summary = _run(batch_size=4)
+    batches = len(world.batch_keys)
+    assert batches == 3
+    assert (summary.warning_count, len(summary.warnings)) == (60 * batches, 50)
 
 
 def test_interrupted_run_writes_nothing_and_reports_failed_pages(world: _World) -> None:

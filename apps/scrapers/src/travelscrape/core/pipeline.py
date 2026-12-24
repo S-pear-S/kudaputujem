@@ -73,6 +73,8 @@ class PipelineRunner:
 
         created = updated = unchanged = failed = 0
         offers: list[OfferIn] = []
+        warnings: list[str] = []
+        warning_count = 0
         error_msg: str | None = None
         pages_fetched = 0
         failed_pages: list[str] = []
@@ -122,6 +124,8 @@ class PipelineRunner:
                         updated += result.updated
                         unchanged += result.unchanged
                         failed += result.failed
+                        warnings += result.warnings
+                        warning_count += result.warning_count
                     status = "OK"
 
             except SiteBlockedError as exc:
@@ -153,6 +157,8 @@ class PipelineRunner:
                 items_updated=updated,
                 items_unchanged=unchanged,
                 items_failed=failed,
+                warnings=warnings[:50],
+                warning_count=warning_count,
                 duration_seconds=round(duration, 2),
                 avg_completeness=round(avg_completeness, 3),
                 error_message=error_msg,

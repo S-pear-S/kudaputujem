@@ -24,6 +24,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 from travelcore.limits import offer_problems
 from travelcore.models import IngestBatch, IngestResult, OfferIn
+from travelcore.surcharges import surcharge_warnings
 
 from .. import db
 from ..common.offer_link import leads_to_agency
@@ -98,11 +99,15 @@ def ingest(batch: IngestBatch) -> IngestResult:
         return previous
     ceilings = _price_ceilings(batch)
     errors: list[str] = []
+    warnings: list[str] = []
     created = updated = unchanged = failed = 0
     completeness_sum = 0.0
 
     for offer in batch.offers:
         completeness_sum += offer.completeness_score()
+        for text in surcharge_warnings(offer):
+            warnings.append(f"{offer.external_id}: {text}")
+            log.warning("Ponuda %s sa izvora %s: %s", offer.external_id, source.slug, text)
         if batch.dry_run:
             continue
 
@@ -138,6 +143,8 @@ def ingest(batch: IngestBatch) -> IngestResult:
         unchanged=unchanged,
         failed=failed,
         errors=errors[:50],
+        warnings=warnings[:50],
+        warning_count=len(warnings),
     )
     if not batch.dry_run:
         with db.transaction() as conn:

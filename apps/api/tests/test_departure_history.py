@@ -13,7 +13,14 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from travelcore.enums import ProductKind, SurchargeCode, TransportType
+from travelcore.enums import (
+    Payable,
+    ProductKind,
+    SurchargeCode,
+    SurchargeKind,
+    SurchargeUnit,
+    TransportType,
+)
 from travelcore.models import (
     AccommodationIn,
     DepartureIn,
@@ -49,7 +56,14 @@ def _departure(start: date, *, price: str = "100", **fields: Any) -> DepartureIn
         transport_type=TransportType.OWN,
         prices=[PriceIn(room_code="1/2", capacity_adults=2, amount=Decimal(price))],
         surcharges=[
-            SurchargeIn(code=SurchargeCode.TOURIST_TAX, name="Taksa", amount=Decimal("1.5"))
+            SurchargeIn(
+                code=SurchargeCode.TOURIST_TAX,
+                name="Taksa",
+                kind=SurchargeKind.MANDATORY,
+                unit=SurchargeUnit.PER_PERSON,
+                amount=Decimal("1.5"),
+                payable=Payable.IN_ADVANCE,
+            )
         ],
         legs=[TransportLegIn(mode=TransportType.OWN, from_place_raw="Niš", to_place_raw="Hanioti")],
         **fields,

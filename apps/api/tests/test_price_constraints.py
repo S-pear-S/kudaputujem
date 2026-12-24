@@ -154,7 +154,15 @@ def conn() -> Iterator[psycopg.Connection[dict[str, Any]]]:
         title="Proba ograničenja",
         url="https://example.com/proba",
         accommodation=AccommodationIn(name="Proba ograničenja"),
-        surcharges=[SurchargeIn(name="Taksa", amount=Decimal("1"))],
+        surcharges=[
+            SurchargeIn(
+                name="Taksa",
+                kind=SurchargeKind.MANDATORY,
+                unit=SurchargeUnit.PER_PERSON,
+                amount=Decimal("1"),
+                payable=Payable.IN_ADVANCE,
+            )
+        ],
         departures=[
             DepartureIn(
                 start_date=date(2097, 7, 1),

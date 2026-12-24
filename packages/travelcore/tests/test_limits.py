@@ -9,7 +9,13 @@ from typing import Any
 import pytest
 
 from travelcore import limits
-from travelcore.enums import ProductKind, TransportType
+from travelcore.enums import (
+    Payable,
+    ProductKind,
+    SurchargeKind,
+    SurchargeUnit,
+    TransportType,
+)
 from travelcore.models import (
     AccommodationIn,
     DepartureIn,
@@ -68,7 +74,20 @@ def _leg() -> TransportLegIn:
             {"raw_attributes": {"a": "x" * 10_000}},
             "raw_attributes: 10009 bajtova, najviše je 10000",
         ),
-        ({"surcharges": [SurchargeIn(name="Taksa")] * 51}, "surcharges: 51 stavki, najviše je 50"),
+        (
+            {
+                "surcharges": [
+                    SurchargeIn(
+                        name="Taksa",
+                        kind=SurchargeKind.MANDATORY,
+                        unit=SurchargeUnit.PER_PERSON,
+                        payable=Payable.IN_ADVANCE,
+                    )
+                ]
+                * 51
+            },
+            "surcharges: 51 stavki, najviše je 50",
+        ),
         (
             {"accommodation": AccommodationIn(name="x" * 501)},
             "accommodation.name: 501 znakova, najviše je 500",
@@ -89,7 +108,15 @@ def test_termin_cena_i_put_imaju_granice() -> None:
         end_date=date(2027, 7, 11),
         prices=[PriceIn(room_code="1/2", amount=Decimal("300"), notes="x" * 5001)],
         legs=[_leg()] * 21,
-        surcharges=[SurchargeIn(name="Taksa", raw_text="x" * 5001)],
+        surcharges=[
+            SurchargeIn(
+                name="Taksa",
+                kind=SurchargeKind.MANDATORY,
+                unit=SurchargeUnit.PER_PERSON,
+                payable=Payable.IN_ADVANCE,
+                raw_text="x" * 5001,
+            )
+        ],
     )
     assert limits.offer_problems(_offer(departures=[departure])) == [
         "termin 2027-07-01 surcharges.raw_text: 5001 znakova, najviše je 5000",

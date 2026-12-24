@@ -56,6 +56,13 @@ class RawOffer(BaseModel):
 # ---------------------------------------------------------------------------
 
 
+def currency_code(value: str) -> str:
+    value = value.strip().upper()
+    if len(value) != 3:
+        raise ValueError(f"valuta mora biti ISO 4217 kod od 3 slova, dobijeno {value!r}")
+    return value
+
+
 class PriceIn(BaseModel):
     """Jedna cena za jednu kombinaciju sobe i slota.
 
@@ -107,10 +114,7 @@ class PriceIn(BaseModel):
     @field_validator("currency")
     @classmethod
     def _currency_upper(cls, v: str) -> str:
-        v = v.strip().upper()
-        if len(v) != 3:
-            raise ValueError(f"valuta mora biti ISO 4217 kod od 3 slova, dobijeno {v!r}")
-        return v
+        return currency_code(v)
 
     @field_validator("amount", "original_amount")
     @classmethod
@@ -149,16 +153,33 @@ class PriceIn(BaseModel):
 
 
 class SurchargeIn(BaseModel):
-    """Doplata koja NIJE u istaknutoj ceni. Bez ovoga poređenje cena laže."""
+    """Doplata koja NIJE u istaknutoj ceni. Bez ovoga poređenje cena laže.
+
+    Vrsta, jedinica i mesto plaćanja nemaju podrazumevanu vrednost: ulaze u ukupnu cenu, pa bi
+    zaboravljeno polje bilo pogrešna cena, a ne pogrešan tekst.
+    """
 
     code: SurchargeCode = SurchargeCode.OTHER
     name: str
-    kind: SurchargeKind = SurchargeKind.MANDATORY
-    unit: SurchargeUnit = SurchargeUnit.PER_PERSON
+    kind: SurchargeKind
+    unit: SurchargeUnit
+    #: Prazno znači da agencija ne navodi iznos; 0 znači da se ne plaća.
     amount: Decimal | None = None
     currency: str | None = None
-    payable: Payable = Payable.IN_ADVANCE
+    payable: Payable
     raw_text: str | None = None
+
+    @field_validator("currency")
+    @classmethod
+    def _currency_upper(cls, v: str | None) -> str | None:
+        return None if v is None else currency_code(v)
+
+    @field_validator("amount")
+    @classmethod
+    def _non_negative(cls, v: Decimal | None) -> Decimal | None:
+        if v is not None and v < 0:
+            raise ValueError("doplata ne može biti negativna")
+        return v
 
 
 class TransportLegIn(BaseModel):
@@ -358,6 +379,9 @@ class IngestResult(BaseModel):
     unchanged: int = 0
     failed: int = 0
     errors: list[str] = Field(default_factory=list)
+    #: Upisano, ali čovek treba da pogleda. Spisak je ograničen, broj nije.
+    warnings: list[str] = Field(default_factory=list)
+    warning_count: int = 0
 
 
 class CellCounts(BaseModel):
@@ -432,6 +456,8 @@ class RunSummary(BaseModel):
     items_unchanged: int = 0
     items_failed: int = 0
     items_expired: int = 0
+    warnings: list[str] = Field(default_factory=list)
+    warning_count: int = 0
     force: bool = False
     duration_seconds: float = 0.0
     avg_completeness: float = 0.0

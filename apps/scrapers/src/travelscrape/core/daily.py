@@ -78,7 +78,8 @@ def _crawl(runner: PipelineRunner, slug: str, report: DailyReport) -> None:
     if summary.status != "OK":
         report.failed.append(slug)
     reason = f" ({summary.error_message})" if summary.error_message else ""
-    report.runs[slug] = f"{summary.status}, ponuda: {summary.items_found}{_lost(summary)}{reason}"
+    notes = _lost(summary) + _warnings(summary) + reason
+    report.runs[slug] = f"{summary.status}, ponuda: {summary.items_found}{notes}"
 
 
 def _lost(summary: RunSummary) -> str:
@@ -92,6 +93,13 @@ def _lost(summary: RunSummary) -> str:
     if counts.undated_columns:
         parts.append(f"kolona bez termina: {counts.undated_columns}")
     return ", " + ", ".join(parts)
+
+
+def _warnings(summary: RunSummary) -> str:
+    """Prva dva stoje ovde, a sva su u logu API-ja i u `crawl_run.stats`."""
+    if not summary.warning_count:
+        return ""
+    return f", upozorenja: {summary.warning_count} ({'; '.join(summary.warnings[:2])})"
 
 
 def _wait_for_cache(api: IngestClient, cfg: Settings, report: DailyReport) -> None:

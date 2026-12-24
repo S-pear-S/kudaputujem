@@ -67,6 +67,7 @@ class _World:
         self.pages: dict[str, str] = {}
         self.checked: list[dict[str, Any]] = []
         self.api_is_starting = 0
+        self.ingested: dict[str, Any] = {}
 
     def site(self, request: httpx.Request) -> httpx.Response:
         self.visited.append(request.url.path)
@@ -98,6 +99,8 @@ class _World:
         elif path == "runs/7/check":
             self.checked.append(json.loads(request.content))
             answer = {"problems": []}
+        elif path == "ingest/offers":
+            answer = self.ingested
         elif path == "runs/7/finish":
             body = json.loads(request.content)
             self.finished.append(body)
@@ -328,3 +331,15 @@ def test_pokvarena_celija_stize_do_reda_u_zbiru(
     assert exit_code == 0, output
     assert [check["cells"] for check in world.checked] == [cells]
     assert f"krug    {line}" in output
+
+
+def test_upozorenja_sa_upisa_stizu_do_reda_u_zbiru(
+    world: _World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world.pages["/lm/display_prices.php"] = _SOLEAZUR
+    world.sources = ["soleazur-grcka"]
+    world.ingested = {"warnings": ["1: prvo", "2: drugo", "3: treće"], "warning_count": 3}
+    monkeypatch.setitem(registry._registry, "soleazur-grcka", SoleAzurAdapter)
+    exit_code, output = _daily(monkeypatch)
+    assert exit_code == 0, output
+    assert "soleazur-grcka: OK, ponuda: 7, upozorenja: 3 (1: prvo; 2: drugo)\n" in output

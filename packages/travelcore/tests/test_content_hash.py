@@ -32,7 +32,16 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-from travelcore.enums import BoardType, PriceSlot, ProductKind, SurchargeCode, TransportType
+from travelcore.enums import (
+    BoardType,
+    Payable,
+    PriceSlot,
+    ProductKind,
+    SurchargeCode,
+    SurchargeKind,
+    SurchargeUnit,
+    TransportType,
+)
 from travelcore.models import AccommodationIn, DepartureIn, OfferIn, PriceIn, SurchargeIn
 
 _SCRIPT = Path(__file__).parent / "_content_hash_case.py"
@@ -97,10 +106,20 @@ def test_content_hash_stable_under_list_reordering() -> None:
         prices=[PriceIn(room_code="1/2", amount=Decimal("399.00"), slot=PriceSlot.ADULT)],
     )
     surcharge_tax = SurchargeIn(
-        code=SurchargeCode.TOURIST_TAX, name="Boravišna taksa", amount=Decimal("1.50")
+        code=SurchargeCode.TOURIST_TAX,
+        name="Boravišna taksa",
+        kind=SurchargeKind.MANDATORY,
+        unit=SurchargeUnit.PER_PERSON,
+        amount=Decimal("1.50"),
+        payable=Payable.IN_ADVANCE,
     )
     surcharge_insurance = SurchargeIn(
-        code=SurchargeCode.INSURANCE, name="Osiguranje", amount=Decimal("2.00")
+        code=SurchargeCode.INSURANCE,
+        name="Osiguranje",
+        kind=SurchargeKind.MANDATORY,
+        unit=SurchargeUnit.PER_PERSON,
+        amount=Decimal("2.00"),
+        payable=Payable.IN_ADVANCE,
     )
 
     original = _build_offer(

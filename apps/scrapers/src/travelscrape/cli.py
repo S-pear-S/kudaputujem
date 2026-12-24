@@ -128,6 +128,10 @@ def _print_summary(summary: object) -> None:
     table.add_row("Palih stranica", str(len(summary.failed_pages)))
     table.add_row("Kompletnost (avg)", f"{summary.avg_completeness:.1%}")
     table.add_row("Trajanje", f"{summary.duration_seconds:.1f}s")
+    if summary.warning_count:
+        table.add_row("Upozorenja", str(summary.warning_count))
+        for warning in summary.warnings[:10]:
+            table.add_row("", escape(warning))
     if summary.error_message:
         table.add_row("Greška", summary.error_message)
     console.print(table)
