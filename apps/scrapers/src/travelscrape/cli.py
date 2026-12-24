@@ -5,6 +5,7 @@ Komande:
     run       -- pokrenuti scraping za jedan izvor
     snapshot  -- preuzeti i ispisati jedan URL
     recon     -- profilisati sajt i zapisati docs/recon/<slug>.md
+    check     -- adapter nad sacuvanim stranama, bez mreze i baze (docs/NOVA-AGENCIJA.md)
     replay    -- ponovo parsirati raw_document-e iz DB (nije implementirano)
     diff-raw  -- uporediti dve rune (nije implementirano)
 
@@ -32,6 +33,7 @@ from travelcore import safe_logging
 
 # Uvoz adaptera okida @register dekoratore.
 import travelscrape.adapters  # noqa: F401
+from travelscrape import offline_check
 from travelscrape.core import registry
 from travelscrape.core.daily import crawl_all
 from travelscrape.core.fetch import HttpFetcher, SsrfError
@@ -386,6 +388,38 @@ def _render_recon_md(slug: str, base_url: str, data: dict[str, Any]) -> str:
         f"*Generisano sa `travelscrape recon {slug} {base_url}`*",
     ]
     return "\n".join(lines) + "\n"
+
+
+# ---------------------------------------------------------------------------
+# check
+# ---------------------------------------------------------------------------
+
+
+@app.command()
+def check(
+    source_slug: str = typer.Argument(..., help="Izvor čiji se adapter proverava"),
+    pages: list[str] = typer.Argument(..., help="Sačuvane strane, kao ADRESA=FAJL"),
+) -> None:
+    """Pokazati šta adapter čita sa sačuvanih strana, a šta ne. Izlaz je 1 kad ima problema."""
+    try:
+        adapter = registry.get(source_slug)
+        saved = dict(_saved_page(page) for page in pages)
+        report = offline_check.check(adapter, saved)
+    except (KeyError, LookupError, OSError, ValueError) as exc:
+        console.print(f"[red]Greška:[/red] {escape(str(exc))}")
+        raise typer.Exit(1) from exc
+    for line in offline_check.as_text(report).splitlines():
+        console.print(safe_logging.escape(line), markup=False, highlight=False, soft_wrap=True)
+    if report.problems:
+        raise typer.Exit(1)
+
+
+def _saved_page(argument: str) -> tuple[str, str]:
+    """Adresa sme da ima `=` u upitu, pa se deli na poslednjem."""
+    url, separator, path = argument.rpartition("=")
+    if not separator or not url.startswith(("http://", "https://")):
+        raise ValueError(f"strana se zadaje kao ADRESA=FAJL, a ne {argument!r}")
+    return url, Path(path).read_text(encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------
