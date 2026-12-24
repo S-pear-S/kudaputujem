@@ -85,14 +85,43 @@ export interface SearchFailure {
 }
 
 /** Samo šifra, i to samo ako liči na šifru: poruka iz tela ne ide posetiocu. */
-async function errorCode(res: Response): Promise<string | null> {
+function errorCode(body: unknown): string | null {
+  const code = body && typeof body === 'object' ? (body as { code?: unknown }).code : null;
+  return typeof code === 'string' && /^[a-z_]{1,40}$/.test(code) ? code : null;
+}
+
+/** Rok za pretragu, detalje i poređenje. Duži je od najduže pretrage koju API dozvoljava: čekanje na
+ * isti upit, do tri reda (ceo svet, država, ukupno), na vezu i sam upit, svako najviše
+ * `public_query_timeout_seconds` (5 s), i 2 s računanja za decu i sobe, ukupno 32 s. Šta API sam
+ * prekine, dobija njegovu poruku (503); ovaj rok je za API koji uopšte ne odgovara. */
+export const API_TIMEOUT_MS = 40_000;
+
+/** Bez `signal` u `fetch`: sa njim React ne spaja isti zahtev iz `generateMetadata` i strane, pa bi
+ * svaka strana slala dva. Rok zato prekida čekanje, a ne sam zahtev. */
+async function withinDeadline<T>(work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new DOMException('API nije odgovorio u roku', 'TimeoutError')),
+      API_TIMEOUT_MS,
+    );
+  });
   try {
-    const body: unknown = await res.json();
-    const code = body && typeof body === 'object' ? (body as { code?: unknown }).code : null;
-    return typeof code === 'string' && /^[a-z_]{1,40}$/.test(code) ? code : null;
-  } catch {
-    return null;
+    return await Promise.race([work, deadline]);
+  } finally {
+    clearTimeout(timer);
   }
+}
+
+/** Odgovor sa pročitanim telom, sve u roku. `body` je `null` kad telo nije JSON, npr. uz grešku. */
+async function getJson(url: string): Promise<{ res: Response; body: unknown }> {
+  const sent = await visitorHeaders();
+  return withinDeadline(
+    (async () => {
+      const res = await fetch(url, { cache: NO_STORE, headers: sent });
+      return { res, body: res.ok ? await res.json() : await res.json().catch(() => null) };
+    })(),
+  );
 }
 
 export type SearchOutcome =
@@ -104,13 +133,13 @@ export async function fetchOffers(params: SearchParams): Promise<SearchOutcome> 
   const url = `${API_BASE_URL}/api/search${qs ? `?${qs}` : ''}`;
 
   try {
-    const res = await fetch(url, { cache: NO_STORE, headers: await visitorHeaders() });
+    const { res, body } = await getJson(url);
     if (!res.ok) {
       console.error(`Pretraga: API je vratio ${res.status} za ${url}`);
       const retryAfter = Number(res.headers.get('Retry-After')) || null;
-      return { ok: false, failure: { status: res.status, retryAfter, code: await errorCode(res) } };
+      return { ok: false, failure: { status: res.status, retryAfter, code: errorCode(body) } };
     }
-    return { ok: true, result: (await res.json()) as SearchResponse };
+    return { ok: true, result: body as SearchResponse };
   } catch (err) {
     console.error(`Pretraga: API nije dostupan na ${API_BASE_URL}`, err);
     reportError(err, 'Pretraga: API nije dostupan');
@@ -184,12 +213,12 @@ export async function fetchOffer(
   ]).toString();
   const url = `${API_BASE_URL}/api/offers/${id}${query && `?${query}`}`;
   try {
-    const res = await fetch(url, { cache: NO_STORE, headers: await visitorHeaders() });
+    const { res, body } = await getJson(url);
     if (!res.ok) {
       if (res.status !== 404) console.error(`Detalji: API je vratio ${res.status} za ${url}`);
       return { ok: false, status: res.status };
     }
-    return { ok: true, offer: (await res.json()) as OfferDetail };
+    return { ok: true, offer: body as OfferDetail };
   } catch (err) {
     console.error(`Detalji: API nije dostupan na ${API_BASE_URL}`, err);
     reportError(err, 'Detalji: API nije dostupan');
@@ -230,12 +259,12 @@ export async function fetchComparison(
   ]);
   const url = `${API_BASE_URL}/api/compare?${query}`;
   try {
-    const res = await fetch(url, { cache: NO_STORE, headers: await visitorHeaders() });
+    const { res, body } = await getJson(url);
     if (!res.ok) {
       console.error(`Poređenje: API je vratio ${res.status} za ${url}`);
       return { ok: false };
     }
-    const body = (await res.json()) as {
+    const found = body as {
       data: ComparedItem[];
       exchangeRate: ExchangeRate;
       surchargesInPrices: boolean;
@@ -243,10 +272,10 @@ export async function fetchComparison(
     };
     return {
       ok: true,
-      items: body.data,
-      exchangeRate: body.exchangeRate,
-      surchargesInPrices: body.surchargesInPrices,
-      estimatesIncomplete: body.estimatesIncomplete === true,
+      items: found.data,
+      exchangeRate: found.exchangeRate,
+      surchargesInPrices: found.surchargesInPrices,
+      estimatesIncomplete: found.estimatesIncomplete === true,
     };
   } catch (err) {
     console.error(`Poređenje: API nije dostupan na ${API_BASE_URL}`, err);

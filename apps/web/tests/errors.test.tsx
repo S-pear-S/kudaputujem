@@ -1,8 +1,55 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SearchError from '@/components/SearchError';
-import { fetchOffer, fetchOffers } from '@/lib/api';
+import { API_TIMEOUT_MS, fetchComparison, fetchOffer, fetchOffers } from '@/lib/api';
 import { requestHeaders } from './setup';
+
+describe('rok za odgovor API-ja (ZADATAK 154)', () => {
+  const config = readFileSync(resolve(import.meta.dirname, '../../api/src/travelapi/config.py'), 'utf-8');
+  const seconds = (name: string) => Number(new RegExp(`${name}: float = ([\\d.]+)`).exec(config)?.[1]);
+  const fetchMock = vi.fn();
+  const NO_ANSWER = { ok: false, failure: { status: null, retryAfter: null, code: null } };
+  const never = new Promise<never>(() => {});
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('duži je od najduže pretrage koju API dozvoljava', () => {
+    // Šest čekanja: isti upit, tri reda, veza i sam upit; uz to računanje za decu i sobe.
+    const longest = 6 * seconds('public_query_timeout_seconds') + seconds('search_party_max_solver_seconds');
+    expect(longest).toBeGreaterThan(0);
+    expect(API_TIMEOUT_MS).toBeGreaterThan(longest * 1000);
+  });
+
+  it.each([
+    ['pretraga', () => fetchOffers({}), NO_ANSWER],
+    ['detalji', () => fetchOffer('1'), { ok: false, status: null }],
+    ['poređenje', () => fetchComparison(['1-10'], []), { ok: false }],
+  ])('%s: kad odgovor ili telo ne stignu, javlja grešku posle roka', async (_, load, failed) => {
+    for (const answer of [never, Promise.resolve({ ok: true, status: 200, json: () => never })]) {
+      fetchMock.mockReturnValue(answer);
+      let outcome: unknown = 'čeka';
+      void load().then((got) => (outcome = got));
+      await vi.advanceTimersByTimeAsync(API_TIMEOUT_MS - 1);
+      expect(outcome).toBe('čeka');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(outcome).toEqual(failed);
+    }
+  });
+
+  it('nema `signal`, jer bi sa njim svaka strana slala dva ista zahteva', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 500 }));
+    await fetchOffers({});
+    expect(fetchMock.mock.calls[0][1]).not.toHaveProperty('signal');
+  });
+});
 
 describe('poruka o grešci', () => {
   it.each([
