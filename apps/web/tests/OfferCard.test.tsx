@@ -108,7 +108,7 @@ describe('prevoz', () => {
 it('obavezne doplate se vide uz cenu', () => {
   const price = { ...offer().price, unknownSurcharges: [UNKNOWN_SURCHARGE] };
   render(<OfferCard offer={offer({ price })} transportMode="AGENCY" />);
-  expect(screen.getByText('+ doplate')).toBeTruthy();
+  expect(screen.getByText('+ putno osiguranje, iznos nije naveden')).toBeTruthy();
 });
 
 describe('istekla i popunjena ponuda', () => {

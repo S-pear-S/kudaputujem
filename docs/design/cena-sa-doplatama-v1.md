@@ -1,6 +1,6 @@
 # Cena sa obaveznim doplatama
 
-Status: izrada 1 do 7 i 10 su urađene (V31 do V34). Novi tekstovi na sajtu (izrada 8 i 9) čekaju vlasnika. Odluka vlasnika 24.12.2026: istaknuta cena sadrži i obavezne doplate. Menja „Doplate nisu uračunate“ iz
+Status: izrada 1 do 10 je urađena (V31 do V34). Odluka vlasnika 24.12.2026: istaknuta cena sadrži i obavezne doplate. Menja „Doplate nisu uračunate“ iz
 [search-v1.md](search-v1.md), odeljak 3.
 
 ## 1. Šta danas imamo
@@ -98,23 +98,25 @@ zajedno. Stavke razlaganja se čitaju samo za prikazane redove. Pretraga sa deco
 
 ## 6. Tekstovi na sajtu
 
-| Gde | Danas | Predlog |
+U listi stoji što manje teksta, a sve je u detaljima. Tvrdnja o doplatama stoji najviše jednom po strani.
+
+| Gde | Nijedna ponuda nema obaveznu doplatu | Bar jedna ima (`surchargesInPrices`) |
 |---|---|---|
 | `pretraga/page.tsx`, ispod liste | Doplate nisu uračunate u cenu. | U cenu su uračunate obavezne doplate koje agencija navodi. |
-| `ResultControls.tsx`, filter | Cena je za sve putnike zajedno, bez doplata. | Cena je za sve putnike zajedno, sa obaveznim doplatama koje agencija navodi. |
 | `OfferDetails.tsx`, uvod | Procena služi za poređenje i ne sadrži doplate. | Procena služi za poređenje i sadrži obavezne doplate koje agencija navodi. |
 | `Comparison.tsx`, uvod | Procena za …, bez doplata. | Procena za …, sa obaveznim doplatama koje agencija navodi. |
-| `SameAccommodation.tsx`, uvod | Doplate nisu uračunate u cene. | U cene su uračunate obavezne doplate koje agencije navode. |
-| „+ doplate“ uz cenu (kartica, detalji, poređenje, isti smeštaj, prevoz) | + doplate | samo kad je nešto nepoznato: „+ putno osiguranje, iznos nije naveden“ |
-| Kartica, ispod cene | nema | „Uračunato: boravišna taksa 30 €, na licu mesta“ |
-| Detalji i poređenje | spisak doplata, bez zbira | Osnovna cena 600 € · Avio-takse 100 € · Boravišna taksa 30 € · **Ukupno 730 €** · Agenciji 700 €, na licu mesta 30 € |
-| Uz decu | nema | Doplate su računate i za decu, jer agencija ne navodi drugačije. |
 
-Bez izmene ostaju „Obavezne doplate“ i „Opcione doplate“ kao naslovi, „Nisu navedene“ i opis strane u `poredi/page.tsx`. Menjaju se i opis u šemi API-ja („Doplate nisu uračunate“), search-v1,
-`analitika-v1.md` 3.1 i ADR 0006. Oznaka „Razlikuje se: doplate“ ostaje samo za nepoznate.
+| Gde | Kad | Tekst |
+|---|---|---|
+| Uz cenu: kartica, prevoz, isti smeštaj, poređenje (`lib/surcharges.ts`) | jedna nepoznata doplata | + putno osiguranje, iznos nije naveden |
+| isto | više njih | + 2 doplate, iznos nije naveden |
+| isto | iznos postoji, a nema kursa | + taksa, 240 TND; za više njih „+ 2 doplate, nisu preračunate“ |
+| Detalji (`PriceBreakdown.tsx`) | bar jedna obavezna doplata | Osnovna cena 600 € · Avio-takse 100 € · Boravišna taksa 30 € · **Ukupno 730 €** · Agenciji 700 €, na licu mesta 30 € |
+| isto | agencija ne kaže gde se plaća | za 30 € agencija ne navodi gde se plaća |
+| Detalji | broj noćenja je veći od nule | 73,33 € po noćenju za sve putnike |
+| Detalji, uvod | ima dece i uračunata je doplata po osobi | Doplate su računate i za decu, jer agencija ne navodi drugačije. |
 
-**Dok novi tekstovi ne stignu**, API uz svaki odgovor javlja `surchargesInPrices`: da li ijedna ponuda na sajtu ima obaveznu doplatu. Tvrdnje iz kolone „Danas“ stoje samo dok nema nijedne, a „+ doplate“
-samo uz cenu kojoj nešto nedostaje.
+Filter i isti smeštaj nemaju tvrdnju o doplatama. Naziv duži od 40 znakova se uz cenu skraćuje, a u detaljima stoji ceo.
 
 ## 7. Izrada, zadaci od oko pola sata
 
@@ -132,11 +134,11 @@ samo uz cenu kojoj nešto nedostaje.
 
 Zadaci 2 do 9 idu na sajt zajedno, da tekst i broj ne budu u raskoraku. Adapteri nisu ovde: dok neki ne pošalje obaveznu doplatu, cene na sajtu ostaju iste.
 
-## 8. Pitanja za vlasnika
+## 8. Odluke vlasnika, 24.12.2026.
 
-| # | Pitanje | Predlog |
+| # | Pitanje | Odluka |
 |---|---|---|
-| 1 | Ponuda sa doplatom bez iznosa: na svom mestu po ceni, sa oznakom, ili iza ostalih? | na svom mestu, sa oznakom |
-| 2 | Kad agencija ne kaže da li doplata važi za decu: računati je i za njih? | da, uz napomenu |
-| 3 | Da li na kartici u spisku stoji i kratko „Uračunato: …“, ili samo ukupna cena, a razlaganje u detaljima? | kratko i na kartici |
-| 4 | Da li su tekstovi iz odeljka 6 u redu? | da |
+| 1 | Ponuda sa doplatom bez iznosa | na svom mestu po ceni, sa oznakom |
+| 2 | Doplata kad agencija ne pominje decu | računa se i za njih, uz napomenu u detaljima |
+| 3 | „Uračunato: …“ na kartici | ne; razlaganje i cena po noćenju samo u detaljima |
+| 4 | Tekstovi iz odeljka 6 | čekaju odobrenje |

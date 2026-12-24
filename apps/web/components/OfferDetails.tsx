@@ -2,6 +2,7 @@ import { Clock, Star } from 'lucide-react';
 import CurrencyLink from '@/components/CurrencyLink';
 import Clicks from '@/components/Clicks';
 import CompareToggle from '@/components/CompareToggle';
+import PriceBreakdown from '@/components/PriceBreakdown';
 import PriceNotes from '@/components/PriceNotes';
 import SameAccommodation from '@/components/SameAccommodation';
 import SiteLink from '@/components/SiteLink';
@@ -9,6 +10,7 @@ import TransportOptions from '@/components/TransportOptions';
 import type { OfferDeparture, OfferDetail, RoomPrice, Surcharge } from '@/lib/types';
 import { compareId } from '@/lib/compare';
 import { ESTIMATES_INCOMPLETE, partyText } from '@/lib/party';
+import { childrenPaySurcharge } from '@/lib/surcharges';
 import {
   BASIS_LABEL,
   BOARD_LABEL,
@@ -30,6 +32,8 @@ export const NOTICE: Partial<Record<OfferDetail['state'], [string, string]>> = {
   GONE: ['Ova ponuda više nije na sajtu agencije', 'Pogledajte šta je trenutno u ponudi.'],
   STALE: ['Podaci o ovoj ponudi su zastareli', 'Zato ne prikazujemo cenu.'],
 };
+
+const CHILDREN_PAY = 'Doplate su računate i za decu, jer agencija ne navodi drugačije.';
 
 /** Prazan odeljak se ne prikazuje: to što agencija nešto ne navodi ne znači da nije uključeno.
  * `selectedId` je termin iz adrese; ako ga ponuda više nema, nijedan nije označen. */
@@ -110,8 +114,13 @@ export default function OfferDetails({
           <section>
             <h2 className="text-lg font-semibold text-slate-900 mb-1">Termini i cene</h2>
             <p className="text-xs text-slate-500 mb-4">
-              Procena služi za poređenje{!offer.surchargesInPrices && ' i ne sadrži doplate'}. Konačnu
-              cenu potvrđuje agencija.
+              Procena služi za poređenje i{' '}
+              {offer.surchargesInPrices
+                ? 'sadrži obavezne doplate koje agencija navodi'
+                : 'ne sadrži doplate'}
+              . Konačnu cenu potvrđuje agencija.
+              {offer.departures.some((d) => d.estimate && childrenPaySurcharge(d.estimate)) &&
+                ` ${CHILDREN_PAY}`}
             </p>
             {offer.estimatesIncomplete && (
               <p role="status" className="text-sm text-amber-800 mb-4">
@@ -134,7 +143,6 @@ export default function OfferDetails({
             <SameAccommodation
               comparison={comparison}
               departure={compared}
-              surchargesInPrices={offer.surchargesInPrices}
             />
           )}
 
@@ -211,11 +219,14 @@ function Departure({
             <>
               <p className="text-lg font-bold text-slate-900">
                 {formatPrice(estimate.totalAmount, estimate.currency)}
-                {estimate.unknownSurcharges.length > 0 && (
-                  <span className="ml-1 text-sm font-medium text-slate-500">+ doplate</span>
-                )}
               </p>
               <p>{formatPrice(estimate.perPersonAmount, estimate.currency)} po osobi</p>
+              {departure.perNightAmount !== null && (
+                <p>
+                  {formatPrice(departure.perNightAmount, estimate.currency)} po noćenju
+                  {estimate.adults + estimate.childAges.length > 1 && ' za sve putnike'}
+                </p>
+              )}
               {estimate.agencyCurrency !== estimate.currency && (
                 <p className="text-xs text-slate-500">
                   Kod agencije: {formatPrice(estimate.agencyTotalAmount, estimate.agencyCurrency)}
@@ -225,6 +236,7 @@ function Departure({
                 Procena za {partyText(estimate.adults, estimate.childAges.length)}
               </p>
               <PriceNotes price={estimate} />
+              <PriceBreakdown price={estimate} />
             </>
           ) : (
             <p className="text-xs text-slate-500">Nema procene za traženi sastav putnika</p>

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PonudaPage from '@/app/ponuda/[idSlug]/page';
 import PretragaPage from '@/app/pretraga/page';
 import type { OfferDetail, SearchResponse } from '@/lib/types';
-import { departure, detail, offer, results } from './fixtures';
+import { UNKNOWN_SURCHARGE, departure, detail, offer, results } from './fixtures';
 
 // `SITE_URL` se čita pri uvozu, pa mora da postoji pre njega.
 vi.hoisted(() => {
@@ -84,6 +84,11 @@ describe('ponuda', () => {
         departure({ departureId: 12, estimate: price('99.00'), state: 'SOLD_OUT' }),
         departure({ departureId: 13, estimate: price('80.00'), state: 'EXPIRED' }),
         departure({ departureId: 14, estimate: null }),
+        // Uz ovu cenu na strani stoji da nije cela, a ovde nema gde to da piše.
+        departure({
+          departureId: 15,
+          estimate: { ...price('90.00'), unknownSurcharges: [UNKNOWN_SURCHARGE] },
+        }),
       ],
     });
     await openOffer(shown);

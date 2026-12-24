@@ -42,7 +42,8 @@ export function searchData(result: SearchResponse, path: string): Thing | null {
 
 /** Raspon cena čine samo termini koje strana prikazuje kao važeće, sa istim iznosima i valutom koje
  * strana ispisuje. Poslednja viđena cena isteklog ili popunjenog termina ne ide, jer je pretraživač
- * ne bi razlikovao od važeće; ni cene u dve valute, jer raspon ima jednu. Datum svežine je
+ * ne bi razlikovao od važeće; ni cena sa nepoznatom doplatom, jer ovde ne može da stoji oznaka; ni
+ * cene u dve valute, jer raspon ima jednu. Datum svežine je
  * `dateModified` strane: kad smo ponudu poslednji put videli kod agencije. */
 export function offerData(offer: OfferDetail): Thing | null {
   if (!SITE_URL) return null;
@@ -56,7 +57,7 @@ export function offerData(offer: OfferDetail): Thing | null {
   const prices =
     offer.state === 'ACTIVE'
       ? offer.departures.flatMap(({ state, estimate }) =>
-          state === 'ACTIVE' && estimate ? [estimate] : [],
+          state === 'ACTIVE' && estimate?.unknownSurcharges.length === 0 ? [estimate] : [],
         )
       : [];
   const currencies = new Set(prices.map((price) => price.currency));

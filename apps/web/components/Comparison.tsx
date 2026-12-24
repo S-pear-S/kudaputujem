@@ -2,6 +2,7 @@ import CompareLink from '@/components/CompareLink';
 import { NOTICE } from '@/components/OfferDetails';
 import PriceNotes from '@/components/PriceNotes';
 import SiteLink from '@/components/SiteLink';
+import UnknownSurcharges from '@/components/UnknownSurcharges';
 import { type Party, partyText } from '@/lib/party';
 import type { ComparedDeparture, ComparedItem, ComparedOffer, Surcharge } from '@/lib/types';
 import {
@@ -59,7 +60,8 @@ export default function Comparison({
     <>
       <p className="text-sm text-slate-600 mb-4">
         Procena za {partyText(adults, party.children)}
-        {!surchargesInPrices && ', bez doplata'}. Konačnu cenu potvrđuje agencija.
+        {surchargesInPrices ? ', sa obaveznim doplatama koje agencija navodi' : ', bez doplata'}.
+        Konačnu cenu potvrđuje agencija.
         {shown.length > 1 && (
           <span className="block">
             {different.length > 0
@@ -176,7 +178,7 @@ function TotalPrice({ departure: { estimate, state } }: Shown) {
       <span className="text-lg font-bold text-slate-900">
         {formatPrice(estimate.totalAmount, estimate.currency)}
       </span>
-      {estimate.unknownSurcharges.length > 0 && ' + doplate'}
+      <UnknownSurcharges price={estimate} />
       <PriceNotes price={estimate} />
     </>
   );

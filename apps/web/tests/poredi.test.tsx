@@ -205,7 +205,7 @@ describe('strana poređenja', () => {
     expect(sent().pathname).toBe('/api/compare');
     expect(Object.fromEntries(sent().searchParams)).toEqual({ ids: '1-10,2-20', adults: '2' });
 
-    expect(row('Ukupna cena')).toEqual(['400 €', '333,33 € + doplate']);
+    expect(row('Ukupna cena')).toEqual(['400 €', '333,33 €+ putno osiguranje, iznos nije naveden']);
     expect(row('Cena po osobi')).toEqual(['200 €', '166,67 €']);
     expect(row('Termin')).toEqual(['1. jul 2099. – 11. jul 2099.', '1. avg 2099. – 8. avg 2099.']);
     expect(row('Broj noćenja')).toEqual(['10 noćenja', '7 noćenja']);

@@ -22,14 +22,7 @@ const FIELD =
 const LABEL = 'block text-xs font-medium text-slate-500 mb-1';
 
 /** Sortiranje i filteri nad rezultatima. Stanje je u adresi, ovde je samo otvorena kartica. */
-export default function ResultControls({
-  params,
-  withoutSurcharges = false,
-}: {
-  params: SearchParams;
-  /** `true` samo kad nijedna cena na sajtu ne sadrži doplatu, pa sme i da se napiše. */
-  withoutSurcharges?: boolean;
-}) {
+export default function ResultControls({ params }: { params: SearchParams }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>('Sortiranje');
   const active = FILTER_KEYS.filter((key) => params[key]).length;
 
@@ -70,11 +63,7 @@ export default function ResultControls({
           <Sorting params={params} />
         ) : (
           // Nova adresa znači nova polazna polja, npr. posle "nazad" u pregledaču.
-          <Filters
-            key={JSON.stringify(params)}
-            params={params}
-            withoutSurcharges={withoutSurcharges}
-          />
+          <Filters key={JSON.stringify(params)} params={params} />
         )}
       </div>
     </section>
@@ -104,13 +93,7 @@ function Sorting({ params }: { params: SearchParams }) {
   );
 }
 
-function Filters({
-  params,
-  withoutSurcharges,
-}: {
-  params: SearchParams;
-  withoutSurcharges: boolean;
-}) {
+function Filters({ params }: { params: SearchParams }) {
   const router = useRouter();
   const [mode, setMode] = useState(oneOf(TRANSPORT_MODES, params.transportMode, 'AGENCY'));
   const [error, setError] = useState<string | null>(null);
@@ -178,8 +161,7 @@ function Filters({
         )}
       </div>
       <p className="text-xs text-slate-500">
-        Cena je za sve putnike zajedno{withoutSurcharges && ', bez doplata'}. Cene u drugim valutama se
-        porede po kursu.
+        Cena je za sve putnike zajedno. Cene u drugim valutama se porede po kursu.
       </p>
       {error && (
         <p role="alert" className="text-xs text-red-600">

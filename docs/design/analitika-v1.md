@@ -40,7 +40,7 @@ Cena aranžmana za 3 noći autobusom i za 10 noći avionom nisu isti proizvod. Z
 * **odvojeno sa prevozom i bez prevoza**. Ponude se ne mešaju u isti broj;
 * prikaz u evrima, isti kurs kao u pretrazi. Promena kursa ne sme da izgleda kao promena cene;
 * samo aktivne ponude uključenih izvora. Ponuda bez izračunate cene se ne računa, a broj takvih piše;
-* uz svaki broj piše iz koliko je ponuda i agencija. Obavezne doplate nisu u ceni, pa i to piše.
+* uz svaki broj piše iz koliko je ponuda i agencija. Cena sadrži obavezne doplate koje agencija navodi, pa i to piše.
 
 ### 3.2 Uobičajena cena, a ne prosek (S2)
 

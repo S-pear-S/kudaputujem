@@ -151,7 +151,7 @@ Odgovori na pitanja iz `docs/design/brzina-v1.md`, odeljak 10.
       Ne broje se agencije cije ponude nemaju cenu za trazeni sastav, jer nisu u spisku, ni agencije koje se vide samo kao prevoz uz tudju
       ponudu. Bez ijedne ponude u spisku recenice nema.
     * **Istaknuta cena sadrzi i obavezne doplate.** Menja pravilo "Doplate nisu uracunate" (search-v1, odeljak 3). Dizajn:
-      `docs/design/cena-sa-doplatama-v1.md`; dok se ne napravi, cena je bez doplata i to pise na sajtu.
+      `docs/design/cena-sa-doplatama-v1.md`; razlaganje i cena po nocenju su samo u detaljima, a u listi je sto manje teksta.
 
 ## Prihvaceno po predlogu
 

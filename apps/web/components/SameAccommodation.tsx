@@ -1,6 +1,7 @@
 import CompareLink from '@/components/CompareLink';
 import PriceNotes from '@/components/PriceNotes';
 import SiteLink from '@/components/SiteLink';
+import UnknownSurcharges from '@/components/UnknownSurcharges';
 import type { OfferDeparture, OtherOffer, SameAccommodation as Comparison } from '@/lib/types';
 import {
   BOARD_LABEL,
@@ -15,11 +16,9 @@ import {
 export default function SameAccommodation({
   comparison,
   departure,
-  surchargesInPrices,
 }: {
   comparison: Comparison;
   departure: OfferDeparture;
-  surchargesInPrices: boolean;
 }) {
   return (
     <section>
@@ -30,7 +29,7 @@ export default function SameAccommodation({
         <>
           <p className="text-xs text-slate-500 mb-4">
             U odnosu na termin {formatDate(departure.startDate)} – {formatDate(departure.endDate)}{' '}
-            iz ove ponude.{!surchargesInPrices && ' Doplate nisu uračunate u cene.'}
+            iz ove ponude.
           </p>
           <ul className="space-y-4">
             {comparison.offers.map((offer) => (
@@ -73,10 +72,8 @@ function Other({ offer, compared }: { offer: OtherOffer; compared: OfferDepartur
           <>
             <p className="text-lg font-bold text-slate-900">
               {formatPrice(price.totalAmount, price.currency)}
-              {price.unknownSurcharges.length > 0 && (
-                <span className="ml-1 text-sm font-medium text-slate-500">+ doplate</span>
-              )}
             </p>
+            <UnknownSurcharges price={price} />
             <p>{formatPrice(price.perPersonAmount, price.currency)} po osobi</p>
             <PriceNotes price={price} />
             {offer.priceDifference !== null && (

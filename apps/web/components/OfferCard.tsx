@@ -5,6 +5,7 @@ import CompareToggle from '@/components/CompareToggle';
 import PriceNotes from '@/components/PriceNotes';
 import SiteLink from '@/components/SiteLink';
 import TransportOptions from '@/components/TransportOptions';
+import UnknownSurcharges from '@/components/UnknownSurcharges';
 import type { OfferCard as OfferCardType, TransportMode } from '@/lib/types';
 import { compareId } from '@/lib/compare';
 import { partyText } from '@/lib/party';
@@ -107,10 +108,8 @@ export default function OfferCard({ offer, transportMode }: Props) {
           )}
           <p className="text-xl font-bold text-slate-900">
             {formatPrice(price.totalAmount, price.currency)}
-            {price.unknownSurcharges.length > 0 && (
-              <span className="ml-1 text-sm font-medium text-slate-500">+ doplate</span>
-            )}
           </p>
+          <UnknownSurcharges price={price} />
           <p className="text-sm text-slate-600">
             {formatPrice(price.perPersonAmount, price.currency)} po osobi
           </p>

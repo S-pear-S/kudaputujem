@@ -1,4 +1,5 @@
 import SiteLink from '@/components/SiteLink';
+import UnknownSurcharges from '@/components/UnknownSurcharges';
 import type { TransportOption } from '@/lib/types';
 import { TRANSPORT_ICON, formatDate, formatPrice } from '@/lib/utils';
 
@@ -39,7 +40,7 @@ function TransportRow({ option }: { option: TransportOption }) {
           {price ? (
             <>
               {formatPrice(price.totalAmount, price.currency)}
-              {price.unknownSurcharges.length > 0 && ' + doplate'}
+              <UnknownSurcharges price={price} />
             </>
           ) : (
             'cena na upit'
