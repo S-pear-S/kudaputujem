@@ -51,6 +51,7 @@ def test_fixture_danas_nema_izgubljenih_celija() -> None:
         pytest.param("<td>359€ (449€)</td>", "<td>359 din (449 din)</td>", 1, 12, id="dinar"),
         pytest.param("<td>359€ (449€)</td>", "<td>1.2.3€ (449€)</td>", 1, 12, id="nečitljiv"),
         pytest.param("<td>359€ (449€)</td>", "<td>359€ (1.2.3€)</td>", 1, 12, id="puna-cena"),
+        pytest.param("<td>359€ (449€)</td>", "<td>35O€ (449€)</td>", 1, 12, id="slovo-o"),
         pytest.param("<td>359€ (449€)</td>", "<td>359€ (449€) / 400€</td>", 1, 12, id="višak"),
         pytest.param(
             "209€ (235€) / 275€ (305€)", "209 PLN (235€) / 275€ (305€)", 1, 12, id="zlot-deo"
@@ -92,6 +93,13 @@ def test_soleazur_broji_kolonu_bez_termina() -> None:
             1,
             34,
             id="nečitljiv",
+        ),
+        pytest.param(
+            "<td>2</td><td>170*</td><td>200</td>",
+            "<td>2</td><td>170*</td><td>20O</td>",
+            1,
+            34,
+            id="slovo-o",
         ),
         pytest.param(
             "<td>1/2 STD RENOV*</td><td>-</td><td>2</td>",

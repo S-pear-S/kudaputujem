@@ -8,6 +8,7 @@ Zamke koje smo videli u praksi:
     "24.500 din"     dinari bez decimala
     "250e"           evro kao golo "e" uz broj
     "349 - 599 EUR"  dva broja u ćeliji: greška, ne bira se nijedan
+    "20O"            slovo O umesto nule: greška, nije 20
     "Na upit"        bez cifara: nema cene
 """
 
@@ -99,6 +100,16 @@ _FOREIGN_WORD = _words(FOREIGN_CURRENCY_WORDS)
 #: "250e" i "250 e": golo "e" je evro samo neposredno iza broja i kad iza njega nema slova. Vazi i
 #: cirilicno e (U+0435).
 _BARE_E = re.compile(r"(?<=\d)\s?[eе](?![^\W\d_])", re.IGNORECASE)  # noqa: RUF001
+
+#: Slova koja se kucaju ili prepoznaju umesto nule i jedinice; veliko i malo o su i cirilicna.
+_LOOKALIKE = "[OoОоlI]"  # noqa: RUF001
+#: Takvo slovo u nizu koji lici na broj: "20O", "l50", "1.OOO", "1 OOO". Deo reci se ne racuna
+#: ("do200", "250osoba"), pa sa druge strane slova ne sme da stoji drugo slovo.
+_LETTER_AS_DIGIT = re.compile(
+    rf"\d(?:[.,']?{_LOOKALIKE}+| {_LOOKALIKE}{{3}})(?![^\W\d_])"
+    rf"|(?<![^\W\d_]){_LOOKALIKE}+[.,']?\d"
+)
+
 
 @dataclass(frozen=True)
 class Money:
@@ -197,6 +208,8 @@ def parse_price_cell(text: str, default_currency: str = "EUR") -> Money | None:
     if not any(ch.isdigit() for ch in cleaned):
         return None
 
+    if _LETTER_AS_DIGIT.search(cleaned):
+        raise PriceParseError(f"slovo umesto cifre: {text!r}")
     match = _CELL_NUMBER.search(cleaned)
     if match is None:
         raise PriceParseError(f"nema ispravno napisanog broja: {text!r}")

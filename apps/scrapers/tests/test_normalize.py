@@ -237,6 +237,54 @@ def test_den_nije_dinar() -> None:
         parse_price_cell("300 den.", "RSD")
 
 
+# Slovo umesto cifre (ZADATAK 131): "20O" nije 20 evra nego pogrešno ukucan broj.
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "20O",
+        "20o",
+        "15O€",
+        "od 15O €",
+        "l50",
+        "I50",
+        "O50",
+        "20l*",
+        "1O0",
+        "1OO",
+        "150о",  # noqa: RUF001 - cirilicno o (U+043E)
+        "15О €",  # noqa: RUF001 - cirilicno O (U+041E)
+        "1.OOO €",  # bez provere 1 EUR
+        "1 OOO €",  # bez provere 1 EUR
+        "15,OO €",
+        "l.234 €",
+    ],
+)
+def test_slovo_umesto_cifre_nije_cena(raw: str) -> None:
+    with pytest.raises(PriceParseError):
+        parse_price_cell(raw)
+
+
+@pytest.mark.parametrize(
+    ("raw", "amount", "currency"),
+    [
+        ("250e", "250", "EUR"),
+        ("200din", "200", "RSD"),
+        ("300EUR", "300", "EUR"),
+        ("od200", "200", "EUR"),
+        ("do200", "200", "EUR"),  # "o" je kraj reči
+        ("250€/os", "250", "EUR"),
+        ("250osoba", "250", "EUR"),  # "o" je početak reči
+        ("250 odrasli", "250", "EUR"),
+        ("250 o", "250", "EUR"),
+        ("300*", "300", "EUR"),
+    ],
+)
+def test_slovo_iz_reci_uz_broj_ne_smeta(raw: str, amount: str, currency: str) -> None:
+    money = parse_price_cell(raw)
+    assert money is not None
+    assert (str(money.amount), money.currency) == (amount, currency)
+
+
 # ---------------------------------------------------------------- board
 
 
