@@ -153,8 +153,8 @@ def test_izabrani_termin_sa_istom_cenom_kao_na_detaljima(client: TestClient) -> 
     detail = client.get(f"/api/offers/{offer_id}", params={"adults": 4}).json()
     (shown,) = (d for d in detail["departures"] if d["departureId"] == chosen)
     departure = item["offer"]["departure"]
-    # Cene po sobama i prevoz drugih agencija su samo na detaljima.
-    only_detail = {"prices", "transportOptions"}
+    # Cene po sobama, cena po noćenju i prevoz drugih agencija su samo na detaljima.
+    only_detail = {"prices", "perNightAmount", "transportOptions"}
     assert departure == {key: value for key, value in shown.items() if key not in only_detail}
     estimate = departure["estimate"]
     assert (estimate["totalAmount"], estimate["perPersonAmount"]) == ("602.00", "150.50")
