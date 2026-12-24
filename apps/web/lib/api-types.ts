@@ -684,6 +684,13 @@ export interface components {
             failed: number;
             /** Errors */
             errors?: string[];
+            /** Warnings */
+            warnings?: string[];
+            /**
+             * Warning Count
+             * @default 0
+             */
+            warning_count: number;
         };
         /** OfferCard */
         OfferCard: {
@@ -1219,21 +1226,21 @@ export interface components {
         /**
          * SurchargeIn
          * @description Doplata koja NIJE u istaknutoj ceni. Bez ovoga poređenje cena laže.
+         *
+         *     Vrsta, jedinica i mesto plaćanja nemaju podrazumevanu vrednost: ulaze u ukupnu cenu, pa bi
+         *     zaboravljeno polje bilo pogrešna cena, a ne pogrešan tekst.
          */
         SurchargeIn: {
             /** @default OTHER */
             code: components["schemas"]["SurchargeCode"];
             /** Name */
             name: string;
-            /** @default MANDATORY */
             kind: components["schemas"]["SurchargeKind"];
-            /** @default PER_PERSON */
             unit: components["schemas"]["SurchargeUnit"];
             /** Amount */
             amount?: number | string | null;
             /** Currency */
             currency?: string | null;
-            /** @default IN_ADVANCE */
             payable: components["schemas"]["Payable"];
             /** Raw Text */
             raw_text?: string | null;
