@@ -888,7 +888,7 @@ export interface components {
          * Payable
          * @enum {string}
          */
-        Payable: "IN_ADVANCE" | "ON_SITE";
+        Payable: "IN_ADVANCE" | "ON_SITE" | "NOT_STATED";
         /**
          * PriceIn
          * @description Jedna cena za jednu kombinaciju sobe i slota.

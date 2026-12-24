@@ -110,6 +110,8 @@ class SurchargeUnit(StrEnum):
 class Payable(StrEnum):
     IN_ADVANCE = "IN_ADVANCE"
     ON_SITE = "ON_SITE"
+    #: Izvor ne kaže gde se plaća. Adapter ne sme da pogađa.
+    NOT_STATED = "NOT_STATED"
 
 
 class FxSource(StrEnum):

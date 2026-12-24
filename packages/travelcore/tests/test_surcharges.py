@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-from itertools import combinations
+from itertools import combinations, product
 from typing import Any
 
 import pytest
@@ -175,8 +175,35 @@ def test_razlaganje_iz_dizajna() -> None:
         ("Boravišna", Decimal(30)),
     ]
     assert sums.price(Decimal(600), "EUR", "EUR") == Price(
-        Decimal(730), Decimal(700), Decimal(30), "EUR"
+        Decimal(730), Decimal(700), Decimal(30), Decimal(0), "EUR"
     )
+
+
+def test_doplata_za_koju_ne_pise_gde_se_placa_je_treci_deo() -> None:
+    """Ulazi u ukupno, a ne pripisuje se ni agenciji ni licu mesta."""
+    sums = _sum(
+        _surcharge(name="Avio-takse", amount=Decimal(50)),
+        _surcharge(name="Boravišna", amount=Decimal(15), payable=Payable.ON_SITE),
+        _surcharge(name="Ekološka", amount=Decimal(20), payable=Payable.NOT_STATED),
+        travellers=2,
+    )
+    assert sums.price(Decimal(600), "EUR", "EUR") == Price(
+        Decimal(770), Decimal(700), Decimal(30), Decimal(40), "EUR"
+    )
+
+
+def test_tri_dela_uvek_daju_ukupno() -> None:
+    """I kad se svaki deo preračunava i zaokružuje: 4.096 kombinacija od po tri iznosa."""
+    cents = [Decimal(n) / 100 for n in range(1, 17)]
+    for first, second, third in product(cents, repeat=3):
+        price = _sum(
+            _surcharge(name="A", currency="USD", amount=first),
+            _surcharge(name="B", currency="USD", amount=second, payable=Payable.ON_SITE),
+            _surcharge(name="C", currency="USD", amount=third, payable=Payable.NOT_STATED),
+            travellers=1,
+        ).price(Decimal(100), "EUR", "EUR")
+        assert price.in_advance + price.on_site + price.not_stated == price.total
+        assert price.in_advance >= 100
 
 
 def test_opciona_doplata_ne_ulazi() -> None:
@@ -262,7 +289,9 @@ def test_druga_valuta_se_preracunava_iz_nezaokruzenih_delova() -> None:
     assert sums.by_currency() == {"USD": Decimal("0.03")}
     # 10,004 + 0,0256 = 10,0296, od toga 0,0171 na licu mesta.
     price = sums.price(Decimal("10.004"), "EUR", "EUR")
-    assert price == Price(Decimal("10.03"), Decimal("10.01"), Decimal("0.02"), "EUR")
+    assert price == Price(
+        Decimal("10.03"), Decimal("10.01"), Decimal("0.02"), Decimal("0.00"), "EUR"
+    )
     assert sums.price(Decimal(10), "EUR", "RSD").total == Decimal("1175.00")
 
 

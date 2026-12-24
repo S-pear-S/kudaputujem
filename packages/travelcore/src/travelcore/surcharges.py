@@ -69,11 +69,13 @@ class Unknown:
 
 @dataclass(frozen=True)
 class Price:
-    """Ukupna cena u jednoj valuti; `in_advance` i `on_site` uvek daju `total`."""
+    """Ukupna cena u jednoj valuti; `in_advance`, `on_site` i `not_stated` uvek daju `total`."""
 
     total: Decimal
     in_advance: Decimal
     on_site: Decimal
+    #: Doplate za koje izvor ne kaže gde se plaćaju.
+    not_stated: Decimal
     currency: str
 
 
@@ -98,7 +100,8 @@ class Totals:
         parts[base_currency] = parts.get(base_currency, Decimal(0)) + base
         total = self._convert(parts, currency)
         on_site = self._convert(self.by_currency(Payable.ON_SITE), currency)
-        return Price(total, total - on_site, on_site, currency)
+        not_stated = self._convert(self.by_currency(Payable.NOT_STATED), currency)
+        return Price(total, total - on_site - not_stated, on_site, not_stated, currency)
 
     def _convert(self, parts: Mapping[str, Decimal], currency: str) -> Decimal:
         return _in_currency(parts, currency, self.rates).quantize(_CENTS, rounding=ROUND_HALF_UP)
