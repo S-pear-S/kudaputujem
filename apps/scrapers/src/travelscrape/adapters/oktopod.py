@@ -394,7 +394,7 @@ def parse_hotel_page(html: str, url: str, reference: date | None = None) -> list
 
     # transport -> lista (period, [_RoomPrice])
     by_transport: dict[TransportType, list[tuple[_Period, list[_RoomPrice]]]] = {}
-    seen_keys: dict[TransportType, set[tuple[date, date]]] = {}
+    seen_prices: dict[TransportType, dict[tuple[date, date], list[_RoomPrice]]] = {}
 
     for table in tree.css("table.CSSTableGenerator"):
         transport, periods, room_rows = _parse_table(table, reference)
@@ -409,12 +409,21 @@ def parse_hotel_page(html: str, url: str, reference: date | None = None) -> list
             if not prices:
                 continue
             key = (period.start_date, period.end_date)
-            seen = seen_keys.setdefault(transport, set())
+            seen = seen_prices.setdefault(transport, {})
             if key in seen:
                 # Isti termin se već pojavio za ovaj prevoz (druga tabela) — UNIQUE
-                # (offer_id, start_date, end_date, departure_place_raw) bi pukao.
+                # (offer_id, start_date, end_date, departure_place_raw) bi pukao. Ne zna se po
+                # čemu se tabele razlikuju, pa se cene ne spajaju, ali ne nestaju bez traga.
+                if lost := [p for p in prices if p not in seen[key]]:
+                    log.warning(
+                        "%s: termin %s do %s je u dve tabele, cene iz druge nisu uzete: %d",
+                        OktopodAdapter.source_slug,
+                        *key,
+                        len(lost),
+                    )
+                    tally.discarded(len(lost))
                 continue
-            seen.add(key)
+            seen[key] = prices
             by_transport.setdefault(transport, []).append((period, prices))
 
     if not by_transport:

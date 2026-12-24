@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import AsyncGenerator, Callable
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 from pathlib import Path
@@ -14,9 +14,9 @@ from typing import Any
 import httpx
 import pytest
 from tenacity import wait_none
-from travelcore.models import RunSummary
+from travelcore.models import OfferIn, RunSummary
 
-from travelscrape.adapters.oktopod import OktopodAdapter
+from travelscrape.adapters.oktopod import OktopodAdapter, parse_hotel_page
 from travelscrape.core import contact
 from travelscrape.core.fetch import HttpFetcher
 from travelscrape.core.pipeline import PipelineRunner
@@ -295,3 +295,29 @@ def test_second_process_waits_for_the_first_to_end_or_crash(world: _World) -> No
         other.kill()  # pad procesa: brava se pušta sama
         other.communicate()
     assert _run().status == "OK"
+
+
+@pytest.mark.parametrize("other", [False, True], ids=["ista", "drugacija"])
+def test_ponuda_dva_puta_u_krugu(
+    world: _World, monkeypatch: pytest.MonkeyPatch, other: bool
+) -> None:
+    """Upis druge bi termine prve proglasio nestalim. Ostaje prva, a razlika je upozorenje."""
+
+    async def scrape(_adapter: object, _fetcher: object) -> AsyncGenerator[OfferIn, None]:
+        page = _PAGE.replace("<td>170*</td><td>200</td>", "<td>170*</td><td>999</td>")
+        for text in (_PAGE, page if other else _PAGE):
+            for offer in parse_hotel_page(text, _url(1)):
+                yield offer
+
+    monkeypatch.setattr(OktopodAdapter, "scrape", scrape)
+    world.ingest_extra = {"warnings": ["iz API-ja"], "warning_count": 1}
+    summary = _run()
+    (offer,) = world.sent
+    assert "999" not in {p["amount"] for d in offer["departures"] for p in d["prices"]}
+    assert (summary.items_found, world.checked["offers"]) == (1, 1)
+    expected = (
+        ["1__bus: dva puta u istom krugu sa razlicitim podacima, "
+         "druga nije upisana (termina: 10)"] if other else []
+    )
+    assert summary.warnings == [*expected, "iz API-ja"]
+    assert summary.warning_count == len(summary.warnings)

@@ -124,6 +124,22 @@ def test_oktopod_broji_kolonu_bez_termina() -> None:
     assert (counts.unread_price_cells, counts.price_cells) == (0, 31)
 
 
+def test_oktopod_isti_termin_u_dve_tabele_nije_tisina(caplog: pytest.LogCaptureFixture) -> None:
+    """Druga tabela (npr. sa drugom uslugom) ima iste termine: njene cene se ne uzimaju, ali se
+    broje. Potpuno ista tabela nije gubitak."""
+    start = OKTOPOD.index('<table class="CSSTableGenerator">')
+    end = OKTOPOD.index("</table>", start) + len("</table>")
+    table = OKTOPOD[start:end]
+    assert _oktopod(OKTOPOD[:end] + table + OKTOPOD[end:]).unread_price_cells == 0
+    assert caplog.records == []
+
+    counts = _oktopod(OKTOPOD[:end] + _broken(table, "<td>200</td><td>265</td>",
+                                              "<td>290</td><td>265</td>") + OKTOPOD[end:])
+    assert (counts.unread_price_cells, counts.price_cells) == (1, 35 + 20 - 1)
+    (record,) = caplog.records
+    assert "termin 2026-05-30 do 2026-06-09 je u dve tabele" in record.getMessage()
+
+
 def test_van_kruga_brojanje_ne_radi_nista() -> None:
     html = _broken(SOLEAZUR, "<td>359€ (449€)</td>", "<td>359 din</td>")
     assert parse_price_page(html) == parse_price_page(html)

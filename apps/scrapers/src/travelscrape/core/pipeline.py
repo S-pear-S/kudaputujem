@@ -110,6 +110,8 @@ class PipelineRunner:
 
                 # Upis pocinje tek kad je ceo krug procitan i proveren: pogresna cena koja je
                 # vec upisana se vidi u pretrazi, ma kakav status krug posle dobio.
+                offers, warnings = _without_repeated(offers)
+                warning_count = len(warnings)
                 problems = ingest.check_run(run_id, RunMetrics.of(offers, counts))
                 if problems and not force:
                     status = "SUSPECT"
@@ -175,3 +177,19 @@ class PipelineRunner:
             summary.items_expired = final["items_expired"]
 
         return summary
+
+
+def _without_repeated(offers: list[OfferIn]) -> tuple[list[OfferIn], list[str]]:
+    """Od ponuda sa istim `external_id` ostaje prva. Upis druge bi termine i cene prve proglasio
+    nestalim, i to svaki dan ponovo. Kad se razlikuju, nesto je izgubljeno, pa ide upozorenje."""
+    kept: dict[str, OfferIn] = {}
+    warnings = []
+    for offer in offers:
+        first = kept.setdefault(offer.external_id, offer)
+        if first is not offer and first.content_hash() != offer.content_hash():
+            warnings.append(
+                f"{offer.external_id}: dva puta u istom krugu sa razlicitim podacima, "
+                f"druga nije upisana (termina: {len(offer.departures)})"
+            )
+            log.warning("%s: %s", offer.source_slug, warnings[-1])
+    return list(kept.values()), warnings

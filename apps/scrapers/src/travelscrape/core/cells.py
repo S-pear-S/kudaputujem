@@ -36,6 +36,14 @@ def price_cell(*, read: bool) -> None:
         counts.unread_price_cells += 1
 
 
+def discarded(count: int) -> None:
+    """Pročitane ćelije čije cene nisu ušle ni u jednu ponudu."""
+    if (counts := _current.get()) is None:
+        return
+    counts.price_cells -= count
+    counts.unread_price_cells += count
+
+
 def column(*, dated: bool) -> None:
     if (counts := _current.get()) is None:
         return
