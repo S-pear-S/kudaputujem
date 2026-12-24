@@ -136,10 +136,10 @@ describe('detalji', () => {
   });
 });
 
-describe('istekla ponuda', () => {
+describe('popunjena ponuda', () => {
   it('link na pretragu čuva valutu', async () => {
     goTo('/ponuda/1-vila-proba-hanioti?currency=RSD');
-    answer(detail({ state: 'EXPIRED' }));
+    answer(detail({ state: 'SOLD_OUT' }));
     render(
       await PonudaPage({
         params: Promise.resolve({ idSlug: '1-vila-proba-hanioti' }),

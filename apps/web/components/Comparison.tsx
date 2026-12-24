@@ -98,7 +98,7 @@ export default function Comparison({
             </Row>
             <Row label="Kupovina" items={items}>
               {(offer) =>
-                isShown(offer) ? (
+                isShown(offer) && offer.departure.state !== 'EXPIRED' ? (
                   <SiteLink
                     url={offer.url}
                     departureId={offer.departure.departureId}

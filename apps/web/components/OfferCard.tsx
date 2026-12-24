@@ -121,6 +121,7 @@ export default function OfferCard({ offer, transportMode }: Props) {
           <div className="pt-2">
             <SiteLink
               url={offer.url}
+              state={offer.state}
               departureId={departure.departureId}
               label={`Na sajt: ${agency.name}`}
               primary

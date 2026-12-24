@@ -118,7 +118,7 @@ describe('istekle i popunjene', () => {
     await open(results({ data: [offer(), expired()], total: 1, unavailableOffers }));
     expect(screen.getByText('1 ponuda.', { exact: false })).toBeTruthy();
     expect(screen.getByText(`Na kraju: ${text}, sa poslednjom poznatom cenom.`)).toBeTruthy();
-    expect(screen.getAllByRole('article')[1].textContent).toContain('Istekla');
+    expect(screen.getAllByRole('article')[1].textContent).toContain('Isteklo');
   });
 
   it('nema ih u tekstu kad ih nema u rezultatu', async () => {

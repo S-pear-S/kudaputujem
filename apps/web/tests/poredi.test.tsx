@@ -260,7 +260,7 @@ describe('strana poređenja', () => {
       compared({ state: 'EXPIRED', departure: departure({ state: 'EXPIRED' }) }),
       compared({ offerId: 2, departure: departure({ departureId: 20, estimate: null }) }),
     ]);
-    expect(screen.getAllByRole('columnheader')[1].textContent).toContain('Istekla');
+    expect(screen.getAllByRole('columnheader')[1].textContent).toContain('Isteklo');
     expect(row('Ukupna cena')).toEqual([
       'Poslednja cena pre isteka400 €',
       'Nema cene za traženi sastav putnika',

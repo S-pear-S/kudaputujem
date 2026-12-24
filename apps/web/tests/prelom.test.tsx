@@ -21,7 +21,7 @@ it('datum se ne lomi', () => {
 it('broj noćenja i oznaka stanja u rezultatima se ne lome', () => {
   render(<OfferCard offer={offer({ state: 'EXPIRED' })} transportMode="AGENCY" />);
   expect(canBreak(screen.getByText(/^\d+ noćenj[ae]$/))).toBe(false);
-  expect(canBreak(screen.getByText('Istekla'))).toBe(false);
+  expect(canBreak(screen.getByText('Isteklo'))).toBe(false);
 });
 
 it('oznake termina na detaljima se ne lome', async () => {

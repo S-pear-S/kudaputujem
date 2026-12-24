@@ -45,7 +45,7 @@ export const BOARD_LABEL: Record<BoardType, string> = {
 /** Oznaka termina koji više ne može da se kupi. */
 export const STATE_LABEL: Record<DepartureState, string | null> = {
   ACTIVE: null,
-  EXPIRED: 'Istekla',
+  EXPIRED: 'Isteklo',
   SOLD_OUT: 'Popunjena',
 };
 

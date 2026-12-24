@@ -35,8 +35,8 @@ prikazuje, a praznina se nikad ne tumači kao "nije uključeno".
 
 **Odluke:**
 * Slike: verdikt za oba uključena izvora (V7) kaže da se njihove slike ne preuzimaju i ne prikazuju. Stranica je zato bez slika.
-* A3: dok traje rok iz 1.1, strana se prikazuje sa oznakom "Istekla" ili "Popunjena". Posle roka piše "Ova ponuda više nije na sajtu agencije".
-  Uz oznaku stoji i poslednja cena, jasno označena; posle roka cene nema. U oba slučaja ide link na pretragu istog odredišta.
+* A3: dok traje rok iz 1.1, strana se prikazuje sa oznakom "Isteklo" ili "Popunjena". Posle roka piše "Ova ponuda više nije na sajtu agencije".
+  Uz oznaku stoji i poslednja cena, jasno označena; posle roka cene nema. Popunjena, i svaka kojoj je rok prošao, imaju link na pretragu istog odredišta. Istekla nema link ni ka agenciji ni ka novoj pretrazi (odluka vlasnika 24.12.2026).
 * Ponuda koju nismo videli duže od 96 sati, a ne znamo da je nestala: piše da su podaci zastareli, bez cene. Isključen izvor ili agencija: 404.
 
 ### 1.1 Istekle i popunjene ponude
@@ -223,7 +223,7 @@ Donete 19.12.2026, [0006](../decisions/0006-odluke-prikaz-i-osvezavanje.md).
 | # | Pitanje | Odluka |
 |---|---|---|
 | 1 | Klik na red rezultata | stranica detalja; dugme "Na sajt" ostaje u redu |
-| 2 | Ponuda koje više nema | oznaka "Istekla" 7 dana ili "Popunjena" 30 dana, uz označenu poslednju cenu; zatim poruka i pretraga istog odredišta, bez cene |
+| 2 | Ponuda koje više nema | oznaka "Isteklo" 7 dana ili "Popunjena" 30 dana, uz označenu poslednju cenu; zatim poruka i pretraga istog odredišta, bez cene |
 | 3 | Koliko ponuda se poredi | do 4 |
 | 4 | Uvek vidljivi filteri | prevoz, usluga, cena; ostali pod "Još filtera" |
 | 5 | Mesto bez ponuda u predlozima | prikazuje se sa "nema ponuda" |

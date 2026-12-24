@@ -139,22 +139,19 @@ it('broj klikova stoji uz ponudu, a nula se ne piše', async () => {
 
 describe('istekla i popunjena', () => {
   it.each([
-    ['EXPIRED', 'Istekla', 'Poslednja cena pre isteka'],
+    ['EXPIRED', 'Isteklo', 'Poslednja cena pre isteka'],
     ['SOLD_OUT', 'Popunjena', 'Poslednja cena pre popunjavanja'],
-  ] as const)('%s je označena, sa poslednjom cenom i novom pretragom', async (state, label, price) => {
+  ] as const)('%s je označena, sa poslednjom cenom', async (state, label, price) => {
     await open(detail({ state, departures: [departure({ state })] }));
     expect(screen.getByRole('status').textContent).toContain(label);
     expect(term().textContent).toContain(price);
     expect(term().textContent).toContain('400');
-    expect(
-      screen.getByRole('link', { name: 'Pretraži: Hanioti' }).getAttribute('href'),
-    ).toBe('/pretraga?destinationSlug=hanioti');
   });
 
   it('slug odredišta se kodira u adresi pretrage (nalaz C5)', async () => {
     const destination = { id: 1, nameSr: 'Hanioti', slug: 'a&b=c d', countryCode: 'GR' };
-    const departures = [departure({ state: 'EXPIRED' })];
-    await open(detail({ state: 'EXPIRED', destination, departures }));
+    const departures = [departure({ state: 'SOLD_OUT' })];
+    await open(detail({ state: 'SOLD_OUT', destination, departures }));
     expect(
       screen.getByRole('link', { name: 'Pretraži: Hanioti' }).getAttribute('href'),
     ).toBe('/pretraga?destinationSlug=a%26b%3Dc%20d');

@@ -113,7 +113,7 @@ it('obavezne doplate se vide uz cenu', () => {
 
 describe('istekla i popunjena ponuda', () => {
   it.each([
-    ['EXPIRED', 'Istekla', 'Poslednja cena pre isteka'],
+    ['EXPIRED', 'Isteklo', 'Poslednja cena pre isteka'],
     ['SOLD_OUT', 'Popunjena', 'Poslednja cena pre popunjavanja'],
   ] as const)('%s ima oznaku i poslednju cenu', (state, label, lastPrice) => {
     render(<OfferCard offer={offer({ state })} transportMode="AGENCY" />);
@@ -126,7 +126,7 @@ describe('istekla i popunjena ponuda', () => {
 
   it('aktivna nema oznaku', () => {
     render(<OfferCard offer={offer()} transportMode="AGENCY" />);
-    expect(screen.queryByText(/Istekla|Popunjena|Poslednja cena/)).toBeNull();
+    expect(screen.queryByText(/Isteklo|Popunjena|Poslednja cena/)).toBeNull();
     expect(screen.getByText(/konačnu cenu potvrđuje agencija/)).toBeTruthy();
   });
 });

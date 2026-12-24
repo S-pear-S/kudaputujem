@@ -27,7 +27,7 @@ import {
 } from '@/lib/utils';
 
 export const NOTICE: Partial<Record<OfferDetail['state'], [string, string]>> = {
-  EXPIRED: ['Istekla', 'Termini su prošli ili ih više nema na sajtu agencije. Cene su poslednje koje smo videli.'],
+  EXPIRED: ['Isteklo', 'Termini su prošli ili ih više nema na sajtu agencije. Cene su poslednje koje smo videli.'],
   SOLD_OUT: ['Popunjena', 'Agencija navodi da nema mesta. Cene su poslednje koje smo videli.'],
   GONE: ['Ova ponuda više nije na sajtu agencije', 'Pogledajte šta je trenutno u ponudi.'],
   STALE: ['Podaci o ovoj ponudi su zastareli', 'Zato ne prikazujemo cenu.'],
@@ -49,7 +49,9 @@ export default function OfferDetails({
   const hasDetails = offer.state !== 'GONE' && offer.state !== 'STALE';
   const comparison = offer.sameAccommodation;
   const linked =
-    offer.departures.find((d) => String(d.departureId) === selectedId) ?? offer.departures[0];
+    offer.departures.find((d) => String(d.departureId) === selectedId) ??
+    offer.departures.find((d) => d.state !== 'EXPIRED') ??
+    offer.departures[0];
   const compared = offer.departures.find((d) => d.departureId === comparison?.departureId);
 
   return (
@@ -84,6 +86,7 @@ export default function OfferDetails({
             <SiteLink
               url={offer.url}
               departureId={linked.departureId}
+              state={linked.state}
               label={`Na sajt: ${agency.name}`}
               primary
             />
@@ -95,17 +98,19 @@ export default function OfferDetails({
       {notice && (
         <div role="status" className="border border-slate-200 rounded-xl p-6">
           <p className="font-semibold text-slate-900 mb-1">{notice[0]}</p>
-          <p className="mb-2">{notice[1]}</p>
-          <CurrencyLink
-            href={
-              destination
-                ? `/pretraga?destinationSlug=${encodeURIComponent(destination.slug)}`
-                : '/pretraga'
-            }
-            className="inline-block py-1 text-blue-600 font-medium"
-          >
-            {destination ? `Pretraži: ${destination.nameSr}` : 'Pretraži ostale ponude'}
-          </CurrencyLink>
+          <p>{notice[1]}</p>
+          {offer.state !== 'EXPIRED' && (
+            <CurrencyLink
+              href={
+                destination
+                  ? `/pretraga?destinationSlug=${encodeURIComponent(destination.slug)}`
+                  : '/pretraga'
+              }
+              className="mt-2 inline-block py-1 text-blue-600 font-medium"
+            >
+              {destination ? `Pretraži: ${destination.nameSr}` : 'Pretraži ostale ponude'}
+            </CurrencyLink>
+          )}
         </div>
       )}
 
@@ -244,6 +249,7 @@ function Departure({
           <SiteLink
             url={offer.url}
             departureId={departure.departureId}
+            state={state}
             label={`Na sajt: ${offer.agency.name}, termin ${formatDate(departure.startDate)}`}
           />
           <CompareToggle

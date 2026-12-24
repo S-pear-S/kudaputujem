@@ -1,19 +1,22 @@
 import { ExternalLink } from 'lucide-react';
 import { API_BASE_URL } from '@/lib/config';
+import type { DepartureState } from '@/lib/types';
 import { safeUrl } from '@/lib/utils';
 
 interface Props {
   /** Adresa na sajtu agencije. Ovde samo odlučuje da li link postoji. */
   url: string;
   departureId: number;
+  /** Izostavlja se gde API daje samo aktivne termine. */
+  state?: DepartureState;
   label: string;
   primary?: boolean;
 }
 
 /** Link na sajt agencije, preko API-ja koji broji klik i preusmerava na adresu iz baze.
- * Ne postoji kad adresa nije http(s). Samo za serverske komponente, zbog adrese API-ja. */
-export default function SiteLink({ url, departureId, label, primary }: Props) {
-  if (safeUrl(url) === null) return null;
+ * Ne postoji za istekao termin, ni kad adresa nije http(s). Samo za serverske komponente, zbog adrese API-ja. */
+export default function SiteLink({ url, departureId, state, label, primary }: Props) {
+  if (state === 'EXPIRED' || safeUrl(url) === null) return null;
   return (
     <a
       href={`${API_BASE_URL}/go/${departureId}`}
