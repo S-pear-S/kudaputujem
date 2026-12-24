@@ -142,8 +142,9 @@ def add_up(
         reason = _unknown(surcharge, nights, rates)
         times = multiplier(surcharge.unit, travellers=travellers, nights=nights, rooms=rooms)
         if reason is not None:
-            only_rate = reason is UnknownReason.NO_RATE and surcharge.amount
-            amount = surcharge.amount * times if only_rate else None
+            amount: Decimal | None = None
+            if reason is UnknownReason.NO_RATE and surcharge.amount is not None:
+                amount = surcharge.amount * times
             unknown.append(Unknown(surcharge, reason, amount))
         elif surcharge.amount and surcharge.currency:  # iznos 0 je poznat i ne menja zbir
             items.append(Item(surcharge, surcharge.amount * times, surcharge.currency))
