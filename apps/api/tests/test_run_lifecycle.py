@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
 from datetime import date, timedelta
 from decimal import Decimal
 
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from travelcore.enums import ProductKind
@@ -34,6 +36,20 @@ def client() -> TestClient:
     # `force` traži i ADMIN ključ (bezbednost-v2 B2); ovi testovi rade kao operater.
     headers = {"X-Api-Key": settings.ingest_api_key, "X-Admin-Key": settings.admin_api_key}
     return TestClient(app, headers=headers)
+
+
+@pytest.fixture
+def small_source() -> Iterator[None]:
+    """Izvor od koga se ocekuje bar jedna ponuda, pa odlucuje samo poredjenje sa ranijim."""
+    change = "UPDATE source SET expected_min_items = %s WHERE slug = %s"
+    with psycopg.connect(DATABASE_URL or "", autocommit=True) as owner:
+        before = owner.execute(
+            "SELECT expected_min_items FROM source WHERE slug = %s", (_SLUG,)
+        ).fetchone()
+        assert before is not None
+        owner.execute(change, (1, _SLUG))
+        yield
+        owner.execute(change, (before[0], _SLUG))
 
 
 def _offers(numbers: range, *, price: int = 100, departures: int = 2) -> list[OfferIn]:
@@ -90,6 +106,20 @@ def test_real_drop_is_suspect_and_expires_nothing(client: TestClient) -> None:
     assert _day(client, _offers(range(40))) == ("SUSPECT", 0)
 
 
+@pytest.mark.parametrize(
+    ("usual", "seen", "status"),
+    [(50, 25, "SUSPECT"), (50, 26, "OK"), (2, 1, "SUSPECT")],
+    ids=["tacno-pola", "malo-vise-od-pola", "dve-pa-jedna"],
+)
+@pytest.mark.usefixtures("small_source")
+def test_exactly_half_is_suspect(client: TestClient, usual: int, seen: int, status: str) -> None:
+    """Kad nestane jedna od dve strane kataloga, ostane bas pola (ZADATAK 156)."""
+    for _ in range(5):
+        assert _day(client, _offers(range(usual))) == ("OK", 0)
+    expired = usual - seen if status == "OK" else 0
+    assert _day(client, _offers(range(seen))) == (status, expired)
+
+
 def test_offers_from_failed_pages_are_not_expired(client: TestClient) -> None:
     assert _day(client, _offers(range(50))) == ("OK", 0)
     failed = [f"{_SITE}/probna/{n}" for n in (48, 49)]
@@ -144,6 +174,9 @@ def test_check_accepts_an_ordinary_day(client: TestClient) -> None:
     [
         pytest.param(_offers(range(50), price=49), "prosečna cena EUR", id="pad-cene"),
         pytest.param(_offers(range(50), price=151), "prosečna cena EUR", id="rast-cene"),
+        pytest.param(_offers(range(50), price=50), "prosečna cena EUR", id="cena-tacno-pola"),
+        pytest.param(_offers(range(50), price=150), "prosečna cena EUR", id="cena-tacno-pola-vise"),
+        pytest.param(_offers(range(50), departures=1), "termina", id="termina-tacno-pola"),
         pytest.param(_offers(range(50), departures=1)[:49], "termina", id="manje-termina"),
         pytest.param(_without_price(_offers(range(50)), 6), "bez cene", id="bez-cene"),
         pytest.param([], "termina", id="prazan-krug"),

@@ -281,7 +281,8 @@ def _is_suspiciously_low(
     if average is None:
         return False  # prva runda nema sa čim da se poredi
 
-    return items_seen < float(average) * settings.suspect_ratio
+    # Tacno pola je vec pad: tako izgleda katalog kome nedostaje jedna od dve strane.
+    return items_seen <= float(average) * settings.suspect_ratio
 
 
 def _expire_unseen(

@@ -204,9 +204,9 @@ krug staje, da se sajt koji je pao ne obilazi do kraja.
 |---|---|---|---|
 | **Pre upisa:** udeo ponuda bez cene | `check_no_price_increase` | 10 procentnih poena više nego ranije; za prvi krug 10% | SUSPECT, ništa se ne upisuje i ne gasi |
 | Ćelije sa ciframa bez cene, kolone bez termina | `check_no_price_increase` | udeo raste za više od 10 procentnih poena; krug bez tog broja (pre ZADATKA 126) je osnova nula, a krug koji ga ne šalje se ne proverava | isto |
-| Broj termina | `check_departures_drop` | pad veći od 50% | isto |
-| Prosečna cena, po valuti | `check_price_change` | promena veća od 50%, naviše ili naniže; ili valuta koje više nema | isto |
-| **Pri zatvaranju:** viđene ponude | `suspect_ratio` | ispod 50% proseka poslednjih 5 dobrih krugova, ili ispod `expected_min_items` | SUSPECT, ništa se ne gasi; upis je već gotov |
+| Broj termina | `check_departures_drop` | pad od 50% ili veći | isto |
+| Prosečna cena, po valuti | `check_price_change` | promena od 50% ili veća, naviše ili naniže; ili valuta koje više nema | isto |
+| **Pri zatvaranju:** viđene ponude | `suspect_ratio` | 50% proseka poslednjih 5 dobrih krugova ili manje, ili ispod `expected_min_items` | SUSPECT, ništa se ne gasi; upis je već gotov |
 | Pale stranice | `suspect_failed_pages_ratio` | više od 20% | isto |
 
 Pragovi osim 50% za viđene ponude su pretpostavke i podešavaju se posle prvih 14 krugova.

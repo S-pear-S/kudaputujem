@@ -62,14 +62,18 @@ def _problems(now: RunMetrics, before: RunMetrics | None) -> list[str]:
     if before is None:
         return problems
 
-    if now.departures < before.departures * (1 - settings.check_departures_drop):
+    # Tacno pola se stvarno dogodi (cena za jednu umesto za dve osobe, svaki drugi termin), pa i
+    # ono znaci pokvaren krug.
+    if before.departures and now.departures <= before.departures * (
+        1 - settings.check_departures_drop
+    ):
         problems.append(f"termina: {before.departures} ranije, {now.departures} sada")
 
     for currency, old in before.average_price.items():
         new = now.average_price.get(currency)
         if new is None:
             problems.append(f"nijedna cena u valuti {currency}, ranije ih je bilo")
-        elif old and abs(new - old) / old > settings.check_price_change:
+        elif old and abs(new - old) / old >= settings.check_price_change:
             problems.append(f"prosečna cena {currency}: {old} ranije, {new} sada")
     return problems
 

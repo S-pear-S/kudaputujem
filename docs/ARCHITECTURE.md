@@ -41,7 +41,7 @@ apps/web (Next.js, iscrtava na serveru) -> link na ponudu kod agencije
 Jedna agencija može imati više izvora, svaki sa svojim adapterom i stanjem. Izvor se uključuje tek kad u bazi postoje
 verdikt uslova korišćenja i `robots.txt` sa datumom; to baza sama proverava.
 
-Krug koji donese manje od očekivanog minimuma, ili ispod polovine proseka poslednjih pet uspešnih, dobija stanje `SUSPECT` i tada se
+Krug koji donese manje od očekivanog minimuma, ili najviše polovinu proseka poslednjih pet uspešnih, dobija stanje `SUSPECT` i tada se
 ništa ne gasi. Poznati nedostaci ove provere su u `design/osvezavanje-v1.md`, odeljak 2.
 
 ## 4. Cena
