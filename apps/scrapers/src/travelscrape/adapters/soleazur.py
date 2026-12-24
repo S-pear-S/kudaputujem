@@ -78,7 +78,6 @@ from urllib.parse import urljoin, urlsplit
 
 from selectolax.parser import HTMLParser, Node
 from travelcore.enums import (
-    AccommodationKind,
     BoardType,
     PriceSlot,
     PricingBasis,
@@ -86,6 +85,7 @@ from travelcore.enums import (
     TransportType,
 )
 from travelcore.models import AccommodationIn, DepartureIn, OfferIn, PriceIn
+from travelcore.normalize.accommodation import accommodation_kind
 from travelcore.normalize.money import PriceParseError, parse_price_cell
 from travelcore.normalize.rooms import parse_room_code
 from travelcore.normalize.text import slugify
@@ -406,17 +406,6 @@ def _room_code(raw: str, adults: int, extra: int) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _kind(name: str) -> AccommodationKind:
-    lowered = name.lower()
-    if "hotel" in lowered:
-        return AccommodationKind.HOTEL
-    if "vila" in lowered or "villa" in lowered:
-        return AccommodationKind.VILLA
-    if "mezoneta" in lowered or "apartman" in lowered or "studio" in lowered:
-        return AccommodationKind.APARTMENT
-    return AccommodationKind.OTHER
-
-
 _TRANSPORT_SUFFIX = {
     TransportType.OWN: "own",
     TransportType.BUS: "bus",
@@ -500,7 +489,7 @@ def _build_offers(
                 currency="EUR",
                 accommodation=AccommodationIn(
                     name=obj.name,
-                    kind=_kind(obj.name),
+                    kind=accommodation_kind(obj.name),
                     destination_raw=destination,
                     external_id=slugify(obj.name),
                 ),

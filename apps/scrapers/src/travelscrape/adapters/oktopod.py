@@ -72,7 +72,6 @@ from typing import ClassVar
 
 from selectolax.parser import HTMLParser, Node
 from travelcore.enums import (
-    AccommodationKind,
     BoardType,
     Payable,
     PriceSlot,
@@ -84,6 +83,7 @@ from travelcore.enums import (
     TransportType,
 )
 from travelcore.models import AccommodationIn, DepartureIn, OfferIn, PriceIn, SurchargeIn
+from travelcore.normalize.accommodation import accommodation_kind
 from travelcore.normalize.dates import parse_date_range
 from travelcore.normalize.money import PriceParseError, parse_amount, parse_price_cell
 from travelcore.normalize.rooms import RoomCapacity, parse_room_code
@@ -147,17 +147,6 @@ def _parse_title(html_title: str) -> tuple[str, str] | None:
     name, _, destination = head.partition("/")
     name, destination = name.strip(), destination.strip()
     return (name, destination) if name and destination else None
-
-
-def _kind(name: str) -> AccommodationKind:
-    lowered = name.lower()
-    if "vila" in lowered or "villa" in lowered:
-        return AccommodationKind.VILLA
-    if "apartman" in lowered or "studio" in lowered:
-        return AccommodationKind.APARTMENT
-    if "hotel" in lowered:
-        return AccommodationKind.HOTEL
-    return AccommodationKind.OTHER
 
 
 def _external_id_from_url(url: str) -> str | None:
@@ -482,7 +471,7 @@ def parse_hotel_page(html: str, url: str, reference: date | None = None) -> list
                 currency="EUR",
                 accommodation=AccommodationIn(
                     name=name,
-                    kind=_kind(name),
+                    kind=accommodation_kind(name),
                     destination_raw=destination,
                     external_id=slugify(name),
                 ),
