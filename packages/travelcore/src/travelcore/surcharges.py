@@ -185,6 +185,11 @@ def surcharge_warnings(offer: OfferIn) -> list[str]:
         for s in (*offer.surcharges, *(s for d in offer.departures for s in d.surcharges))
         if s.kind is SurchargeKind.MANDATORY and says_included(s.raw_text)
     ]
+    warnings.extend(
+        f"doplata {s.name[:80]!r} nema valutu, upisuje se u valuti ponude ({offer.currency})"
+        for s in (*offer.surcharges, *(s for d in offer.departures for s in d.surcharges))
+        if s.amount and s.currency is None
+    )
     _, repeated = _distinct(offer.surcharges)
     if repeated:
         warnings.append(f"potpuno istih doplata na ponudi: {repeated}, računa se jedna")

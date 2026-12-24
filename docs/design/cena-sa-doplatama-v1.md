@@ -49,6 +49,7 @@ Oznake: `P` putnici (odrasli i deca), `N` noćenja, `S` sobe iz rešenja solvera
 * **Podrazumevane vrednosti moraju da nestanu.** `SurchargeIn` bez navedene vrste i jedinice danas postaje obavezna i po osobi. Do sada je to bio samo pogrešan tekst, a od sada
   bi bila pogrešna cena. Vrsta, jedinica i mesto plaćanja postaju obavezna polja.
 * **Mesto plaćanja** može biti i `NOT_STATED`: izvor ne kaže. Takva doplata ulazi u ukupno, a u razlaganju je treći deo, ni agenciji ni na licu mesta.
+* **Iznos bez valute** se upisuje u valuti ponude, uz upozorenje na prijemu.
 * **Prevoz druge agencije** sa decom se računa kao cena jednog sedišta puta broj putnika. Doplata `PER_BOOKING` ne sme da prođe kroz to množenje.
 
 ## 3. Redosled „od najniže“ i nepoznata doplata

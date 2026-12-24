@@ -399,6 +399,21 @@ def test_iste_doplate_nisu_nejasna_zamena() -> None:
     assert (result.surcharges, result.ambiguous, result.duplicates) == ((here,), (), 1)
 
 
+def test_iznos_bez_valute_je_upozorenje() -> None:
+    """Upisuje se u valuti ponude, pa čovek treba da pogleda da li je to tačno."""
+    offer = _offer(
+        _surcharge(name="Bez valute", currency=None),
+        _surcharge(name="Bez iznosa", currency=None, amount=None),
+        _surcharge(name="Nula", currency=None, amount=Decimal(0)),
+        _surcharge(name="Izlet", currency=None, kind=SurchargeKind.OPTIONAL),
+        departure=(_surcharge(name="Na terminu", currency=None), _surcharge(name="Sve piše")),
+    )
+    assert surcharge_warnings(offer) == [
+        f"doplata {name!r} nema valutu, upisuje se u valuti ponude (EUR)"
+        for name in ("Bez valute", "Izlet", "Na terminu")
+    ]
+
+
 def test_ponavljanje_i_nejasna_zamena_su_upozorenja() -> None:
     first, second = (_surcharge(code=_AIR, name=n) for n in ("Beograd", "Niš"))
     here = _surcharge(code=_AIR, name="Povratna")
