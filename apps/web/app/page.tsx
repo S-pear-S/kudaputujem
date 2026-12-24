@@ -26,21 +26,21 @@ export default function HomePage() {
       <section className="max-w-4xl mx-auto px-4 py-16">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 text-center">
           <div>
-            <p className="text-3xl mb-3">🔍</p>
+            <p aria-hidden="true" className="text-3xl mb-3">🔍</p>
             <h2 className="font-semibold text-slate-900 mb-1">Tražimo ponude umesto vas</h2>
             <p className="text-sm text-slate-500">
               Vi izaberite mesto i datum, a mi vam pokažemo šta agencije nude.
             </p>
           </div>
           <div>
-            <p className="text-3xl mb-3">💰</p>
+            <p aria-hidden="true" className="text-3xl mb-3">💰</p>
             <h2 className="font-semibold text-slate-900 mb-1">Poređenje cena</h2>
             <p className="text-sm text-slate-500">
               Vidite ko ima najjeftiniju ponudu za vaš termin i grupu.
             </p>
           </div>
           <div>
-            <p className="text-3xl mb-3">🔗</p>
+            <p aria-hidden="true" className="text-3xl mb-3">🔗</p>
             <h2 className="font-semibold text-slate-900 mb-1">Kupovina kod agencije</h2>
             <p className="text-sm text-slate-500">
               Link vas vodi na sajt agencije. Rezervacija i plaćanje su kod nje, ne kod nas.

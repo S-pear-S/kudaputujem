@@ -61,7 +61,7 @@ describe('svuda isto ime, sa zvezdicama odmah posle njega', () => {
   it('rezultati', async () => {
     answer(results({ data: [offer(loud)] }));
     render(await PretragaPage({ searchParams: Promise.resolve({}) }));
-    expect(screen.getByRole('heading', { name: 'Vila Penny' }).nextSibling?.textContent).toBe('3');
+    expect(screen.getByRole('heading', { name: 'Vila Penny' }).nextSibling?.textContent).toBe('33 zvezdice');
     expect(document.body.innerHTML).not.toContain('PENNY');
   });
 
@@ -72,7 +72,7 @@ describe('svuda isto ime, sa zvezdicama odmah posle njega', () => {
       searchParams: Promise.resolve({}),
     };
     render(await PonudaPage(props));
-    expect(screen.getByRole('heading', { level: 1 }).nextSibling?.textContent).toBe('3');
+    expect(screen.getByRole('heading', { level: 1 }).nextSibling?.textContent).toBe('33 zvezdice');
     expect(text()).toContain('Vila Penny, Hanioti');
     expect(document.body.innerHTML).not.toContain('PENNY');
     expect((await generateMetadata(props)).title).toBe('Vila Penny, Hanioti');
@@ -95,6 +95,6 @@ describe('svuda isto ime, sa zvezdicama odmah posle njega', () => {
     render(<SearchForm apiBaseUrl="http://api" />);
     await userEvent.type(screen.getByRole('combobox', { name: /Destinacija/ }), 'penny');
     const option = await screen.findByRole('option', { name: /Penny/ });
-    expect(option.textContent).toBe('Vila Penny3 vila, Hanioti, Grčka, 2 ponude');
+    expect(option.textContent).toBe('Vila Penny33 zvezdice vila, Hanioti, Grčka, 2 ponude');
   });
 });

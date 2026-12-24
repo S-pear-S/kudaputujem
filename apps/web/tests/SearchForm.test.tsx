@@ -188,7 +188,7 @@ describe('smeštaj', () => {
     ]);
     const accommodations = within(screen.getByRole('group', { name: 'Smeštaji' }));
     expect(accommodations.getAllByRole('option').map((o) => o.textContent)).toEqual([
-      'Hotel Plava Laguna4 hotel, Hanioti, Grčka, 3 ponude',
+      'Hotel Plava Laguna44 zvezdice hotel, Hanioti, Grčka, 3 ponude',
       'Hotel Plava Laguna Hanioti, 1 ponuda',
     ]);
   });

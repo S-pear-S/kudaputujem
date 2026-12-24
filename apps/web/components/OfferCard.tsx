@@ -76,7 +76,8 @@ export default function OfferCard({ offer, transportMode }: Props) {
           <p className="text-sm text-slate-600">
             {offer.transportIncluded ? (
               <>
-                {TRANSPORT_ICON[departure.transportType]} {TRANSPORT_LABEL[departure.transportType]}
+                <span aria-hidden="true">{TRANSPORT_ICON[departure.transportType]}</span>{' '}
+                {TRANSPORT_LABEL[departure.transportType]}
                 {departure.departurePlaceRaw && `, polazak: ${departure.departurePlaceRaw}`}
               </>
             ) : (

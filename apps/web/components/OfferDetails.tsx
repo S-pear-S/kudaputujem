@@ -207,7 +207,8 @@ function Departure({
           <p>
             {departure.transportIncluded ? (
               <>
-                {TRANSPORT_ICON[departure.transportType]} {TRANSPORT_LABEL[departure.transportType]}
+                <span aria-hidden="true">{TRANSPORT_ICON[departure.transportType]}</span>{' '}
+                {TRANSPORT_LABEL[departure.transportType]}
                 {departure.departurePlaceRaw && `, polazak: ${departure.departurePlaceRaw}`}
               </>
             ) : (

@@ -30,7 +30,7 @@ function TransportRow({ option }: { option: TransportOption }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm text-slate-600">
       <span>
-        {TRANSPORT_ICON[departure.transportType]} {agency.name}
+        <span aria-hidden="true">{TRANSPORT_ICON[departure.transportType]}</span> {agency.name}
         <span className="text-slate-500"> · </span>
         polazak {formatDate(departure.startDate)}
         {departure.departurePlaceRaw && `, ${departure.departurePlaceRaw}`}
