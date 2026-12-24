@@ -1,5 +1,15 @@
 @import "tailwindcss";
 
+/* Zaglavlje i traka za poređenje stoje preko strane. Bez ovog razmaka pregledač pri prelasku
+   tastaturom dovede dugme tačno ispod njih, pa se fokus ne vidi. */
+html {
+  scroll-padding-top: 4.5rem;
+}
+
+html:has([data-sticky-bottom]) {
+  scroll-padding-bottom: 9rem;
+}
+
 :root {
   --background: #ffffff;
   --foreground: #0f172a;

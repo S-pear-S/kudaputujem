@@ -11,6 +11,7 @@ export default function CompareBar() {
   return (
     <section
       aria-label="Poređenje"
+      data-sticky-bottom
       className="sticky bottom-0 z-20 mt-6 bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm text-slate-600"
     >
       <p role="status">

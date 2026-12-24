@@ -120,7 +120,7 @@ export default function PaxSelector({ id, value, onChange }: PaxSelectorProps) {
         aria-expanded={open}
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center gap-2 px-3 py-2.5 border border-slate-300 rounded-lg text-sm bg-white hover:border-blue-500 focus:outline-none focus:border-blue-500"
+        className="w-full flex items-center gap-2 px-3 py-2.5 border border-slate-300 rounded-lg text-sm bg-white hover:border-blue-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
       >
         <Users size={16} className="text-slate-400 shrink-0" />
         <span id={`${id}-value`} className="flex-1 text-left text-slate-700">{label}</span>

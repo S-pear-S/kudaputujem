@@ -18,7 +18,7 @@ import type { SearchParams } from '@/lib/types';
 
 const TABS = ['Sortiranje', 'Filteri'] as const;
 const FIELD =
-  'w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:border-blue-500';
+  'w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500';
 const LABEL = 'block text-xs font-medium text-slate-500 mb-1';
 
 /** Sortiranje i filteri nad rezultatima. Stanje je u adresi, ovde je samo otvorena kartica. */

@@ -24,7 +24,7 @@ export default function OSajtuPage() {
         direktno kod agencije, a ona potvrđuje konačnu cenu.
       </p>
 
-      <h2 id={AGENCIES_ID} className="text-xl font-semibold text-slate-900 mt-8 mb-3 scroll-mt-20">
+      <h2 id={AGENCIES_ID} className="text-xl font-semibold text-slate-900 mt-8 mb-3">
         Za agencije i vlasnike sajtova
       </h2>
       <p>

@@ -106,7 +106,7 @@ export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName 
             type="date"
             value={dateFrom}
             onChange={(e) => setDateFrom(e.target.value)}
-            className="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:border-blue-500"
+            className="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
           />
         </div>
         <div>
@@ -119,7 +119,7 @@ export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName 
             value={dateTo}
             min={dateFrom}
             onChange={(e) => setDateTo(e.target.value)}
-            className="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:border-blue-500"
+            className="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
           />
         </div>
         <label className="sm:col-span-2 flex items-center gap-2 text-sm text-slate-700 has-[:disabled]:text-slate-400">
@@ -152,7 +152,7 @@ export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName 
             id={`${id}-transport`}
             value={transportMode}
             onChange={(e) => setTransportMode(e.target.value as TransportMode)}
-            className="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:border-blue-500"
+            className="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
           >
             {TRANSPORT_MODES.map((o) => (
               <option key={o.value} value={o.value}>
