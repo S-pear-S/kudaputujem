@@ -28,12 +28,12 @@ pregrupisuju u **prekretnice**, od kojih svaka zavrsava necim sto radi od kraja 
 slojeve, pa se tek onda siri). Najrizicniji spoj ide prvi. Sadrzaj NALOG faza se ne gubi, samo
 se rasporedjuje u prekretnice.
 
-### M0. Temelj (u toku, skoro gotov)
+### M0. Temelj (gotovo)
 Kapije za git (commit-msg), petlja planera i izvrsioca, odvojena test baza, dozvola kao podatak
 (V5), tacnost cene u adapterima (C1, R2). **Izlaz:** pun pytest prolazi na test bazi, nijedna
 cena sa separatorom hiljada nije pogresna.
 
-### M1. Hodajuci kostur: jedna agencija od izvora do ekrana
+### M1. Hodajuci kostur: jedna agencija od izvora do ekrana (gotovo)
 Najtanji ceo put: soleazur (ili oktopod) **iz fixture-a** -> ingest -> baza -> **Python**
 `/api/search` (destinacija, datumi, broj odraslih, sortiranje, stranica) -> web strana sa
 listom ponuda i dubinskim linkom ka agenciji. Kotlin se ne koristi na ovom putu.
@@ -42,7 +42,7 @@ generisani TypeScript tipovi iz OpenAPI (blok 6.9).
 **Izlaz:** u browseru se pretrazi "Sitonija, jul, 2 odrasla" i dobije lista sa linkovima, a
 podaci su prosli ceo put. Ovo je najrizicniji spoj, zato je prvi.
 
-### M2. Tacna cena za tacan sastav putnika
+### M2. Tacna cena za tacan sastav putnika (gotovo)
 Solver se povezuje sa upisom i pretragom (C3), `min_price` po osnovi obracuna (C2), model indeksa
 koji odgovara na upit sa decom i brojem soba (C4), CHECK ogranicenja nad cenama i terminima (C5),
 jedno znacenje kapacitetnih kolona (odluka vlasnika 4). Karakterizaciono poredjenje sa Kotlinom
@@ -50,7 +50,7 @@ polje po polje, pa **brisanje Kotlina** (NALOG Faza 4, ADR 0001 korak 6; obrisan
 **Izlaz:** za 2 odrasla i dete od 5 godina cena na ekranu je jednaka ceni iz solvera i
 testovima pokrivena; Kotlin ne postoji u repou.
 
-### M3. Sirina: od dve do mnogo agencija
+### M3. Sirina: od dve do mnogo agencija (ceka domen i pravnika)
 Ugovor adaptera kao test usaglasenosti nad svakim adapterom (NALOG Faza 2). Otkrivanje agencija
 iz javnog Registra turizma (APR) i adresara kao spiska imena, automatski recon i klasifikacija
 po nacinu pribavljanja (docs/STRATEGIJA-IZVORA.md). Adapteri po **platformi** (jedan adapter,
@@ -59,14 +59,14 @@ selektora, pa zamrznut kod.
 **Izlaz:** broj ukljucenih izvora raste svake nedelje, i svaki ima verdikte sa datumom. Cena
 novog adaptera se meri na prvom, pa se procenjuje tempo.
 
-### M4. Proizvod: poredjenje i kombinovanje
+### M4. Proizvod: poredjenje i kombinovanje (funkcije rade)
 Prikaz po odluci vlasnika (opcije se donose pre M4): rezultati, filteri (cena, zvezdice, usluga,
 prevoz), stranica detalja sa svim terminima i agencijama, **kombinovanje** smestaja i prevoza
 razlicitih agencija, "azurirano pre X", SEO stranice destinacija (Next.js SSR). Rate limit i
 kes uz svaku javnu rutu (Z51).
 **Izlaz:** korisnik moze da sklopi putovanje od dve agencije i dobije oba linka.
 
-### M5. Rad bez nadzora
+### M5. Rad bez nadzora (kod spreman, ceka server)
 Runa koja prezivi pad, idempotency kljuc i outbox (NALOG Faza 6, odluka vlasnika 3), raspored
 krugova, pracenje zdravlja izvora (SUSPECT, DEGRADED), rok cuvanja `raw_document` (odluka 2),
 domen i kontakt mejl u User-Agentu, hosting (odluka na kraju, posle merenja obima).
@@ -128,11 +128,14 @@ projekat postane velik), drugi trzisni regioni, mapa (`docs/design/slike-v1.md`,
 * **Tihi kvar adaptera kad sajt promeni HTML.** Odgovor: SUSPECT zastita, zdravlje izvora (M5).
 * **Agent udaljen od plana.** Odgovor: kratki zadaci, pregled posle svakog, plan u repou.
 
-## 6. Sledeci zadaci (detalji, redosled)
+## 6. Sledece posle pauze (stanje 24.12.2026)
 
-1. 009: tacnost cene u adapterima (u radu).
-2. Jedan izvor istine: docs/ISTORIJA.md, CLAUDE.md skracen na orijentaciju.
-3. Vlasnik: verdikt uslova za soleazur i oktopod (planer priprema predlog).
-4. M1: Python `/api/search` za minimalan upit, sa testom nad test bazom.
-5. M1: forma sa poljem destinacije i lista rezultata sa dubinskim linkom.
-6. M1: generisani tipovi, CORS, API_URL, pa prikaz od kraja do kraja nad fixture podacima.
+Tacno stanje i poznati problemi: `docs/ISTORIJA.md`, odeljci 4 i 6.
+
+1. **Brzina pretrage.** Na velikom skupu pretraga bez mesta traje oko 2,5 s, a sa detetom oko 1 s (`docs/design/brzina-v1.md`).
+2. **Novi izgled** (M6), po uzoru koji daje vlasnik. Do tada se boje i raspored ne diraju.
+3. **Prva prava agencija**, kad stignu domen, kontakt mejl i misljenje pravnika: jedan izvor, jedan krug, pa pregled cena uz sajt agencije.
+   Put: `docs/NOVA-AGENCIJA.md`. Tek posle toga se sirimo ka oko 50.
+
+Na vlasniku: domen i kontakt mejl, pravnik, spajanje grane `agent/rad`, migracije na razvojnoj bazi, i dve odluke iz
+`docs/design/prijem-v1.md` (prvi krug nove agencije; ponude bez smestaja ili bez termina).

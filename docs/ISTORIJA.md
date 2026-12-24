@@ -64,18 +64,20 @@ Vlasnik: kruska (GitHub `S-pear-S`), student RAF-a, Beograd.
   izvora (V5), mesta na Sitoniji (V6), verdikti za soleazur i oktopod (V7), Kefalonija (V8).
   Migracije su u `apps/api/migrations/sql/`.
 
-## 4. Stanje (sta postoji, bez brojeva)
+## 4. Stanje (sta postoji, bez brojeva), 24.12.2026
 
-* Adapteri: soleazur i oktopod, verifikovani nad pravim fixture-ima. Oba izvora su ukljucena
-  verdiktima iz V7 (19.12.2026, ALLOW_WITH_CONDITIONS); zivo skrepovanje ceka domen i kontakt.
-* Pretraga: Python `GET /api/search` v1 (docs/design/search-v1.md), cena iz indeksa koji puni
-  solver pri upisu (V6 geo Sitonija, V7 verdikti).
-* Python API: ingest kraj do kraja (ugovorni test kroz pravi HTTP, transakcija po ponudi), crawl
-  runde, resolveri, solver (oko 90 ms najgori, oko 0.14 ms tipican; prihvaceno).
-* Testovi: pun `pytest` radi nad test bazom (`docker compose --profile test up -d postgres-test`).
-* Git: `main` je pushovan i cist od atribucije; rad ide na `agent/rad`. Lokalno postoje
-  `backup-pre-rewrite` i `refs/original` sa starom istorijom (8 commitova sa atribucijom):
-  nikad `git push --all`.
+Tehnicki deo je gotov za pocetak, a nijedna prava agencija jos nije citana uzivo: ceka se domen, kontakt mejl i pravnik.
+
+* **Izvori:** adapteri soleazur i oktopod, provereni nad sacuvanim stranama. Dnevni krug obilazi sve ukljucene izvore redom, zagreva
+  kes i salje uzbune (`docs/RASPORED.md`), ali ga jos nista ne pokrece samo.
+* **Prijem:** sto ne staje u nas oblik se prima i oznacava (`docs/design/prijem-v1.md`). Sumnjiv krug se ne upisuje dok ga vlasnik ne potvrdi.
+* **Cena:** solver po sobama i uzrastu dece, sa obaveznim doplatama; istorija cena i doplata od prvog upisa.
+* **Pretraga:** predlozi mesta, priblizni datumi, nacin prevoza, uporedjivanje, detalji ponude, prevoz drugih agencija.
+* **Sajt:** funkcije rade; izgled je privremen dok ne stigne novi.
+* **Server:** paket za Docker i uputstvo postoje (`docs/SERVER.md`), server nije kupljen. Kopija baze se pravi rucno (`docs/KOPIJA-BAZE.md`).
+* **Pregled na ovom racunaru:** `scripts/pregled.ps1` (`docs/PREGLED.md`). Podaci van baze: `docs/PODACI.md`.
+* **Git:** rad je na `agent/rad` i nije spojen u `main` (`git log --oneline main..agent/rad`). Lokalno postoje `backup-pre-rewrite` i
+  `refs/original` sa starom istorijom: nikad `git push --all`.
 
 ## 5. Odluke (hronologija, sazeto)
 
@@ -91,19 +93,20 @@ Vlasnik: kruska (GitHub `S-pear-S`), student RAF-a, Beograd.
 | 01.09.2026 | ADR 0003: alias hotela svestan destinacije; ingest/OfferWriter gotov |
 | okt-nov 2026 | NALOG: robots 404 = ALLOW_NO_ROBOTS; nula traga alata; istorija prepisana i pushovana |
 | 18.12.2026 | Cilj: sto vise agencija bez kontakta; ADR 0004: prikaz kod nas, kupovina kod agencije, kombinovanje, bez lead forme; petlja planera i izvrsioca; test baza; V5 |
+| 24.12.2026 | Prijem agencija i obim: pravilo za uzrast nije uslov, podaci drugacijeg oblika se primaju, cilj je oko 50 agencija, jedno mesto za podatke (ADR 0006, tacke 39 do 42) |
 | 19.12.2026 | Verdikti dozvole za soleazur i oktopod (V7); ADR 0005: lista ponuda, nacin prevoza (od agencije ili samostalno), prevoz drugih agencija uz ponudu samo sa smestajem; CLAUDE.md podeljen na koren i poddirektorijume po budzetu iz jezgra |
 
 ## 6. Poznati problemi i otvoreno
 
-* **C2** `departure.min_price` ignorise osnovu obracuna (apartman po noci). **C3** RESENO u
-  zadatku 014: solver pri upisu puni indeks cena (`apps/api/src/travelapi/pricing/price_index.py`).
-  **C4** indeks cena ne nosi decu ni broj soba; `priceMax` filtrira po jednoj ceni a prikazuje drugu. **C5** CHECK ogranicenja na cenama i terminima ne postoje
-  (spisak kolona: git istorija starog CLAUDE.md, odeljak 7 "Faza B").
-* **R1** ugovor adaptera nije zapisan; `register` ne proverava `allowed_domains`. **R4** status
-  rune kao slobodan string kroz `from_db` moze da ugasi katalog izvora. **R5** RESENO u
-  zadatku 074: API javnog sajta se ne pokrece sa razvojnim ili kratkim kljucem.
-  **R6** `docs/ARCHITECTURE.md` i `README.md` zastareli.
-* Bug u rangiranju dece u solveru RESEN u zadatku 077 (`docs/design/decje-cene-v1.md`, odeljak 5).
+* **Brzina:** pretraga bez mesta i pretraga sa decom na velikom skupu su spore (`docs/design/brzina-v1.md`, `docs/design/sirenje-v1.md`,
+  odeljak 5). Prvi posao posle pauze.
+* **Dva kruga u isto vreme:** ako dva izvora upisuju isti nov hotel u istom trenutku (npr. rucni `travelscrape run` za vreme dnevnog
+  kruga), druga ponuda moze da padne na jedinstvenom `accommodation.slug`, pa joj cena fali do sledeceg kruga, ili hotel ostane upisan dva
+  puta. U dnevnom krugu izvori idu jedan za drugim, pa se to ne desava. Ispravka: zakljucavanje pre trazenja hotela u
+  `accommodation/resolver.py`. Do tada se rucni krug ne pokrece dok traje dnevni.
+* **Prvi krug nove agencije** sa mnogo ponuda bez cene se odbija ceo (`docs/design/prijem-v1.md`, odluka 1).
+* Kolona `departure.min_price` ne uzima u obzir osnovu obracuna i nigde se ne prikazuje; cena na sajtu dolazi iz indeksa cena.
+* Kolona `source.schedule_cron` se jos ne cita: svi izvori idu istim krugom.
 * `_expire_unseen` u deljenoj bazi deaktivira test ponude iz ranijih krugova (ispravno ponasanje).
 * Kursna lista ima hardkodovanu rezervu. Preuzimanje sa NBS postoji (zadatak 071), ali je iskljuceno dok
   vlasnik ne potvrdi uslove koriscenja (`docs/design/search-v2.md`, odeljak 6).
@@ -136,10 +139,10 @@ sh scripts/check.sh ruff_api tsc                     # samo navedeni koraci (ime
 
 ## 8. Gde je sta
 
-* `docs/PLAN.md`: plan po prekretnicama M0 do M5, otvorene odluke vlasnika, rizici.
-* `docs/decisions/`: ADR 0001 do 0005 (`0001pythononly.md`, `0002-format-na-zici.md`,
+* `docs/PLAN.md`: plan po prekretnicama M0 do M6, sta je sledece, otvorene odluke vlasnika, rizici.
+* `docs/decisions/`: ADR 0001 do 0006 (`0001pythononly.md`, `0002-format-na-zici.md`,
   `0003-accommodation-resolver-destinacija.md`, `0004-proizvod-prikaz-i-link-ka-agenciji.md`,
-  `0005-prikaz-rezultata-i-prevoz.md`). `docs/STRATEGIJA-IZVORA.md`: kako do cena i agencija.
+  `0005-prikaz-rezultata-i-prevoz.md`, `0006-odluke-prikaz-i-osvezavanje.md`). `docs/STRATEGIJA-IZVORA.md`: kako do cena i agencija.
 * `docs/SOURCES.md`, `docs/recon/`: katalog izvora i recon izvestaji ("low" pouzdanost znaci
   neprovereno, ne netacno).
 * `instrukcije/` (lokalno, nije u repou): sadrzi samo `START-OVDE.md` i `PORUKA-ZA-NOVU-SESIJU.md`.
@@ -199,17 +202,9 @@ gore.
 
 ## 10. Otvoreno iz naloga (jos nije uradjeno)
 
-* Kapije: gitleaks radi sam pri svakom commitu (`.githooks/pre-commit`); trazi
-  `git config core.hooksPath .githooks`. osv-scanner je odobren (verziju citati iz zvanicnog izvora u
-  trenutku instalacije, nikad `@latest`), nije instaliran. `pre-push` kapija po obrascima
-  atribucije nije napisana. Mehanizam koji pada ako se u lock fajlu pojavi paket za rotaciju
-  proxy-ja ili laziran browser nije napisan.
-* Ugovor adaptera kao test usaglasenosti nad svim adapterima (NALOG Faza 2) nije napisan; matrica
-  cena iz 009 je prvi deo.
-* Runa koja prezivi pad: danas jedna stranica sa 500 obara celu rundu posle vec poslatih batcheva
-  (`apps/scrapers/src/travelscrape/core/pipeline.py`).
-  Opcije: DBOS, pgmq i pg_cron, Prefect ili Dagster, Temporal ili Restate;
-  uz idempotency kljuc po ponudi i batchu i outbox. Odluka vlasnika; nov servis trazi ADR.
+* Kapije: gitleaks radi sam pri svakom commitu (`.githooks/pre-commit`); trazi `git config core.hooksPath .githooks`. Ranjivosti,
+  nesiguran kod i licence proverava `scripts/security.sh`, rucno. Kapija za atribuciju pri slanju i kapija koja pada kad se u lock fajlu
+  pojavi paket za rotaciju proxy-ja nisu napisane; poruke commita proverava `.githooks/commit-msg`.
 * `raw_document`: rok cuvanja je odluka vlasnika i pitanje za pravnika (inzenjerski predlog 30 do
   90 dana); `replay` i `diff-raw` vracaju neutralizovan sadrzaj po podrazumevanom.
 * Faza B enumi: `crawl_run.trigger_kind` i `transport_leg.direction` postoje samo kao SQL komentar;
