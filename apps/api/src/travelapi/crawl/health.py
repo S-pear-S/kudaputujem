@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 
 import psycopg
 from travelcore import safe_logging
-from travelcore.enums import CrawlStatus, SourceHealth
+from travelcore.enums import ChildAgeVerdict, CrawlStatus, SourceHealth
 
 from .. import db
 from ..config import settings
@@ -62,6 +62,8 @@ class SourceState:
     last_run_at: datetime | None
     last_success_at: datetime | None
     problems: list[Problem] = field(default_factory=list)
+    # Nije upisano, a izvor radi. Ne menja stanje i ne šalje uzbunu.
+    reminders: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -77,7 +79,8 @@ class _Run:
 
 def source_state(conn: psycopg.Connection[db.Row], source_id: int, now: datetime) -> SourceState:
     source = conn.execute(
-        "SELECT slug, is_enabled, paused_until, pause_reason, blocked_times FROM source"
+        "SELECT slug, is_enabled, paused_until, pause_reason, blocked_times, child_age_verdict"
+        " FROM source"
         " WHERE id = %(id)s",
         {"id": source_id},
     ).fetchone()
@@ -132,7 +135,14 @@ def source_state(conn: psycopg.Connection[db.Row], source_id: int, now: datetime
         last_run_at=ages["last_run"],
         last_success_at=ages["last_success"],
         problems=problems,
+        reminders=_reminders(source) if source["is_enabled"] else [],
     )
+
+
+def _reminders(source: db.Row) -> list[str]:
+    if source["child_age_verdict"] != ChildAgeVerdict.UNKNOWN:
+        return []
+    return ["pravilo za uzrast nije upisano, dete je najviše 11 godina na dan polaska"]
 
 
 def _blocked(source: db.Row, since: datetime, now: datetime) -> Problem:
@@ -212,6 +222,7 @@ def describe(state: SourceState) -> list[str]:
     success = local_time(state.last_success_at)
     lines = [f"{state.health.value:<9} {state.slug:<30} poslednji dobar krug: {success}"]
     lines += [f"          {p.text} (od {local_time(p.since)})" for p in state.problems]
+    lines += [f"          podsetnik: {text}" for text in state.reminders]
     return lines
 
 

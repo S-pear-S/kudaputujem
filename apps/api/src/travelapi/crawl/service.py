@@ -272,7 +272,7 @@ def _is_suspiciously_low(
     expected_row = conn.execute(
         "SELECT expected_min_items FROM source WHERE id = %(id)s", {"id": source_id}
     ).fetchone()
-    # Prazno samo ako je izvor isključen usred kruga.
+    # Prazno kad nije upisano: tada je dovoljna jedna ponuda.
     expected_min_items: int = (expected_row and expected_row["expected_min_items"]) or 1
 
     if items_seen < expected_min_items:

@@ -12,11 +12,13 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Callable
+from datetime import UTC, datetime
 
 import psycopg
 
 from . import db
 from .accommodation import review as accommodation_review
+from .crawl.health import all_states
 from .geo import review as place_review
 
 #: Koliko mesta se nudi uz nepoznato ime. Sličnost ispod praga za samostalno prepoznavanje
@@ -84,6 +86,9 @@ def main(argv: list[str] | None = None, ask: Callable[[str], str] = input) -> No
         places = conn.execute(_PLACES).fetchall()
         proposals = conn.execute(_PROPOSALS).fetchall()
         print(f"Na cekanju: mesta {len(places)}, parova smestaja {len(proposals)}")
+        for state in all_states(datetime.now(UTC)):
+            for text in state.reminders:
+                print(f"Podsetnik, {state.slug}: {text}")
         if only_list:
             for place in places:
                 _show_place(place, _similar_places(conn, place))

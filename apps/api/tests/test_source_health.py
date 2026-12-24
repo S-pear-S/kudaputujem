@@ -166,6 +166,32 @@ def test_iskljucen_izvor_nema_problema() -> None:
     assert _summary() == (SourceHealth.DISABLED, [])
 
 
+def test_pravilo_za_uzrast_koje_nije_upisano_je_podsetnik_a_ne_uzbuna(
+    capsys: pytest.CaptureFixture[str], sent: list[Alert]
+) -> None:
+    from travelapi import review
+
+    reminder = "pravilo za uzrast nije upisano"
+    change = "UPDATE source SET child_age_verdict = %(verdict)s WHERE slug = %(slug)s"
+    _run("OK", 1)
+    health.main([])
+    review.main(["--list"])
+    assert reminder not in capsys.readouterr().out
+    _execute(change, verdict="UNKNOWN", slug=_SLUG)
+    try:
+        assert _summary() == (SourceHealth.OK, [])
+        assert health.main(["--notify"]) == 0
+        assert sent == []
+        assert f"podsetnik: {reminder}" in capsys.readouterr().out
+        review.main(["--list"])
+        assert f"{_SLUG}: {reminder}" in capsys.readouterr().out
+        alerts.send_daily_summary(health.all_states(_NOW))
+        assert reminder in sent[0].body
+        assert "sa problemom 0" in sent[0].subject
+    finally:
+        _execute(change, verdict="NOT_STATED", slug=_SLUG)
+
+
 def test_komanda_ispisuje_stanje(
     capsys: pytest.CaptureFixture[str], sent: list[Alert]
 ) -> None:

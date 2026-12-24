@@ -1,5 +1,5 @@
 """V5: baza ne dozvoljava uključen izvor bez proverene dozvole. V7: verdikti dva izvora.
-V35: ni bez upisanog pravila za uzrast deteta i najmanjeg broja ponuda.
+V37: pravilo za uzrast deteta i najmanji broj ponuda su beleška, ne uslov (V35 ih je tražio).
 
 Svaki test radi u transakciji koja se na kraju poništava, pa u bazi ne ostaje ništa.
 """
@@ -31,7 +31,6 @@ _FULL_PERMISSION: dict[str, Any] = {
     "child_age_checked_at": _NOW,
     "expected_min_items": 5,
 }
-_RULES_CHECK = "ck_source_enabled_requires_rules"
 
 
 @pytest.fixture
@@ -111,16 +110,25 @@ def test_enabled_feed_does_not_need_robots_verdict(conn: psycopg.Connection[Any]
 
 
 @pytest.mark.parametrize(
-    "missing", ["child_age_verdict", "child_age_checked_at", "expected_min_items"]
+    "missing",
+    [
+        {"child_age_verdict"},
+        {"child_age_checked_at"},
+        {"expected_min_items"},
+        {"child_age_verdict", "child_age_checked_at", "expected_min_items"},
+    ],
+    ids=["verdikt", "datum", "najmanje-ponuda", "sve"],
 )
-def test_ukljucen_bez_upisanog_pravila_se_odbija(
-    conn: psycopg.Connection[Any], missing: str
+def test_ukljucen_bez_upisanog_pravila_se_prima(
+    conn: psycopg.Connection[Any], missing: set[str]
 ) -> None:
-    """Izostavljeno polje: ono što bi se desilo kad se zaboravi u migraciji za nov izvor."""
-    columns = {key: value for key, value in _FULL_PERMISSION.items() if key != missing}
-    with pytest.raises(psycopg.errors.CheckViolation) as exc:
-        _insert_source(conn, **columns)
-    assert exc.value.diag.constraint_name == _RULES_CHECK
+    """Još jedan izvor vredi više od svakog detalja (ADR 0006). Važi današnji račun."""
+    columns = {key: value for key, value in _FULL_PERMISSION.items() if key not in missing}
+    assert _insert_source(conn, **columns)
+    row = conn.execute(
+        "SELECT child_age_upper, child_age_on FROM source WHERE slug = 'test-dozvola'"
+    ).fetchone()
+    assert row == ("EXCLUSIVE", "DEPARTURE")
 
 
 @pytest.mark.parametrize(

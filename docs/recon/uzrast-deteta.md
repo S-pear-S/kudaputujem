@@ -28,7 +28,8 @@ ADR 0006, tačka 32: "do N" i "2-N" su najviše N-1, uzrast na dan polaska; oba 
 
 ## Uključeni izvori
 
-Od migracije 0035 uključen izvor mora da ima upisano šta sajt kaže (`source.child_age_verdict`) i kad je to gledano.
+Šta sajt kaže i kad je to gledano je beleška u `source.child_age_verdict`. Izvor radi i bez nje (migracija 0037): važi podrazumevano
+pravilo, a stanje izvora i `travelapi.review` pokazuju podsetnik.
 
 | Izvor | Verdikt | Na osnovu čega |
 |---|---|---|

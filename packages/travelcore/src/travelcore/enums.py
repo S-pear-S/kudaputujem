@@ -87,7 +87,7 @@ class ChildAgeOn(StrEnum):
 class ChildAgeVerdict(StrEnum):
     """Da li izvor navodi pravilo za uzrast deteta (`source.child_age_verdict`, CHECK u V35)."""
 
-    UNKNOWN = "UNKNOWN"        # nije gledano; podrazumevano, izvor ne može da se uključi
+    UNKNOWN = "UNKNOWN"        # nije gledano; podrazumevano, izvor radi uz podsetnik
     STATED = "STATED"          # prepisano u `child_age_upper` i `child_age_on`
     NOT_STATED = "NOT_STATED"  # sajt ne navodi: ostaju podrazumevane vrednosti
 

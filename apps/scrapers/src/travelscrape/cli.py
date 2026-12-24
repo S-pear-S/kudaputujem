@@ -363,7 +363,7 @@ def _render_recon_md(slug: str, base_url: str, data: dict[str, Any]) -> str:
         for e in errors:
             lines.append(f"- {e}")
 
-    # Upisuje se ručno, pre adaptera: bez toga izvor tiho dobija podrazumevano pravilo
+    # Upisuje se ručno. Bez toga važi podrazumevano pravilo, uz podsetnik u stanju izvora
     # (docs/recon/uzrast-deteta.md, ADR 0006 tačka 32).
     lines += [
         "",
@@ -374,7 +374,7 @@ def _render_recon_md(slug: str, base_url: str, data: dict[str, Any]) -> str:
         '- `child_age_upper`: EXCLUSIVE (podrazumevano, "do N" je najviše N-1) ili INCLUSIVE',
         "- `child_age_on`: DEPARTURE (podrazumevano) ili RETURN, iz opštih uslova putovanja",
         "- `child_age_verdict`: STATED, ili NOT_STATED kad ni cenovnik ni opšti uslovi ne navode",
-        "- `child_age_checked_at`: (datum čitanja; bez njega izvor ne može da se uključi)",
+        "- `child_age_checked_at`: (datum čitanja)",
     ]
 
     lines += [
