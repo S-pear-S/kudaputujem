@@ -3,9 +3,11 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\pregled.ps1           # upali i otvori pregledac
 #   powershell -ExecutionPolicy Bypass -File scripts\pregled.ps1 -Ugasi    # ugasi sve sto je upalila
 #
+#   powershell -ExecutionPolicy Bypass -File scripts\pregled.ps1 -BezPregledaca    # upali, a pregledac ne otvara
+#
 # Radi samo nad bazom za pregled (port 5435). Razvojnu (5432) i test bazu (5433) ne dira.
 # Gasi samo programe koje je sama pokrenula: pamti njihov broj i vreme pokretanja.
-param([switch]$Ugasi)
+param([switch]$Ugasi, [switch]$BezPregledaca)
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -91,6 +93,21 @@ function Wait-Url([string]$name, [string]$url, $process, [int]$seconds) {
     throw "$name se nije javio na $url. Dnevnici: $logs"
 }
 
+# Chrome kad postoji; podrazumevani pregledac samo ako ga nema.
+function Open-Site {
+    if ($BezPregledaca) { return }
+    $places = @()
+    foreach ($hive in "HKCU:", "HKLM:") {
+        $key = "$hive\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe"
+        if (Test-Path $key) { $places += (Get-Item $key).GetValue("") }
+    }
+    foreach ($base in $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA) {
+        if ($base) { $places += Join-Path $base "Google\Chrome\Application\chrome.exe" }
+    }
+    $chrome = $places | Where-Object { $_ -and (Test-Path $_.Trim('"')) } | Select-Object -First 1
+    if ($chrome) { Start-Process -FilePath $chrome.Trim('"') -ArgumentList $site } else { Start-Process $site }
+}
+
 if ($Ugasi) {
     try { Stop-Preview } catch { Fail $_.Exception.Message }
     exit 0
@@ -98,7 +115,7 @@ if ($Ugasi) {
 
 if (@(Get-Started).Count -eq 2) {
     Write-Host "Pregled vec radi: $site"
-    Start-Process $site
+    Open-Site
     exit 0
 }
 
@@ -170,4 +187,4 @@ try {
 Write-Host ""
 Write-Host "Pregled radi: $site" -ForegroundColor Green
 Write-Host "Gasenje: powershell -ExecutionPolicy Bypass -File scripts\pregled.ps1 -Ugasi"
-Start-Process $site
+Open-Site

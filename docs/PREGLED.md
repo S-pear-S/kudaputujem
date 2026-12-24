@@ -18,7 +18,8 @@ korena: `cd D:\Kiki\kudaputujem`.
 powershell -ExecutionPolicy Bypass -File scripts\pregled.ps1
 ```
 
-Pokreće korake 1 do 3 i otvara pregledač. Ako Docker ne radi ili je neki port zauzet, kaže koji program ga drži i ne pokreće ništa.
+Pokreće korake 1 do 3 i otvara sajt u Chrome-u, a u podrazumevanom pregledaču samo ako Chrome-a nema. Sa `-BezPregledaca` ne otvara
+ništa, samo ispiše adresu. Ako Docker ne radi ili je neki port zauzet, kaže koji program ga drži i ne pokreće ništa.
 Gašenje svega što je pokrenula:
 
 ```powershell
