@@ -25,6 +25,10 @@ grupu putnika mora izračunati.
 7. **Beba sa objavljenom cenom (`INFANT`) ne zauzima ležaj**, ni plativo mesto. Najviše jedna
    po sobi, jer agencije retko kažu za više; sledeća beba se računa kao dete.
 
+8. **Doplata po sobi menja izbor soba** (`room_surcharge`, docs/design/cena-sa-doplatama-v1.md):
+   dve jeftinije sobe sa dve takse mogu biti skuplje od jednog apartmana. Bira se po zbiru, a
+   `Solution.total` je i dalje cena agencije, bez doplate.
+
 `Solution.child_pricing` kaže da li je cena za svu decu od agencije ili je neko dete računato kao
 odrasli (`docs/design/search-v2.md`, 5.2).
 
@@ -63,6 +67,7 @@ MAX_ROOMS = 6
 _UNSOLVABLE = Decimal("999999999")
 
 _CENTS = Decimal("0.01")
+_NOTHING = Decimal(0)
 
 
 # --------------------------------------------------------------------------- ulaz
@@ -161,16 +166,25 @@ class Solution:
 
 
 class OccupancySolver:
-    def solve(self, options: list[PriceOption], party: Party, nights: int) -> Solution | None:
+    def solve(
+        self,
+        options: list[PriceOption],
+        party: Party,
+        nights: int,
+        room_surcharge: Decimal = _NOTHING,
+    ) -> Solution | None:
         """
         Args:
             options: sve cene jednog termina
             party: ko putuje
             nights: broj noćenja (potrebno za cene po noći)
+            room_surcharge: obavezne doplate za jednu sobu i ceo boravak, u valuti cena
 
         Returns:
             Najjeftiniji raspored, ili `None` ako grupa ne može da se smesti.
         """
+        if room_surcharge < 0:
+            raise ValueError("doplata ne može biti negativna")
         if not options:
             return None
         currency = options[0].currency
@@ -190,6 +204,7 @@ class OccupancySolver:
             age_classes=age_classes,
             nights=nights,
             required_rooms=party.rooms,
+            room_surcharge=room_surcharge,
         )
         result = best(party.adults, initial_counts, 0)
 
@@ -197,13 +212,19 @@ class OccupancySolver:
             return None
         return Solution(
             # quantize, ne normalize — normalize bi za 600 dao 6E+2 u JSON-u.
-            total=result.cost.quantize(_CENTS, rounding=ROUND_HALF_UP),
+            total=(result.cost - room_surcharge * len(result.rooms)).quantize(
+                _CENTS, rounding=ROUND_HALF_UP
+            ),
             currency=currency,
             rooms=result.rooms,
         )
 
     def minimum_for_adults(
-        self, options: list[PriceOption], adults: int, nights: int
+        self,
+        options: list[PriceOption],
+        adults: int,
+        nights: int,
+        room_surcharge: Decimal = _NOTHING,
     ) -> Solution | None:
         """Minimalna cena za N odraslih bez dece.
 
@@ -211,9 +232,10 @@ class OccupancySolver:
         za poziv u petlji.
         """
         try:
-            return self.solve(options, Party(adults=adults), nights)
+            party = Party(adults=adults)
         except ValueError:
             return None
+        return self.solve(options, party, nights, room_surcharge)
 
 
 # --------------------------------------------------------------------------- interno
@@ -455,6 +477,7 @@ def _make_best(
     age_classes: list[int],
     nights: int,
     required_rooms: int | None,
+    room_surcharge: Decimal,
 ) -> Callable[[int, tuple[int, ...], int], _Result]:
     """Pravi rekurzivno zatvorenje za jedan `solve()` poziv.
 
@@ -486,7 +509,9 @@ def _make_best(
     def best(adults: int, counts: tuple[int, ...], rooms_used: int) -> _Result:
         if adults == 0 and sum(counts) == 0:
             if required_rooms is None or rooms_used == required_rooms:
-                return _Result(Decimal(0), [])
+                # Doplata za sve sobe se dodaje ovde, kad im se zna broj: `rooms_used` je u ključu
+                # `memo`, pa se isti prefiks poredi pošteno, a petlja ispod ne sabira ništa više.
+                return _Result(room_surcharge * rooms_used, [])
             return _Result(_UNSOLVABLE, [])
 
         limit = required_rooms if required_rooms is not None else MAX_ROOMS

@@ -11,13 +11,15 @@ from __future__ import annotations
 
 import json
 import random
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+import pytest
 from travelcore.enums import PriceSlot, PricingBasis
 
-from travelapi.pricing.occupancy import OccupancySolver, Party, PriceOption, Solution
+from travelapi.pricing.occupancy import MAX_ROOMS, OccupancySolver, Party, PriceOption, Solution
 
 SEED = 104
 CASES = 600
@@ -171,6 +173,28 @@ def test_skup_pokriva_vise_soba_decu_i_nemoguce() -> None:
     assert sum(len(case["rooms"]) > 1 for case in solved) > 100
     assert sum(any(room["child_ages"] for room in case["rooms"]) for case in solved) > 100
     assert sum(any(room["child_as_adult"] for room in case["rooms"]) for case in solved) > 100
+
+
+@pytest.mark.parametrize("tax", [Decimal("0.37"), Decimal(35), Decimal(400)])
+def test_najmanji_zbir_nad_slucajnim_skupom(tax: Decimal) -> None:
+    """Provera drugim putem: za svaki broj soba posebno, bez doplate, pa se doplata doda."""
+    solver = OccupancySolver()
+    changed = 0
+    for options, party, nights in cases():
+        solution = solver.solve(options, party, nights, tax)
+        counts = [party.rooms] if party.rooms else range(1, MAX_ROOMS + 1)
+        by_count = [
+            (fixed.total + tax * count)
+            for count in counts
+            if (fixed := solver.solve(options, replace(party, rooms=count), nights))
+        ]
+        if solution is None:
+            assert not by_count
+            continue
+        assert solution.total + tax * solution.room_count == min(by_count)
+        plain = solver.solve(options, party, nights)
+        changed += plain is not None and plain.room_count != solution.room_count
+    assert changed or tax < 1, "skup ne sadrži slučaj u kome doplata menja sobe"
 
 
 if __name__ == "__main__":

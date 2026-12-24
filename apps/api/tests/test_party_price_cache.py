@@ -47,6 +47,7 @@ _PRICES = [
         capacity_total=4,
     ),
 ]
+_NONE = Decimal(0)
 #: Kurs je vec u `_RATES`, pa se baza ne cita.
 _NO_CONN: Any = None
 _RATES: dict[str, Rate | None] = {"EUR": Rate(Decimal("117"), None, FxSource.FALLBACK)}
@@ -70,10 +71,10 @@ _CHANGED: dict[str, Any] = {
 def test_svako_polje_cene_menja_kljuc() -> None:
     assert set(_CHANGED) == {f.name for f in dataclasses.fields(PriceOption)}
     who = Party(adults=2, child_ages=(5,))
-    base = service._solve_key(_PRICES, who, 7)
+    base = service._solve_key(_PRICES, who, 7, _NONE)
     for name, value in _CHANGED.items():
         changed = [_PRICES[0], dataclasses.replace(_PRICES[1], **{name: value}), _PRICES[2]]
-        assert service._solve_key(changed, who, 7) != base, name
+        assert service._solve_key(changed, who, 7, _NONE) != base, name
 
 
 @pytest.mark.parametrize(
@@ -94,8 +95,8 @@ def test_svako_polje_cene_menja_kljuc() -> None:
 def test_sastav_nocenja_i_redosled_menjaju_kljuc(
     who: Party, nights: int, prices: list[PriceOption]
 ) -> None:
-    base = service._solve_key(_PRICES, Party(adults=2, child_ages=(5,)), 7)
-    assert service._solve_key(prices, who, nights) != base
+    base = service._solve_key(_PRICES, Party(adults=2, child_ages=(5,)), 7, _NONE)
+    assert service._solve_key(prices, who, nights, _NONE) != base
 
 
 def test_isti_ulaz_racuna_se_jednom_i_daje_isto_resenje(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -110,9 +111,9 @@ def test_isti_ulaz_racuna_se_jednom_i_daje_isto_resenje(monkeypatch: pytest.Monk
     params = PartyParams.model_validate({"adults": 2, "childAges": [5]})
     solved: service.SolvedPrices = {}
 
-    def price(prices: list[PriceOption], nights: int = 7) -> Any:
+    def price(prices: list[PriceOption], nights: int = 7, tax: int = 0) -> Any:
         return service.party_price(
-            _NO_CONN, _RATES, prices, ChildAgeOn.DEPARTURE, params, nights, solved
+            _NO_CONN, _RATES, prices, ChildAgeOn.DEPARTURE, params, nights, solved, Decimal(tax)
         )
 
     first = price(_PRICES)
@@ -122,6 +123,8 @@ def test_isti_ulaz_racuna_se_jednom_i_daje_isto_resenje(monkeypatch: pytest.Monk
     assert len(calls) == 1
     assert price(_PRICES, nights=10) not in (None, first)  # cena po noci
     assert len(calls) == 2
+    price(_PRICES, tax=10)  # ista cena, ali doplata po sobi moze da promeni sobe
+    assert len(calls) == 3
     # bez keša svaki poziv računa
     assert service.party_price(_NO_CONN, _RATES, _PRICES, ChildAgeOn.DEPARTURE, params, 7) == first
-    assert len(calls) == 3
+    assert len(calls) == 4

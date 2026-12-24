@@ -446,12 +446,15 @@ def price_options(
 SolvedPrices = dict[tuple[object, ...], Solution | None]
 
 
-def _solve_key(prices: list[PriceOption], who: Party, nights: int) -> tuple[object, ...]:
+def _solve_key(
+    prices: list[PriceOption], who: Party, nights: int, room_surcharge: Decimal
+) -> tuple[object, ...]:
     """Ceo ulaz solvera, sa redosledom cena: isti ključ znači isti poziv `solve()`, pa i isto
     rešenje (solver je čista funkcija ulaza). Iznos ide kao tekst, jer `Decimal ==` ne vidi
     skalu."""
     return (
         nights,
+        str(room_surcharge),
         who.adults,
         who.child_ages,
         who.rooms,
@@ -483,6 +486,7 @@ def party_price(
     params: PartyParams,
     nights: int,
     solved: SolvedPrices | None = None,
+    room_surcharge: Decimal = Decimal(0),
 ) -> tuple[Solution, Decimal] | None:
     """Cena termina za traženi sastav i njen iznos u RSD po kursu iz indeksa.
 
@@ -490,7 +494,7 @@ def party_price(
     između poziva istog zahteva; bez `conn` kurs mora već da bude u njemu (detalji i poređenje
     ga čitaju pre solvera, bezbednost-v2 A1). `solved` čuva rešenja istog zahteva: termini sa
     istim cenama i istim sastavom ne računaju se ponovo (brzina-v1.md, 3.3); redosled pretrage
-    u solveru se ne menja.
+    u solveru se ne menja. `room_surcharge` je u valuti cena i utiče samo na izbor soba.
     """
     if params.assumed_child_age is None:
         adults, ages = party.ages_for(child_age_on, params.adults, params.child_ages)
@@ -498,13 +502,13 @@ def party_price(
         adults, ages = params.adults, params.ages
     who = Party(adults=adults, child_ages=party.compress_ages(prices, ages), rooms=params.rooms)
     if solved is None:
-        solution = _solver.solve(prices, who, nights)
+        solution = _solver.solve(prices, who, nights, room_surcharge)
     else:
-        key = _solve_key(prices, who, nights)
+        key = _solve_key(prices, who, nights, room_surcharge)
         if key in solved:
             solution = solved[key]
         else:
-            solution = solved[key] = _solver.solve(prices, who, nights)
+            solution = solved[key] = _solver.solve(prices, who, nights, room_surcharge)
     if solution is None:
         return None
     if solution.currency not in rates:
