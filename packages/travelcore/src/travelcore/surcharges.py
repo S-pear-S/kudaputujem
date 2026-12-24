@@ -21,6 +21,7 @@ from .normalize.text import normalize
 
 _CENTS = Decimal("0.01")
 _PER_NIGHT = (SurchargeUnit.PER_PERSON_PER_NIGHT, SurchargeUnit.PER_UNIT_PER_NIGHT)
+_PER_ROOM = (SurchargeUnit.PER_UNIT, SurchargeUnit.PER_UNIT_PER_NIGHT)
 _INCLUDED = re.compile(r"\b(uracunat|ukljuc)")
 #: "nije uključena u cenu", "nisu uračunate", "ne uključuje": doplata je prava. Između smeju da
 #: stoje samo reči "u cenu", jer u "nije obavezna, uključena je" uključena ostaje uključena.
@@ -62,6 +63,8 @@ class Item:
 class Unknown:
     surcharge: SurchargeIn
     reason: UnknownReason
+    #: Za ceo sastav i boravak, kad nedostaje samo kurs. Tada znamo koliko je, ali ne u dinarima.
+    amount: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -98,16 +101,7 @@ class Totals:
         return Price(total, total - on_site, on_site, currency)
 
     def _convert(self, parts: Mapping[str, Decimal], currency: str) -> Decimal:
-        """U istoj valuti se ne preračunava ništa, pa kurs ne mora ni da postoji."""
-        same = parts.get(currency, Decimal(0))
-        others = [
-            amount * _rate(self.rates, other)
-            for other, amount in parts.items()
-            if other != currency and amount
-        ]
-        if others:
-            same += sum(others, Decimal(0)) / _rate(self.rates, currency)
-        return same.quantize(_CENTS, rounding=ROUND_HALF_UP)
+        return _in_currency(parts, currency, self.rates).quantize(_CENTS, rounding=ROUND_HALF_UP)
 
 
 def applied(offer: Iterable[SurchargeIn], departure: Iterable[SurchargeIn]) -> Applied:
@@ -146,12 +140,23 @@ def add_up(
     unknown = [Unknown(s, UnknownReason.AMBIGUOUS) for s in surcharges.ambiguous]
     for surcharge in surcharges.surcharges:
         reason = _unknown(surcharge, nights, rates)
+        times = multiplier(surcharge.unit, travellers=travellers, nights=nights, rooms=rooms)
         if reason is not None:
-            unknown.append(Unknown(surcharge, reason))
+            only_rate = reason is UnknownReason.NO_RATE and surcharge.amount
+            amount = surcharge.amount * times if only_rate else None
+            unknown.append(Unknown(surcharge, reason, amount))
         elif surcharge.amount and surcharge.currency:  # iznos 0 je poznat i ne menja zbir
-            times = multiplier(surcharge.unit, travellers=travellers, nights=nights, rooms=rooms)
             items.append(Item(surcharge, surcharge.amount * times, surcharge.currency))
     return Totals(tuple(items), tuple(unknown), rates)
+
+
+def per_room(
+    surcharges: Applied, *, nights: int, rates: Mapping[str, Decimal], currency: str
+) -> Decimal:
+    """Poznate doplate za jednu sobu i ceo boravak, nezaokruženo: po njima solver bira sobe."""
+    only = Applied(tuple(s for s in surcharges.surcharges if s.unit in _PER_ROOM))
+    sums = add_up(only, travellers=1, nights=nights, rooms=1, rates=rates)
+    return _in_currency(sums.by_currency(), currency, rates)
 
 
 def multiplier(unit: SurchargeUnit, *, travellers: int, nights: int, rooms: int) -> int:
@@ -212,6 +217,19 @@ def _unknown(
     if surcharge.currency != "RSD" and surcharge.currency not in rates:
         return UnknownReason.NO_RATE
     return None
+
+
+def _in_currency(
+    parts: Mapping[str, Decimal], currency: str, rates: Mapping[str, Decimal]
+) -> Decimal:
+    """U istoj valuti se ne preračunava ništa, pa kurs ne mora ni da postoji."""
+    same = parts.get(currency, Decimal(0))
+    others = [
+        amount * _rate(rates, other)
+        for other, amount in parts.items()
+        if other != currency and amount
+    ]
+    return same + sum(others, Decimal(0)) / _rate(rates, currency) if others else same
 
 
 def _rate(rates: Mapping[str, Decimal], currency: str) -> Decimal:

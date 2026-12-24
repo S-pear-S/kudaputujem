@@ -43,6 +43,17 @@ _CHILD = {"slot": "CHILD", "child_age_from": 2, "child_age_to": 11}
 _UNIT = {"slot": "UNIT", "pricing_basis": "PER_UNIT_PER_STAY"}
 _RSD = {"currency": "RSD", "fx_source": "NONE", "fx_rate": 1, "fx_date": None}
 _NBS = {"fx_source": "NBS", "fx_date": "2026-12-18"}
+_USD = {"surcharge_other": {"USD": {"amount": "3.00", "rate": "100"}}}
+_TND = {"surcharge_other": {"TND": {"amount": "3.00", "rate": None}}}
+#: Cena je zbir delova: 200 i 6 EUR po 100, i 300 dinara za doplatu u drugoj valuti.
+_SUM = {
+    "total_amount": 200,
+    "surcharge_amount": 6,
+    "fx_rate": 100,
+    **_USD,
+    "surcharge_other_rsd": 300,
+    "total_rsd": 20900,
+}
 
 _INVALID: list[tuple[str, str, dict[str, Any]]] = [
     ("departure", "dates", {"end_date": "2097-06-30"}),
@@ -90,6 +101,16 @@ _INVALID: list[tuple[str, str, dict[str, Any]]] = [
     ("departure_price_index", "fx_date", {"fx_date": "2026-12-18"}),
     ("departure_price_index", "fx_none", {**_RSD, "currency": "EUR"}),
     ("departure_price_index", "fx_none", {**_RSD, "fx_rate": 2}),
+    ("departure_price_index", "surcharge_amount", {"surcharge_amount": -1}),
+    ("departure_price_index", "surcharge_other", {"surcharge_other": []}),
+    ("departure_price_index", "surcharge_other_rsd", {"surcharge_other_rsd": -1}),
+    ("departure_price_index", "surcharge_other_rsd", {"surcharge_other_rsd": 300}),
+    ("departure_price_index", "surcharge_other_rsd", {**_TND, "surcharge_other_rsd": 300}),
+    ("departure_price_index", "surcharge_other_rsd", _USD),
+    ("departure_price_index", "surcharges_unknown", _TND),
+    ("departure_price_index", "total_rsd_sum", {**_SUM, "total_rsd": 20000}),
+    ("departure_price_index", "total_rsd_sum", {**_SUM, "total_rsd": 20600}),
+    ("departure_price_index", "total_rsd_sum", {**_SUM, "total_rsd": "20900.01"}),
     ("surcharge", "amount", {"amount": -1}),
     ("surcharge", "amount_currency", {"currency": None}),
     ("surcharge", "kind", {"kind": "MAYBE"}),
@@ -115,7 +136,12 @@ _VALID: list[tuple[str, dict[str, Any]]] = [
     ("price_option", {"original_amount": 1, "min_stay_nights": 1, "min_paying": 1}),
     ("departure_price_index", {}),
     ("departure_price_index", _NBS),
-    ("departure_price_index", _RSD),
+    (
+        "departure_price_index",
+        {**_RSD, "total_amount": 200, "surcharge_amount": 0, "total_rsd": 200},
+    ),
+    ("departure_price_index", _SUM),
+    ("departure_price_index", {**_TND, "surcharges_unknown": True}),
     ("surcharge", {"amount": 0}),
     ("surcharge", {"amount": None, "currency": None, "code": None}),
     ("exchange_rate", {}),

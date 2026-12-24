@@ -19,6 +19,7 @@ from travelcore.surcharges import (
     UnknownReason,
     add_up,
     applied,
+    per_room,
     says_included,
     surcharge_warnings,
 )
@@ -197,8 +198,28 @@ def test_nepoznata_se_ispisuje_a_ostale_se_sabiraju(
 ) -> None:
     unknown = _surcharge(name="Nepoznata", **changes)
     sums = _sum(unknown, _surcharge(name="Poznata", amount=Decimal(2)), nights=nights)
-    assert sums.unknown == (Unknown(unknown, reason),)
+    # Kad nedostaje samo kurs, iznos za ceo sastav je poznat.
+    amount = Decimal(15) if reason is UnknownReason.NO_RATE else None
+    assert sums.unknown == (Unknown(unknown, reason, amount),)
     assert sums.by_currency() == {"EUR": Decimal(6)}
+
+
+def test_doplata_za_jednu_sobu_je_samo_ono_sto_se_placa_po_sobi() -> None:
+    surcharges = applied(
+        [
+            _surcharge(name="Po sobi", unit=_U.PER_UNIT, amount=Decimal(7)),
+            _surcharge(name="Po sobi i noći", unit=_U.PER_UNIT_PER_NIGHT, amount=Decimal(2)),
+            _surcharge(name="U dinarima", unit=_U.PER_UNIT, amount=Decimal(234), currency="RSD"),
+            _surcharge(name="Bez kursa", unit=_U.PER_UNIT, currency="TND"),
+            _surcharge(name="Bez iznosa", unit=_U.PER_UNIT, amount=None, currency=None),
+            _surcharge(name="Po osobi"),
+            _surcharge(name="Po rezervaciji", unit=_U.PER_BOOKING),
+        ],
+        [],
+    )
+    rates = {"EUR": Decimal(117)}
+    assert per_room(surcharges, nights=10, rates=rates, currency="EUR") == Decimal(29)
+    assert per_room(surcharges, nights=10, rates=rates, currency="RSD") == Decimal(29 * 117)
 
 
 def test_nula_noci_ne_smeta_doplati_koja_se_ne_racuna_po_noci() -> None:
