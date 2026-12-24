@@ -64,6 +64,8 @@ class Outcome(Enum):
 class WriteResult:
     offer_id: int
     outcome: Outcome
+    #: Ponuda bez mesta ne izlazi u pretrazi po mestu.
+    has_place: bool
 
 
 def write(offer: OfferIn, source_id: int, agency_id: int) -> WriteResult:
@@ -87,6 +89,9 @@ def write(offer: OfferIn, source_id: int, agency_id: int) -> WriteResult:
 
         upper = _child_age_upper(conn, source_id)
         content_hash = _content_hash(offer, upper)
+        has_place = destination.destination_id is not None or (
+            existing is not None and existing["destination_id"] is not None
+        )
         # Mesto koje je u međuvremenu prepoznato mora da se upiše i kad se ponuda nije menjala.
         place_found = (
             existing is not None
@@ -101,7 +106,7 @@ def write(offer: OfferIn, source_id: int, agency_id: int) -> WriteResult:
             offer_id: int = existing["id"]
             _touch(conn, offer_id, offer)
             _record_history(conn, offer_id)  # termin koji se vratio
-            return WriteResult(offer_id, Outcome.UNCHANGED)
+            return WriteResult(offer_id, Outcome.UNCHANGED, has_place)
 
         offer_id = _upsert_offer(
             conn, offer, source_id, agency_id, destination, accommodation_id, content_hash
@@ -111,7 +116,8 @@ def write(offer: OfferIn, source_id: int, agency_id: int) -> WriteResult:
         _record_history(conn, offer_id)
         rebuild_offer(conn, offer_id)
 
-    return WriteResult(offer_id, Outcome.CREATED if existing is None else Outcome.UPDATED)
+    outcome = Outcome.CREATED if existing is None else Outcome.UPDATED
+    return WriteResult(offer_id, outcome, has_place)
 
 
 def _record_history(conn: psycopg.Connection[db.Row], offer_id: int) -> None:

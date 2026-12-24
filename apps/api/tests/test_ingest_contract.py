@@ -565,3 +565,31 @@ def test_doplata_koja_je_vec_u_ceni_je_upozorenje(client: TestClient) -> None:
             "SELECT stats -> 'batches' -> '0' -> 'warnings' FROM crawl_run WHERE id = %s", (run_id,)
         ).fetchone()
     assert stored == ([warning],)
+
+
+def test_nepoznato_mesto_je_upozorenje_dok_vlasnik_ne_odluci(client: TestClient) -> None:
+    """Bez mesta ponude nema u pretrazi po mestu. Jedan red po mestu, i za nepromenjenu ponudu."""
+    offers = [_full_offer(f"nepoznato-mesto-{n}") for n in range(3)]
+    for offer in offers[:2]:
+        offer.destination_raw = "Izmišljeno Selo"
+    run_id = _start_run(client)
+
+    def send(key: str) -> dict[str, object]:
+        batch = IngestBatch(
+            run_id=run_id, source_slug="soleazur-grcka", offers=offers, batch_key=key
+        )
+        answer: dict[str, object] = client.post(
+            "/internal/ingest/offers", json=batch.model_dump(mode="json"), headers=_auth_headers()
+        ).json()
+        return answer
+
+    first, again = send("0"), send("1")
+    assert (first["created"], again["unchanged"]) == (3, 3)
+    expected = ["nepoznato mesto 'Izmišljeno Selo', ponuda: 2, nema ih u pretrazi po mestu"]
+    assert first["warnings"] == again["warnings"] == expected
+
+    with psycopg.connect(DATABASE_URL or "") as conn:
+        conn.execute(
+            "UPDATE destination_alias SET status = 'REJECTED' WHERE normalized = 'izmisljeno selo'"
+        )
+    assert send("2")["warnings"] == []

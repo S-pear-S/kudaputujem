@@ -18,12 +18,15 @@ jednom. Ishod po ključu stoji u `crawl_run.stats`, upisan zajedno sa brojačima
 from __future__ import annotations
 
 import logging
+from collections import Counter
+from collections.abc import Iterable
 from decimal import ROUND_HALF_UP, Decimal
 
 import psycopg
 from psycopg.types.json import Jsonb
 from travelcore.limits import offer_problems
 from travelcore.models import IngestBatch, IngestResult, OfferIn
+from travelcore.normalize.text import normalize
 from travelcore.surcharges import surcharge_warnings
 
 from .. import db
@@ -102,6 +105,7 @@ def ingest(batch: IngestBatch) -> IngestResult:
     warnings: list[str] = []
     created = updated = unchanged = failed = 0
     completeness_sum = 0.0
+    without_place: Counter[str] = Counter()
 
     for offer in batch.offers:
         completeness_sum += offer.completeness_score()
@@ -129,12 +133,23 @@ def ingest(batch: IngestBatch) -> IngestResult:
             errors.append(f"{offer.external_id}: {exc}")
             log.warning("Odbijena ponuda %s sa izvora %s: %s", offer.external_id, source.slug, exc)
         else:
+            if not result.has_place:
+                without_place[(offer.destination_raw or "").strip()] += 1
             if result.outcome is writer.Outcome.CREATED:
                 created += 1
             elif result.outcome is writer.Outcome.UPDATED:
                 updated += 1
             else:
                 unchanged += 1
+
+    # Jedan red po mestu, ne po ponudi: novo mesto obično ima celu tabelu ponuda.
+    rejected = _rejected_places(source.id, without_place)
+    for name, count in without_place.most_common():
+        if normalize(name) in rejected:
+            continue
+        text = f"nepoznato mesto {name[:80]!r}" if name else "ponuda bez mesta"
+        warnings.append(f"{text}, ponuda: {count}, nema ih u pretrazi po mestu")
+        log.warning("Izvor %s: %s", source.slug, warnings[-1])
 
     outcome = IngestResult(
         received=len(batch.offers),
@@ -184,6 +199,20 @@ def ingest(batch: IngestBatch) -> IngestResult:
     )
 
     return outcome
+
+
+def _rejected_places(source_id: int, names: Iterable[str]) -> set[str]:
+    """Imena koja je vlasnik u pregledu odbio (`travelapi.review`): o njima je već odlučeno."""
+    with db.transaction() as conn:
+        rows = conn.execute(
+            """
+            SELECT normalized FROM destination_alias
+            WHERE status = 'REJECTED' AND (source_id IS NULL OR source_id = %(source_id)s)
+              AND normalized = ANY(%(names)s::text[])
+            """,
+            {"source_id": source_id, "names": [normalize(name) for name in names]},
+        ).fetchall()
+    return {row["normalized"] for row in rows}
 
 
 def _previous_result(
