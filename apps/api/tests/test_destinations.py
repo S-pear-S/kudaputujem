@@ -9,6 +9,7 @@ from typing import Any
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from psycopg.rows import dict_row
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
 pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="nema DATABASE_URL")
@@ -151,6 +152,18 @@ def test_nepotvrdjen_i_tudj_alias_se_ne_gledaju(client: TestClient) -> None:
         )
     for q in ("qqww", "qqwwtudje", "qqwwceka", "qqwwodbijeno"):
         assert _find(client, q) == []
+
+
+def test_predlog_se_ne_prevodi_a_podesavanje_ne_ostaje_na_vezi() -> None:
+    """Prevođenje upita (JIT) je pet puta duže od njega samog, a predlog se traži na svako slovo."""
+    from travelapi.geo.suggest import suggest
+
+    with psycopg.connect(DATABASE_URL or "", row_factory=dict_row) as conn:
+        before = conn.execute("SHOW jit").fetchone()
+        suggest(conn, "ha", date(2097, 1, 1))
+        assert conn.execute("SHOW jit").fetchone() == {"jit": "off"}
+        conn.commit()
+        assert conn.execute("SHOW jit").fetchone() == before
 
 
 def test_najvise_deset(client: TestClient) -> None:

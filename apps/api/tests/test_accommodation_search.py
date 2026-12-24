@@ -410,3 +410,79 @@ def test_mesto_ne_broji_prosle_termine_ni_iskljucen_izvor(client: TestClient) ->
         _execute(switch, on=True, slug=_SECOND)
     _today["value"] = _JULY + timedelta(days=1)
     assert _places(client, "hanioti")["hanioti"] == 0
+
+
+def _elsewhere(client: TestClient, place: str) -> None:
+    accommodation = AccommodationIn(name=f"Hotel {place}")
+    _ingest(client, f"Ponuda {place}", accommodation, destination_raw=place)
+    assert _execute(
+        "SELECT 1 FROM offer WHERE destination_raw = %(p)s AND destination_id IS NOT NULL", p=place
+    )
+
+
+def test_medju_jednakim_pogocima_prva_su_mesta_sa_ponudama(client: TestClient) -> None:
+    before = list(_places(client, "ha"))
+    assert before[0] == "hajduszoboslo"
+    _ingest(client, "Prva")
+    after = _places(client, "ha")
+    # Halkidiki ima ponudu preko Haniotija. Redosled ostalih je nepromenjen i sva se i dalje vide.
+    first = ["halkidiki", "hanioti"]
+    assert list(after) == first + [slug for slug in before if slug not in first]
+    assert [slug for slug, offers in after.items() if offers] == first
+
+
+def test_mesto_sa_isteklim_ponudama_ne_ide_ispred(client: TestClient) -> None:
+    before = list(_places(client, "ha"))
+    _ingest(client, "Prva")
+    _today["value"] = _JULY + timedelta(days=1)
+    assert list(_places(client, "ha")) == before
+
+
+def test_tacno_ime_bez_ponuda_je_ispred_mesta_sa_ponudama(client: TestClient) -> None:
+    _elsewhere(client, "Barselona")
+    places = _places(client, "bar")
+    assert list(places)[:2] == ["bar", "barselona"]
+    assert (places["bar"], places["barselona"]) == (0, 1)
+
+
+def test_pocetak_imena_bez_ponuda_je_ispred_druge_reci_sa_ponudama(client: TestClient) -> None:
+    _elsewhere(client, "Ras el Hajma")
+    places = list(_places(client, "ha"))
+    assert places.index("hanioti") < places.index("ras-el-hajma") < places.index("mora-halom")
+
+
+def test_deset_mesta_bez_ponuda_ne_istiskuje_mesto_sa_ponudama(client: TestClient) -> None:
+    """Na "b" imena više od deset mesta počinju tim slovom, a Vrnjačkoj Banji tek druga reč."""
+    before = _places(client, "b")
+    assert len(before) == 10
+    assert not before.keys() & {"budva", "vrnjacka-banja"}
+    _elsewhere(client, "Budva")
+    _elsewhere(client, "Vrnjačka Banja")
+    after = _places(client, "b")
+    assert len(after) == 10
+    assert next(iter(after)) == "budva"
+    assert list(after)[-1] == "vrnjacka-banja"  # i dalje slabiji pogodak, ali se vidi
+
+
+def test_deset_mesta_sa_ponudama_ne_istiskuje_tacno_ime(client: TestClient) -> None:
+    alias = "SELECT id, 'b', 'b', 'CONFIRMED' FROM destination WHERE slug = 'mora-halom'"
+    try:
+        _execute(
+            f"INSERT INTO destination_alias (destination_id, raw_name, normalized, status) {alias}"
+        )
+        others = ["Budva", "Bečići", "Bansko", "Berlin", "Barselona", "Bugarska", "Bali", "Beč"]
+        for place in [*others, "Bangkok", "Beograd"]:
+            _elsewhere(client, place)
+        places = _places(client, "b")
+        assert len(places) == 10
+        assert next(iter(places.items())) == ("mora-halom", 0)
+        assert all(offers for slug, offers in places.items() if slug != "mora-halom")
+    finally:
+        _execute("DELETE FROM destination_alias WHERE normalized = 'b'")
+
+
+def test_slicna_imena_sa_ponudama_su_ispred_slicnih_bez_njih(client: TestClient) -> None:
+    assert list(_places(client, "banja luke")) == ["banja-luka", "lukovska-banja"]
+    _elsewhere(client, "Lukovska Banja")
+    assert _places(client, "banja luke") == {"lukovska-banja": 1, "banja-luka": 0}
+    assert list(_places(client, "banja luke")) == ["lukovska-banja", "banja-luka"]

@@ -56,8 +56,26 @@ MATCH_RANK = """
          ELSE 3 END
 """
 
+#: Ponude sa bar jednim budućim terminom baš u mestu `t.id`, bez podređenih. Upit ga računa za
+#: svako mesto posebno: spojen sa svim mestima odjednom, Postgres prolazi sve ponude redom.
+_OFFERS_AT = f"""
+    FROM offer o
+    JOIN source s ON s.id = o.source_id
+    JOIN agency a ON a.id = o.agency_id
+    WHERE o.destination_id = t.id
+      AND o.is_active AND o.product_kind <> 'TRANSPORT'
+      AND EXISTS (
+          SELECT 1 FROM departure d
+          WHERE d.offer_id = o.id AND d.start_date >= %(today)s AND {VISIBLE}
+      )
+"""
+
+# Među jednako dobrim pogocima prvo idu mesta sa ponudama, a mesto bez ponuda se i dalje vidi.
+# Mesta se biraju drugačije nego što se ređaju: početak imena je bolji pogodak od početka druge
+# reči, ali deset mesta bez ponuda zbog toga ne sme da istisne mesto sa ponudama. Tačno ime
+# ostaje u svakom slučaju.
 _SUGGEST = f"""
-    WITH name AS (
+    WITH RECURSIVE name AS (
         SELECT id AS destination_id, norm_text(name_sr) AS name, FALSE AS is_alias
         FROM destination
         UNION ALL
@@ -74,52 +92,58 @@ _SUGGEST = f"""
         FROM match
         WHERE rank < 3 OR score >= %(min_similarity)s::real
         ORDER BY destination_id, rank, score DESC, is_alias
-    )
-    SELECT found.*, active.offers AS active_offers
-    FROM (
-        SELECT d.id, d.name_sr, d.slug, d.kind, p.name_sr AS parent_name, p.slug AS parent_slug,
-               b.rank = 3 AS similar,
+    ),
+    -- Mesto `root` i sva podređena.
+    subtree AS (
+        SELECT destination_id AS root, destination_id AS id FROM best
+        UNION
+        SELECT t.root, child.id FROM destination child JOIN subtree t ON child.parent_id = t.id
+    ),
+    with_offers AS (
+        SELECT DISTINCT t.root FROM subtree t
+        WHERE (SELECT TRUE {_OFFERS_AT} LIMIT 1)
+    ),
+    ranked AS (
+        SELECT place.*, b.rank, w.root IS NOT NULL AS any_offer,
                row_number() OVER (
-                   ORDER BY b.rank, CASE WHEN b.rank = 3 THEN b.score END DESC, b.is_alias,
-                            d.popularity DESC, norm_text(d.name_sr), d.id
+                   ORDER BY b.rank, w.root IS NULL,
+                            CASE WHEN b.rank = 3 THEN b.score END DESC, b.is_alias,
+                            place.popularity DESC, norm_text(place.name_sr), place.id
                ) AS position
         FROM best b
-        JOIN destination d ON d.id = b.destination_id AND d.is_active
-        LEFT JOIN destination p ON p.id = d.parent_id
-        ORDER BY position
+        JOIN destination place ON place.id = b.destination_id AND place.is_active
+        LEFT JOIN with_offers w ON w.root = place.id
+    ),
+    place AS (
+        SELECT * FROM ranked
+        ORDER BY rank = 0 DESC, any_offer DESC, position
         LIMIT %(limit)s
-    ) found
-    -- Broji se samo za najviše deset predloga, posle izbora.
-    CROSS JOIN LATERAL (
-        WITH RECURSIVE subtree AS (
-            SELECT found.id AS id
-            UNION
-            SELECT child.id FROM destination child JOIN subtree t ON child.parent_id = t.id
-        )
-        SELECT count(*) AS offers
-        FROM offer o
-        JOIN source s ON s.id = o.source_id
-        JOIN agency a ON a.id = o.agency_id
-        WHERE o.destination_id IN (SELECT id FROM subtree)
-          AND o.is_active AND o.product_kind <> 'TRANSPORT'
-          AND EXISTS (
-              SELECT 1 FROM departure d
-              WHERE d.offer_id = o.id AND d.start_date >= %(today)s AND {VISIBLE}
-          )
-    ) active
-    ORDER BY found.position
+    )
+    SELECT place.name_sr, place.slug, place.kind,
+           p.name_sr AS parent_name, p.slug AS parent_slug, place.rank = 3 AS similar,
+           -- Broji se samo za izabrana mesta.
+           CASE WHEN place.any_offer THEN (
+               SELECT sum((SELECT count(*) {_OFFERS_AT})) FROM subtree t WHERE t.root = place.id
+           ) ELSE 0 END AS active_offers
+    FROM place
+    LEFT JOIN destination p ON p.id = place.parent_id
+    ORDER BY place.position
 """
 
 
 def suggest(conn: psycopg.Connection[db.Row], q: str, today: date) -> list[DestinationSuggestion]:
     """Destinacije po našem ili stranom imenu.
 
-    Prvo tačno ime, pa početak imena, pa početak bilo koje reči, i tek onda slična imena.
+    Prvo tačno ime, pa početak imena, pa početak bilo koje reči, i tek onda slična imena. Unutar
+    svake od tih grupa prva su mesta sa ponudama.
     """
     # Posle normalizacije ostaju samo slova, cifre i razmak, pa `%` i `_` ne stižu do LIKE.
     normalized = normalize(q)
     if not normalized:
         return []
+    # Postgres broj podređenih mesta precenjuje i zato upit prevodi (JIT) oko 100 ms, a sam posao
+    # je oko 20 ms. Važi samo u ovoj transakciji.
+    conn.execute("SET LOCAL jit = off")
     rows = conn.execute(
         _SUGGEST,
         {
