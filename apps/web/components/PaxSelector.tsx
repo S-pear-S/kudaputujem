@@ -68,7 +68,7 @@ function Counter({
 }
 
 function summary({ adults, children, rooms }: Party): string {
-  const parts = [adults === 1 ? '1 odrasli' : `${adults} odraslih`];
+  const parts = [`${adults} ${plural(adults, 'odrasli', 'odrasla', 'odraslih')}`];
   if (children > 0) parts.push(`${children} ${plural(children, 'dete', 'deteta', 'dece')}`);
   if (rooms !== null) parts.push(`${rooms} ${plural(rooms, 'soba', 'sobe', 'soba')}`);
   return parts.join(', ');

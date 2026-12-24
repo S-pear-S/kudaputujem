@@ -47,7 +47,7 @@ describe('forma', () => {
     expect(screen.queryByText(/uzrast/i)).toBeNull();
     expect(screen.queryByText(/beb/i)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Potvrdi' }));
-    expect(pax().textContent).toBe('2 odraslih, 1 dete');
+    expect(pax().textContent).toBe('2 odrasla, 1 dete');
     await userEvent.click(pax());
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Broj soba' }), '1');
     await submit();
@@ -87,7 +87,7 @@ describe('forma', () => {
         defaults={{ adults: '3', childAges: ['5', 'x'] as unknown as string, rooms: '2' }}
       />,
     );
-    expect(pax().textContent).toBe('3 odraslih, 2 deteta, 2 sobe');
+    expect(pax().textContent).toBe('3 odrasla, 2 deteta, 2 sobe');
     await submit();
     const sent = pushed();
     expect(sent.get('children')).toBe('2');
@@ -154,7 +154,7 @@ describe('detalji ponude', () => {
     expect(sent.has('childAges')).toBe(false);
     expect(sent.get('rooms')).toBe('1');
     const term = document.getElementById('termin-10') as HTMLElement;
-    expect(term.textContent).toContain('Procena za 2 odraslih i 1 dete');
+    expect(term.textContent).toContain('Procena za 2 odrasla i 1 dete');
     expect(term.textContent).toContain('Dete računato po ceni za odraslog');
     expect(term.textContent).toContain('Cena za decu računata kao za dete od 11 godina');
     expect(term.textContent).not.toContain('dan povratka');
@@ -193,7 +193,7 @@ describe('poređenje', () => {
     expect(sent.get('children')).toBe('1');
     expect(sent.has('childAges')).toBe(false);
     expect(sent.get('rooms')).toBe('1');
-    expect(screen.getByText(/Procena za 2 odraslih i 1 dete, bez doplata/)).toBeTruthy();
+    expect(screen.getByText(/Procena za 2 odrasla i 1 dete, bez doplata/)).toBeTruthy();
     const price = within(screen.getByRole('row', { name: /^Ukupna cena/ })).getAllByRole('cell');
     expect(price[0].textContent).toContain('Dete računato po ceni za odraslog');
     expect(price[0].textContent).toContain('Cena za decu računata kao za dete od 11 godina');

@@ -141,7 +141,7 @@ export function relativeTime(iso: string): string {
   if (hours < 1) return 'pre manje od sata';
   if (hours < 24) return `pre ${hours}h`;
   const days = Math.floor(hours / 24);
-  return `pre ${days} dan${days === 1 ? '' : 'a'}`;
+  return `pre ${days} ${plural(days, 'dan', 'dana', 'dana')}`;
 }
 
 /** Naša stranica detalja. Ponudu određuje broj, ime je za čitanje. Termin ide kao

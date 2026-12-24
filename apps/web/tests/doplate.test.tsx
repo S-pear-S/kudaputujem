@@ -98,7 +98,7 @@ describe.each([
     render(await PorediPage({ searchParams: Promise.resolve({ ids: '1-10' }) }));
     expect([count(WITHOUT), count(WITH)]).toEqual([no, yes]);
     expect(text()).toContain(
-      `Procena za 2 odraslih, ${
+      `Procena za 2 odrasla, ${
         surchargesInPrices ? 'sa obaveznim doplatama koje agencija navodi' : 'bez doplata'
       }. Konačnu cenu`,
     );

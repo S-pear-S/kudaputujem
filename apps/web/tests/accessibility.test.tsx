@@ -19,7 +19,7 @@ describe('forma', () => {
     const named = (role: string, name: string) => expect(screen.getByRole(role, { name })).toBeTruthy();
     named('combobox', 'Destinacija ili smeštaj');
     named('combobox', 'Prevoz');
-    named('button', 'Putnici 2 odraslih');
+    named('button', 'Putnici 2 odrasla');
     expect(screen.getByLabelText('Od datuma polaska').getAttribute('type')).toBe('date');
     expect(screen.getByLabelText('Do datuma polaska').getAttribute('type')).toBe('date');
   });

@@ -283,7 +283,7 @@ describe('strana poređenja', () => {
     await open('/poredi?ids=1-10&adults=99', [compared()]);
     // API tada uzima podrazumevana dva odrasla, isto što piše i iznad tabele.
     expect(sent().searchParams.get('adults')).toBeNull();
-    expect(screen.getByText(/Procena za 2 odraslih,/)).toBeTruthy();
+    expect(screen.getByText(/Procena za 2 odrasla,/)).toBeTruthy();
   });
 
   it('kad solver nije stigao sve termine, strana to kaže', async () => {

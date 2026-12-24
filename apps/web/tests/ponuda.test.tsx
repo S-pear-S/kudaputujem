@@ -50,7 +50,7 @@ describe('aktivna ponuda', () => {
     expect(screen.getByText(/Ažurirano pre manje od sata/)).toBeTruthy();
     expect(term().textContent).toContain('10 noćenja');
     expect(term().textContent).toContain('Autobus, polazak: Niš');
-    expect(term().textContent).toContain('Procena za 2 odraslih');
+    expect(term().textContent).toContain('Procena za 2 odrasla');
     expect(screen.queryByText(/Istekla|Popunjena|oslednja cena/)).toBeNull();
   });
 

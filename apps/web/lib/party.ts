@@ -71,9 +71,9 @@ export function partySearch({ adults, children, rooms }: Party): [string, string
   ];
 }
 
-/** "2 odraslih i 1 dete", u obliku posle "za". */
+/** "2 odrasla i 1 dete", u obliku posle "za". */
 export function partyText(adults: number, children: number): string {
-  const grown = `${adults} ${adults === 1 ? 'odraslog' : 'odraslih'}`;
+  const grown = `${adults} ${plural(adults, 'odraslog', 'odrasla', 'odraslih')}`;
   return children > 0 ? `${grown} i ${children} ${plural(children, 'dete', 'deteta', 'dece')}` : grown;
 }
 
