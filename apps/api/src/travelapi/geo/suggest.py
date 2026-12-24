@@ -73,7 +73,8 @@ _OFFERS_AT = f"""
 # Među jednako dobrim pogocima prvo idu mesta sa ponudama, a mesto bez ponuda se i dalje vidi.
 # Mesta se biraju drugačije nego što se ređaju: početak imena je bolji pogodak od početka druge
 # reči, ali deset mesta bez ponuda zbog toga ne sme da istisne mesto sa ponudama. Tačno ime
-# ostaje u svakom slučaju.
+# ostaje u svakom slučaju. Kod sličnih imena (rang 3) sličnost je važnija od ponuda, i u redosledu
+# i u izboru: ko pogrešno otkuca ime traži najsličnije mesto, a ne slično koje ima ponude.
 _SUGGEST = f"""
     WITH RECURSIVE name AS (
         SELECT id AS destination_id, norm_text(name_sr) AS name, FALSE AS is_alias
@@ -106,8 +107,8 @@ _SUGGEST = f"""
     ranked AS (
         SELECT place.*, b.rank, w.root IS NOT NULL AS any_offer,
                row_number() OVER (
-                   ORDER BY b.rank, w.root IS NULL,
-                            CASE WHEN b.rank = 3 THEN b.score END DESC, b.is_alias,
+                   ORDER BY b.rank, CASE WHEN b.rank = 3 THEN b.score END DESC,
+                            w.root IS NULL, b.is_alias,
                             place.popularity DESC, norm_text(place.name_sr), place.id
                ) AS position
         FROM best b
@@ -116,7 +117,7 @@ _SUGGEST = f"""
     ),
     place AS (
         SELECT * FROM ranked
-        ORDER BY rank = 0 DESC, any_offer DESC, position
+        ORDER BY rank = 0 DESC, any_offer AND rank < 3 DESC, position
         LIMIT %(limit)s
     )
     SELECT place.name_sr, place.slug, place.kind,
@@ -135,7 +136,7 @@ def suggest(conn: psycopg.Connection[db.Row], q: str, today: date) -> list[Desti
     """Destinacije po našem ili stranom imenu.
 
     Prvo tačno ime, pa početak imena, pa početak bilo koje reči, i tek onda slična imena. Unutar
-    svake od tih grupa prva su mesta sa ponudama.
+    prve tri grupe prva su mesta sa ponudama, a slična imena idu po sličnosti.
     """
     # Posle normalizacije ostaju samo slova, cifre i razmak, pa `%` i `_` ne stižu do LIKE.
     normalized = normalize(q)

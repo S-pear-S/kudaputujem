@@ -481,8 +481,37 @@ def test_deset_mesta_sa_ponudama_ne_istiskuje_tacno_ime(client: TestClient) -> N
         _execute("DELETE FROM destination_alias WHERE normalized = 'b'")
 
 
-def test_slicna_imena_sa_ponudama_su_ispred_slicnih_bez_njih(client: TestClient) -> None:
-    assert list(_places(client, "banja luke")) == ["banja-luka", "lukovska-banja"]
+def test_kod_slicnih_imena_slicnost_je_vaznija_od_ponuda(client: TestClient) -> None:
+    """Pogrešno otkucana Banja Luka je prva i kad ponude ima samo Lukovska Banja."""
     _elsewhere(client, "Lukovska Banja")
-    assert _places(client, "banja luke") == {"lukovska-banja": 1, "banja-luka": 0}
-    assert list(_places(client, "banja luke")) == ["lukovska-banja", "banja-luka"]
+    assert list(_places(client, "banja luke").items()) == [("banja-luka", 0), ("lukovska-banja", 1)]
+
+
+def test_deset_slicnih_sa_ponudama_ne_istiskuje_najslicnije(client: TestClient) -> None:
+    others = ["Budva", "Bečići", "Bansko", "Berlin", "Barselona", "Bugarska", "Bali", "Beč"]
+    others += ["Bangkok", "Beograd"]
+    try:
+        # Deset manje sličnih imena, sva sa ponudama; najsličnije ima samo mesto bez ponuda.
+        for name, letter in zip(others, "abcdefghij", strict=True):
+            _alias(name, f"qzwxcvb{letter}")
+        _alias("Mora Halom", "qzwxcvbnm")
+        for place in others:
+            _elsewhere(client, place)
+        places = list(_places(client, "qzwxcvbnk").items())
+        assert len(places) == 10
+        assert places[0] == ("mora-halom", 0)
+        assert all(offers for _, offers in places[1:])
+    finally:
+        _execute("DELETE FROM destination_alias WHERE normalized LIKE 'qzwx%%'")
+
+
+def _alias(name: str, alias: str) -> None:
+    assert _execute(
+        """
+        INSERT INTO destination_alias (destination_id, raw_name, normalized, status)
+        SELECT id, %(alias)s || id, %(alias)s, 'CONFIRMED' FROM destination WHERE name_sr = %(name)s
+        RETURNING id
+        """,
+        name=name,
+        alias=alias,
+    ), name
