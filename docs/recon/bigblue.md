@@ -112,8 +112,8 @@ NAPOMENA O POREKLU: ovaj isecak NIJE sa bigblue.rs HTML-a (tamo cena nema bez JS
 ## Prepreke
 
 - Cene NE postoje u HTML-u. Bez headless browsera (Playwright) adapter ce tiho vracati 0 cena — klasican tihi kvar. HTTP-only pristup sa httpx je ISKLJUCEN za cene.
-- robots.txt eksplicitno zabranjuje /*.asmx i /*.ashx, a to je upravo XHR/JSON sloj iz kog cene dolaze. Direktno gadjanje tog API-ja krsi robots. WebFetch mi je bas zbog toga odbio .asmx URL. Preporuka: renderovati javne HTML strane headless browserom (one su 'Allow'), a NE pozivati .asmx direktno — ili traziti pismenu dozvolu agencije.
-- Nisam uspeo da uhvatim stvarni XHR endpoint ni payload: egress proxy u ovom okruzenju vraca 403 na CONNECT za bigblue.rs (curl nemoguc), WebFetch strip-uje <script> tagove pa nisam video JS bundle, a claude-in-chrome zahteva interaktivan izbor browsera koji ovde nije dostupan. Ime endpointa i oblik JSON-a su NEPOZNATI.
+- robots.txt eksplicitno zabranjuje /*.asmx i /*.ashx, a to je upravo XHR/JSON sloj iz kog cene dolaze. Direktno gadjanje tog API-ja krsi robots. citac strana mi je bas zbog toga odbio .asmx URL. Preporuka: renderovati javne HTML strane headless browserom (one su 'Allow'), a NE pozivati .asmx direktno — ili traziti pismenu dozvolu agencije.
+- Nisam uspeo da uhvatim stvarni XHR endpoint ni payload: egress proxy u ovom okruzenju vraca 403 na CONNECT za bigblue.rs (curl nemoguc), citac strana strip-uje <script> tagove pa nisam video JS bundle, a veza sa pregledacem zahteva interaktivan izbor browsera koji ovde nije dostupan. Ime endpointa i oblik JSON-a su NEPOZNATI.
 - Sitemap iz robots.txt (b2c.bigblue.rs) je mrtav (404). Radni https://bigblue.rs/sitemap.xml sadrzi samo CMS/destinacijske strane — NIJEDAN /sr/hotel/ URL. Znaci ne postoji sitemap za otkrivanje hotela; listu hotela treba graditi obilaskom /sr/location/ i /sr/packages/ strana posle renderovanja.
 - /sr/search-router/ vraca 500 na moje parametre — tacan potpis parametara nije utvrdjen.
 - Doplate (boravisna taksa, osiguranje) nisam potvrdio kao zasebne stavke. Na strani detalja video sam samo otkazne skale ({{condition.price.percent}}, 'Nije podležno refundaciji') i opsti tekst da se dodatno placaju masaza, lekar, frizer, vodeni sportovi, pranje vesa. Da li se taksa/osiguranje prikazuju tek u koraku rezervacije — NEPROVERENO.
@@ -146,6 +146,6 @@ ZASTO confidence=srednja: platforma, rendering, URL sabloni i robots su dohvacen
 - https://bigblue.rs/sr/hotel/amerika/majami/1-south-beach/ (dohvacen — strana detalja)
 - https://bigblue.rs/sr/hotel/rotator/solun/ (dohvacen)
 - https://bigblue.rs/sr/search-router/?SearchType=2&CheckIn=2026-09-01&Night=7&R1Adult=2 (HTTP 500 — ruta postoji, parametri pogresni)
-- https://bigblue.rs/Services/ProductService.asmx (WebFetch ODBIO: ROBOTS_DISALLOWED — potvrdjuje da robots blokira .asmx sloj)
+- https://bigblue.rs/Services/ProductService.asmx (citac strana ODBIO: ROBOTS_DISALLOWED — potvrdjuje da robots blokira .asmx sloj)
 - https://travelingo.rs/.../KLEOPATRA-LIFE-HOTEL-...pdf (dohvacen — engine-generisani 'Cena detaljno' PDF, izvor price_table_example)
-- WebSearch + firecrawl_search: site:bigblue.rs upiti, potvrda kontiki.rs i filiptravel.rs identicne /sr/hotel/ strukture, online.bigblue.rs = 'Login | TourVisio B2B'
+- pretraga weba: site:bigblue.rs upiti, potvrda kontiki.rs i filiptravel.rs identicne /sr/hotel/ strukture, online.bigblue.rs = 'Login | TourVisio B2B'

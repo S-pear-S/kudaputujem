@@ -8,14 +8,14 @@ izvora u [STRATEGIJA-IZVORA.md](STRATEGIJA-IZVORA.md), a ovde je samo redosled i
 
 | # | Korak | Ko | Sta moze da se zaboravi | Sta to hvata |
 |---|---|---|---|---|
-| 1 | `travelscrape recon <slug> <adresa>`, pa `travelscrape snapshot <strana> -o <fajl>` u `tests/fixtures/<slug>/` | Claude | pravilo uzrasta deteta u izvestaju | odeljak u sablonu; da li je popunjen ne proverava nista |
+| 1 | `travelscrape recon <slug> <adresa>`, pa `travelscrape snapshot <strana> -o <fajl>` u `tests/fixtures/<slug>/` | izvrsilac | pravilo uzrasta deteta u izvestaju | odeljak u sablonu; da li je popunjen ne proverava nista |
 | 2 | Uslovi koriscenja i `robots.txt` procitani, verdikt sa datumom | vlasnik | verdikt ili datum | CHECK `ck_source_enabled_requires_permission` |
-| 3 | Adapter u `adapters/`, uvoz u `adapters/__init__.py`; `travelscrape check` (dole) dok nema problema | Claude | uvoz | krug stane: "nije registrovan" |
+| 3 | Adapter u `adapters/`, uvoz u `adapters/__init__.py`; `travelscrape check` (dole) dok nema problema | izvrsilac | uvoz | krug stane: "nije registrovan" |
 | | | | brojanje celija (`core/cells.py`) | `test_izgubljena_cena_se_broji` i `check` |
 | | | | tabela, kolona ili doplata koju adapter ne vidi | `check`, deo "Za pogled"; cita covek |
-| 4 | Slucaj u `test_adapter_conformance.py`: strane i jedna pokvarena celija | Claude | slucaj | `test_svaki_adapter_ima_slucaj` |
-| 5 | Nova mesta u `apps/api/data/geo.yaml`, pa `gen_geo_seed.py` za migraciju | Claude | mesto | `check`; posle upisa upozorenje u dnevnom krugu |
-| 6 | Migracija sa redovima `agency` i `source` (kao V3 i V7) | Claude, pokrece vlasnik | ceo red, ili `slug` nije isti kao u adapteru | krug stane: `source_not_found` |
+| 4 | Slucaj u `test_adapter_conformance.py`: strane i jedna pokvarena celija | izvrsilac | slucaj | `test_svaki_adapter_ima_slucaj` |
+| 5 | Nova mesta u `apps/api/data/geo.yaml`, pa `gen_geo_seed.py` za migraciju | izvrsilac | mesto | `check`; posle upisa upozorenje u dnevnom krugu |
+| 6 | Migracija sa redovima `agency` i `source` (kao V3 i V7) | izvrsilac, pokrece vlasnik | ceo red, ili `slug` nije isti kao u adapteru | krug stane: `source_not_found` |
 | | | | pogresan `base_url`, ili `link_domains` | sve ponude odbijene, krug SUSPECT, uzbuna |
 | | | | `expected_min_items`: oko polovine ponuda sa probnog kruga | nista; prazno znaci da je dovoljna jedna ponuda |
 | | | | pravilo za uzrast: `child_age_verdict` i `child_age_checked_at`, uz `STATED` i `child_age_upper`, `child_age_on` | podsetnik u stanju izvora i u `review`; izvor radi i bez toga. Kad sajt ne navodi, upisuje se `NOT_STATED` |

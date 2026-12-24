@@ -80,7 +80,7 @@ _nije utvrđeno u ovom reconu_
 
 ## Proverene stranice
 
-- firecrawl_search site:felixtravel.rs
+- pretraga weba site:felixtravel.rs
 - https://felixtravel.rs/robots.txt
 - https://www.felixtravel.rs/letovanje-grcka.html
 - https://www.felixtravel.rs/letovanje-grcka-halkidiki.html

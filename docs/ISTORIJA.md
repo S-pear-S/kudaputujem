@@ -167,8 +167,7 @@ gore.
   vrednost uz upozorenje, `None` ostaje `None`, i ne koristi se za telo zahteva (nalaz R4).
 * Pre izvestaja o testovima proveri verziju Pythona; navedi koji su testovi preskoceni i zasto.
 * robots.txt koji vraca 4xx znaci dozvoljeno po RFC 9309 (zato ALLOW_NO_ROBOTS).
-* Ime ClaudeBot u `docs/recon/` je dozvoljeno: to je podatak iz tudjeg robots.txt, ne trag alata.
-* Projekat koristi CLAUDE.md, ne AGENTS.md.
+* Imena robota u `docs/recon/` i `docs/SOURCES.md` su podatak iz tudjeg robots.txt i ne menjaju se.
 * Folder montiran sa druge masine prikazuje laznu izmenu moda na oko 190 fajlova;
   na Windows-u je zato `git config core.fileMode false`, inace i hookovi sa modom 100755 stoje
   kao izmenjeni. Izvrsni bit se menja sa `git update-index --chmod=+x`.

@@ -69,7 +69,7 @@ _nije utvrđeno u ovom reconu_
 ## Prepreke
 
 - Nije pronadjen konkretan URL pojedinacne hotelske detalj-stranice (budzet potrosen)
-- Cene vidjene samo u search snippet-ima (npr Hotel Hydra Beach Resort), ne u punom WebFetch sadrzaju - moguce JS/AJAX ucitavanje
+- Cene vidjene samo u search snippet-ima (npr Hotel Hydra Beach Resort), ne u punom sadrzaju iz citaca strana - moguce JS/AJAX ucitavanje
 
 ## Napomene
 
@@ -77,7 +77,7 @@ _nije utvrđeno u ovom reconu_
 
 ## Proverene stranice
 
-- firecrawl_search site:travelland.rs
-- WebFetch robots.txt
-- WebFetch /destinacije/grcka/letovanje/
-- WebFetch /destinacije/grcka/letovanje/hoteli/halkidiki/
+- pretraga weba site:travelland.rs
+- citac strana robots.txt
+- citac strana /destinacije/grcka/letovanje/
+- citac strana /destinacije/grcka/letovanje/hoteli/halkidiki/

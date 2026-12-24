@@ -67,7 +67,7 @@ Nije primecena. Ni homepage ni /promocije-first-last-minute/ nemaju paginaciju n
 
 ## Gde su podaci
 
-VAZNO: nisam video nijedan CSS selektor niti ijedno name= atribut forme, jer je egress politika blokirala direktan curl (403 na CONNECT), a WebFetch vraca konvertovan markdown u kome se atributi gube. Zato dajem samo opisne lokacije, bez izmisljenih selektora.
+VAZNO: nisam video nijedan CSS selektor niti ijedno name= atribut forme, jer je egress politika blokirala direktan curl (403 na CONNECT), a citac strana vraca konvertovan markdown u kome se atributi gube. Zato dajem samo opisne lokacije, bez izmisljenih selektora.
 
 1) Kartice ponuda (homepage, /promocije-first-last-minute/): svaka kartica nosi naziv hotela, destinaciju velikim slovima, opcioni bedz popusta ('Popust 20%'), istaknutu cenu oblika 'od 757.50 EUR' odnosno 'OD 902 EUR', opcione tagove tipa 'Porodicni Hoteli', 'Hotel gradskog tipa', 'Idealan za mlade', 'Samo odrasli', 'Medeni mesec', link 'Detaljnije' na /putovanje/<slug>/. Na promocijama uz karticu ide i termin: doslovno '19/08/2026    7 noci-8 dana' i '22/08/2026    11 noci-12 dana'.
 
@@ -97,14 +97,14 @@ VAZNO: nisam video nijedan CSS selektor niti ijedno name= atribut forme, jer je 
 - Sitemap NE sadrzi nijedan /putovanje/ URL. Dohvatio sam ga i proverio: sve stavke su iskljucivo /destinacija/<slug>/, oko 728 unosa, svaki oblika <url><loc>...</loc><changefreq>daily</changefreq><priority>0.9</priority></url>, bez <lastmod> i bez sitemap indeksa. Znaci discover() se NE moze osloniti na sitemap za ponude.
 - Stranica rezultata /pretraga-aranzmana/ nije dohvatljiva iz ovog okruzenja: bez parametara vraca HTTP 500, a sa punim setom parametara nas fetch proxy vraca 403. Zato NISAM video ni markup rezultata, ni XHR endpoint, ni format cene u rezultatima. To je najveca rupa u reconu i mora se zatvoriti pregledom DevTools Network na pravom browseru.
 - Ne postoji tabela cena po rasporedu sobe (1/2, 1/2+1, 1/4, A2/4) nigde na sajtu. Cena se dobija samo parametrizovanom pretragom po popunjenosti, kao jedna ukupna cena aranzmana. Da bismo popunili nas model 'cene po rasporedu sobe', moramo izvrsiti N upita po ponudi (termin x popunjenost), sto je kombinatorno skupo i mora se ograniciti na tipicne rasporede.
-- Nisam mogao da procitam sirovi HTML (curl blokiran egress politikom, WebFetch daje markdown), pa nemam nijedan CSS selektor ni name= atribut forme. Sve selektore treba izvuci tek nad sacuvanim HTML fixture fajlom.
+- Nisam mogao da procitam sirovi HTML (curl blokiran egress politikom, citac strana daje markdown), pa nemam nijedan CSS selektor ni name= atribut forme. Sve selektore treba izvuci tek nad sacuvanim HTML fixture fajlom.
 - Parametri iz hipoteze packagecountryid, packagecityid, packagedeparture, packageduration NISU POTVRDJENI. Vise o tome u notes - ne graditi kod na njima.
 
 ## Napomene
 
 OPOVRGAVAM DEO HIPOTEZE O PARAMETRIMA. Hipoteza je navodila packagecountryid, packagecityid, packagedeparture, packageduration. Nisam nasao nijedan dokaz za njih. Sta se desilo, transparentno: u prvom upitu nad homepage-om sam u promptu naveo bas ta cetiri imena kao primer, i ekstraktor mi ih je vratio nazad kao da ih je video, uz izmisljen primer URL-a 'pretraga-aranzmana/?packagecountryid=1749&packagecityid=2382...'. Kada sam taj URL stvarno dohvatio, vratio je HTTP 500. Kada sam zatim postavio isto pitanje NEVODJENO nad /destinacija/egipat/, model je posteno odgovorio 'SAMO LABELE VIDLJIVE' i dao samo srpske labele (Zemlja, Destinacija, Polazak iz, Polazak, Trajanje aranzmana, Putnici), jer se name= atributi gube u markdown konverziji. Pretraga weba za 'packagecountryid' / 'packagecityid' / 'packagedeparture' nije vratila nijedan pogodak nigde na internetu. Zakljucak: ta cetiri imena tretirati kao NEPOTVRDJENA i verovatno netacna.
 
-Sta jeste potvrdjeno: imena parametara u polju query_params poticu iz dva STVARNA URL-a koje je Google indeksirao (naslovi 'Pretraga aranzmana - 1 A Travel turisticka agencija' i 'Pretraga Aranzmana | Letovanje 2026 |'), dakle nezavisno od WebFetch konverzije. Ta dva URL-a se medjusobno slazu u svih 13 imena, i adlcount/chdcount/chdage1-4 se poklapaju i sa labelama forme koje sam video. Ipak, oba indeksirana URL-a nose datume iz 2024, pa postoji mogucnost da je sema u medjuvremenu menjana - proveriti pre pisanja koda.
+Sta jeste potvrdjeno: imena parametara u polju query_params poticu iz dva STVARNA URL-a koje je Google indeksirao (naslovi 'Pretraga aranzmana - 1 A Travel turisticka agencija' i 'Pretraga Aranzmana | Letovanje 2026 |'), dakle nezavisno od citac strana konverzije. Ta dva URL-a se medjusobno slazu u svih 13 imena, i adlcount/chdcount/chdage1-4 se poklapaju i sa labelama forme koje sam video. Ipak, oba indeksirana URL-a nose datume iz 2024, pa postoji mogucnost da je sema u medjuvremenu menjana - proveriti pre pisanja koda.
 
 DOPLATE - doslovni citati sa stranica detalja, ovo je najvredniji deo za surcharges model:
 - /putovanje/hotel-torre-normanna/: 'Obaveznu gradsku komunalnu taksu...5* - 5 EUR, 4* - 4,5 EUR, 3* - 4 EUR po osobi po danu' (placa se u hotelu, dakle payable=ON_SITE, i iznos ZAVISI OD KATEGORIJE HOTELA); 'AirSerbia - 50 EUR (ukupno 29 EUR taksa aerodroma Nikola Tesla, 21 EUR taksa aerodroma u Palermu, YQ je promenljiva)'; 'Deca do 2 godine placaju 50 EUR'.
@@ -136,9 +136,9 @@ price_table_example je namerno prazan string - tabela cena po sobama na ovom saj
 - https://1atravel.rs/pretraga-aranzmana/ (NIJE dohvaceno - HTTP 500)
 - https://1atravel.rs/pretraga-aranzmana/?departurefromid=...&countrytermid=276&citytermid=277&departuredate=28%2F12%2F2024&duration=6-7... (NIJE dohvaceno - proxy 403; ali sam URL je stvaran, iz Google indeksa, i iz njega su izvedena imena parametara)
 - https://1atravel.rs/kako-napraviti-online-rezervaciju/ (NIJE dohvaceno - HTTP 404 i sa www i bez www)
-- WebSearch: site:1atravel.rs letovanje 2026 cene
-- WebSearch: "pretraga-aranzmana" packagecountryid packagedeparture packageduration (otkrilo dva stvarna indeksirana search URL-a)
-- WebSearch: "packagecountryid" OR "packagecityid" OR "packagedeparture" travel (nula pogodaka - osnov za opovrgavanje hipoteze)
-- WebSearch: "onesystem.online" powered turisticka agencija (otkrilo drugi tenant wwwtest.onesystem.online / Ponte Travel)
-- firecrawl_search: 1atravel.rs putovanje hotel cenovnik letovanje
+- pretraga weba: site:1atravel.rs letovanje 2026 cene
+- pretraga weba: "pretraga-aranzmana" packagecountryid packagedeparture packageduration (otkrilo dva stvarna indeksirana search URL-a)
+- pretraga weba: "packagecountryid" OR "packagecityid" OR "packagedeparture" travel (nula pogodaka - osnov za opovrgavanje hipoteze)
+- pretraga weba: "onesystem.online" powered turisticka agencija (otkrilo drugi tenant wwwtest.onesystem.online / Ponte Travel)
+- pretraga weba: 1atravel.rs putovanje hotel cenovnik letovanje
 - curl direktno na 1atravel.rs (BLOKIRANO egress politikom, CONNECT 403 - zato nema sirovog HTML-a ni selektora)

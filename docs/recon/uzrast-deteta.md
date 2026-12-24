@@ -1,7 +1,7 @@
 # Uzrast deteta u cenovnicima srpskih agencija
 
-Stanje 22.12.2026. Izvor: istraživanje javnih cenovnika i opštih uslova putovanja (OUP) 20 agencija koje je uradio planer (PORUKA 063,
-Cowork), bez isključenih izvora. Citati su kratki i prepisani iz te poruke; stranice ovde nisu ponovo preuzimane (živo skrepovanje je
+Stanje 22.12.2026. Izvor: istraživanje javnih cenovnika i opštih uslova putovanja (OUP) 20 agencija koje je uradio planer (PORUKA 063),
+bez isključenih izvora. Citati su kratki i prepisani iz te poruke; stranice ovde nisu ponovo preuzimane (živo skrepovanje je
 zabranjeno dok vlasnik ne potvrdi domen i kontakt).
 
 ## Gornja granica

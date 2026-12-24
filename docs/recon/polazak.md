@@ -74,6 +74,6 @@ _nije utvrđeno u ovom reconu_
 
 ## Proverene stranice
 
-- firecrawl_search site:polazak.rs
+- pretraga weba site:polazak.rs
 - https://polazak.rs/robots.txt
 - https://polazak.rs/sr/red-voznje/Beograd-RS/Jagodina-RS

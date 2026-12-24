@@ -65,7 +65,7 @@ _nije utvrđeno u ovom reconu_
 
 ## Prepreke
 
-- Cene po sobi/terminu učitane dinamički, nisu vidljive u statičkom HTML-u (WebFetch)
+- Cene po sobi/terminu učitane dinamički, nisu vidljive u statičkom HTML-u (citac strana)
 - Content-signal politika izričito zabranjuje AI-train, proveriti pravni rizik pre uključivanja
 
 ## Napomene
@@ -74,6 +74,6 @@ _nije utvrđeno u ovom reconu_
 
 ## Proverene stranice
 
-- firecrawl_search site:lidertravel.rs
+- pretraga weba site:lidertravel.rs
 - https://lidertravel.rs/robots.txt
 - https://lidertravel.rs/nea-vrasna-grcka-letovanje/

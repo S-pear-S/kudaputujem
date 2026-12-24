@@ -75,6 +75,6 @@ _nije utvrđeno u ovom reconu_
 
 ## Proverene stranice
 
-- firecrawl_search site:belvi.rs
+- pretraga weba site:belvi.rs
 - https://belvi.rs/robots.txt
 - https://belvi.rs/lutraki-hoteli/

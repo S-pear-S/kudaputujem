@@ -75,6 +75,6 @@ Na proverenoj stranici (nei-pori) cene su prikazane kao ukupne cene po osobi za 
 
 ## Proverene stranice
 
-- firecrawl_search site:euroturs.rs
-- WebFetch robots.txt
-- WebFetch /leto/grcka/grcka-apartmani/olimpska-regija/nei-pori/
+- pretraga weba site:euroturs.rs
+- citac strana robots.txt
+- citac strana /leto/grcka/grcka-apartmani/olimpska-regija/nei-pori/

@@ -72,6 +72,6 @@ _nije utvrđeno u ovom reconu_
 
 ## Proverene stranice
 
-- firecrawl_search site:balkanviator.com
+- pretraga weba site:balkanviator.com
 - https://balkanviator.com/robots.txt
 - https://balkanviator.com/sr/red-voznje/kragujevac-srb/zlatibor-srb/

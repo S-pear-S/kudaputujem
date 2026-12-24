@@ -68,10 +68,10 @@ _nema_
 
 ## Napomene
 
-Cenovnik na posebnoj strani /sr/strana/cenovnik-2026, sadrzaj tabele nije ucitan u WebFetch - treba proveriti direktno.
+Cenovnik na posebnoj strani /sr/strana/cenovnik-2026, sadrzaj tabele nije ucitan u citacu strana - treba proveriti direktno.
 
 ## Proverene stranice
 
-- firecrawl_search
+- pretraga weba
 - robots.txt
-- WebFetch /sr/grcka-apartmani/4
+- citac strana /sr/grcka-apartmani/4

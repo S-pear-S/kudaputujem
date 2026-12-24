@@ -71,6 +71,6 @@ _nije utvrđeno u ovom reconu_
 
 ## Proverene stranice
 
-- firecrawl_search
+- pretraga weba
 - robots.txt
-- WebFetch /kategorija/grcka/
+- citac strana /kategorija/grcka/

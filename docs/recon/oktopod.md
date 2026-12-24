@@ -63,7 +63,7 @@ _nema_
 ## Prepreke
 
 - robots.txt nije nadjen na www.oktopod.rs ni na oktopod.rs (404 oba puta)
-- Cene se ne vide u WebFetch markdown izlazu ni na listing ni na detail stranici (vila-penny-hanioti/8339)
+- Cene se ne vide u markdown izlazu citaca strana ni na listing ni na detail stranici (vila-penny-hanioti/8339)
 - vs1536.cloudhosting.rs alternativa nije provereno u ovoj rundi
 
 ## Napomene
@@ -72,11 +72,11 @@ _nije utvrđeno u ovom reconu_
 
 ## Proverene stranice
 
-- firecrawl_search site:oktopod.rs
-- WebFetch www.oktopod.rs/robots.txt (404)
-- WebFetch oktopod.rs/robots.txt (404)
-- WebFetch /sr/nei-pori/453
-- WebFetch /sr/putovanje/vila-penny-hanioti/8339
+- pretraga weba site:oktopod.rs
+- citac strana www.oktopod.rs/robots.txt (404)
+- citac strana oktopod.rs/robots.txt (404)
+- citac strana /sr/nei-pori/453
+- citac strana /sr/putovanje/vila-penny-hanioti/8339
 
 
 ---

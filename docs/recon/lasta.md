@@ -71,6 +71,6 @@ _nije utvrđeno u ovom reconu_
 
 ## Proverene stranice
 
-- firecrawl_search site:lasta.rs
+- pretraga weba site:lasta.rs
 - https://lasta.rs/robots.txt
 - https://lasta.rs/page/crna_gora_17

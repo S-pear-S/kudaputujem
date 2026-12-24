@@ -80,10 +80,10 @@ Robots.txt potpuno otvoren. display_prices.php vraca strukturisanu tabelu (objek
 
 ## Proverene stranice
 
-- firecrawl_search site:soleazur.rs
-- WebFetch robots.txt
-- WebFetch /last-minute-grcka
-- WebFetch /lm/display_prices.php
+- pretraga weba site:soleazur.rs
+- citac strana robots.txt
+- citac strana /last-minute-grcka
+- citac strana /lm/display_prices.php
 
 
 ---

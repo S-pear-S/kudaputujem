@@ -67,7 +67,7 @@ _nije utvrđeno u ovom reconu_
 
 ## Prepreke
 
-- Cene i sobe učitavaju se JS-om (Vue/Angular template), WebFetch markdown ih ne prikazuje
+- Cene i sobe učitavaju se JS-om (Vue/Angular template), citac strana markdown ih ne prikazuje
 - robots.txt blokira *.asmx i *.ashx — verovatan API/backend put je disallowed za crawlere
 - Nije potvrđen cms./b2c. poddomen niti TourVisio brend u dostupnom sadržaju — treba proveriti network zahteve u browseru za potvrdu platforme
 
@@ -77,7 +77,7 @@ _nije utvrđeno u ovom reconu_
 
 ## Proverene stranice
 
-- firecrawl_search site:odeontravel.rs
+- pretraga weba site:odeontravel.rs
 - https://odeontravel.rs/robots.txt
 - https://www.odeontravel.rs/lokacija/grcka/
 - https://www.odeontravel.rs/lokacija/krf/hotels

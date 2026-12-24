@@ -73,6 +73,6 @@ _nije utvrđeno u ovom reconu_
 
 ## Proverene stranice
 
-- firecrawl_search site:flixbus.rs
+- pretraga weba site:flixbus.rs
 - https://www.flixbus.rs/robots.txt
 - https://www.flixbus.rs/autobuske-linije/beograd-tivat

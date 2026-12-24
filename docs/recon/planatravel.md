@@ -76,6 +76,6 @@ _nije utvrđeno u ovom reconu_
 
 ## Proverene stranice
 
-- firecrawl_search site:planatravel.rs
+- pretraga weba site:planatravel.rs
 - https://www.planatravel.rs/robots.txt
 - https://www.planatravel.rs/letovanje/grcka/jonska-regija.html

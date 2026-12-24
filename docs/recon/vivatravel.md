@@ -74,6 +74,6 @@ Provereni detalj (skijatos-avion) nema statican cenovnik u HTML-u — samo forma
 
 ## Proverene stranice
 
-- firecrawl_search site:vivatravel.rs
-- WebFetch robots.txt
-- WebFetch /letovanje/grcka/skijatos-avion/
+- pretraga weba site:vivatravel.rs
+- citac strana robots.txt
+- citac strana /letovanje/grcka/skijatos-avion/

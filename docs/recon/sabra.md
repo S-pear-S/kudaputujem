@@ -67,5 +67,5 @@ robots.txt vratio 404 (i www i bez www varijanta pod budzetom nije dovrsena). St
 
 ## Proverene stranice
 
-- firecrawl_search
+- pretraga weba
 - robots.txt (404)

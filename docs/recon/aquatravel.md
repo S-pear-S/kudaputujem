@@ -78,8 +78,8 @@ _nije utvrđeno u ovom reconu_
 
 ## Proverene stranice
 
-- firecrawl_search site:aquatravel.rs
-- WebFetch robots.txt
-- WebFetch /letovanje/grcka/halkidiki/
-- WebFetch /letovanje/grcka/halkidiki/kasandra/
-- WebFetch /letovanje/grcka/halkidiki/kasandra/hanioti/
+- pretraga weba site:aquatravel.rs
+- citac strana robots.txt
+- citac strana /letovanje/grcka/halkidiki/
+- citac strana /letovanje/grcka/halkidiki/kasandra/
+- citac strana /letovanje/grcka/halkidiki/kasandra/hanioti/

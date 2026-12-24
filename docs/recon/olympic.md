@@ -76,6 +76,6 @@ _nije utvrđeno u ovom reconu_
 
 ## Proverene stranice
 
-- firecrawl_search site:olympic.rs
+- pretraga weba site:olympic.rs
 - https://www.olympic.rs/robots.txt
 - https://www.olympic.rs/letovanje/grcka/uranopolis/hotel-eagles-palace-small-luxury-hotels-of-the-world/114075/

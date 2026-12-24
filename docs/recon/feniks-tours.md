@@ -73,6 +73,6 @@ Cenovnik na primeru vila-lazos stranice prikazan kao PNG slika (LAZOS-CENOVNIK-L
 
 ## Proverene stranice
 
-- firecrawl_search site:feniks-tours.rs
-- WebFetch robots.txt
-- WebFetch /vila-lazos-olympic-beach-leto/
+- pretraga weba site:feniks-tours.rs
+- citac strana robots.txt
+- citac strana /vila-lazos-olympic-beach-leto/

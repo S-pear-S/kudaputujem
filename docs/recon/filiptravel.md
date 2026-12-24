@@ -67,7 +67,7 @@ _nije utvrđeno u ovom reconu_
 
 ## Prepreke
 
-- Cene i tabele po sobama učitavaju se JS-om (XHR), WebFetch markdown ih ne prikazuje
+- Cene i tabele po sobama učitavaju se JS-om (XHR), citac strana markdown ih ne prikazuje
 - robots.txt disallow na /sr/search-router/ i /sr/tour/ (glavni putevi do konkretnih ponuda) i na *.asmx/*.ashx (verovatni API endpoint)
 - Nije pronađen javni JSON endpoint u dostupnom budžetu poziva
 
@@ -77,7 +77,7 @@ _nije utvrđeno u ovom reconu_
 
 ## Proverene stranice
 
-- firecrawl_search site:filiptravel.rs
+- pretraga weba site:filiptravel.rs
 - https://filiptravel.rs/robots.txt
 - https://www.filiptravel.rs/sr/location/grcka/
 - https://www.filiptravel.rs/sr/hotel/thassos/potos/hotel-potos

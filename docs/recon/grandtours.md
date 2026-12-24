@@ -71,6 +71,6 @@ Cene prikazane kao 'od *rsd*' placeholder na listing strani, prava tabela po tip
 
 ## Proverene stranice
 
-- firecrawl_search
+- pretraga weba
 - robots.txt
-- WebFetch /letovanje-grcka-2026/
+- citac strana /letovanje-grcka-2026/
