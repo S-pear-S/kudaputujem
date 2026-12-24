@@ -114,6 +114,7 @@ class Totals:
     matching: int = 0
     priced: int = 0
     unavailable: int = 0
+    agencies: int = 0
     page: list[Chosen] = field(default_factory=list)
 
 
@@ -206,6 +207,7 @@ def page(
             for c in chosen
             if not c.candidate.offer_is_active and c.candidate.total_rsd is not None
         ),
+        agencies=len({c.candidate.agency_id for c in chosen if c.candidate.total_rsd is not None}),
     )
     listed = sorted(
         (c for c in chosen if c.candidate.total_rsd is not None),

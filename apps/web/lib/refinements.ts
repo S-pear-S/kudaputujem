@@ -28,17 +28,44 @@ export const BOARD_TYPES: Option<BoardType>[] = boardTypes.map((value) => ({
 
 type SortDir = 'ASC' | 'DESC';
 
-export const SORTS: (Option<`${SortBy}-${SortDir}`> & { sortBy: SortBy; sortDir: SortDir })[] = [
-  ...sortPair('PRICE', 'Cena: od najniže', 'Cena: od najviše'),
-  ...sortPair('DATE', 'Polazak: od najranijeg', 'Polazak: od najkasnijeg'),
-  ...sortPair('NIGHTS', 'Broj noćenja: od najmanjeg', 'Broj noćenja: od najvećeg'),
-  ...sortPair('UPDATED', 'Ažurirano: od najstarijeg', 'Ažurirano: od najskorijeg'),
+type Sort = Option<`${SortBy}-${SortDir}`> & {
+  sortBy: SortBy;
+  sortDir: SortDir;
+  /** Nastavak rečenice iznad rezultata (ADR 0006 tačka 37). */
+  phrase: string;
+};
+
+export const SORTS: Sort[] = [
+  ...sortPair(
+    'PRICE',
+    ['Cena: od najniže', 'od najniže cene'],
+    ['Cena: od najviše', 'od najviše cene'],
+  ),
+  ...sortPair(
+    'DATE',
+    ['Polazak: od najranijeg', 'od najranijeg polaska'],
+    ['Polazak: od najkasnijeg', 'od najkasnijeg polaska'],
+  ),
+  ...sortPair(
+    'NIGHTS',
+    ['Broj noćenja: od najmanjeg', 'od najmanjeg broja noćenja'],
+    ['Broj noćenja: od najvećeg', 'od najvećeg broja noćenja'],
+  ),
+  ...sortPair(
+    'UPDATED',
+    ['Ažurirano: od najstarijeg', 'od najdavnije ažuriranih'],
+    ['Ažurirano: od najskorijeg', 'od najskorije ažuriranih'],
+  ),
 ];
 
-function sortPair(sortBy: SortBy, ascending: string, descending: string) {
+type Wording = [label: string, phrase: string];
+
+function sortPair(sortBy: SortBy, ascending: Wording, descending: Wording): Sort[] {
+  const [up, upPhrase] = ascending;
+  const [down, downPhrase] = descending;
   return [
-    { value: `${sortBy}-ASC` as const, label: ascending, sortBy, sortDir: 'ASC' as const },
-    { value: `${sortBy}-DESC` as const, label: descending, sortBy, sortDir: 'DESC' as const },
+    { value: `${sortBy}-ASC`, label: up, phrase: upPhrase, sortBy, sortDir: 'ASC' },
+    { value: `${sortBy}-DESC`, label: down, phrase: downPhrase, sortBy, sortDir: 'DESC' },
   ];
 }
 

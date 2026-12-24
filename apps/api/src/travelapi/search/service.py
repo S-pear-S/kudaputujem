@@ -253,7 +253,8 @@ def search(
                        count(*) FILTER (WHERE offer_is_active AND total_rsd IS NOT NULL) AS priced,
                        count(*) FILTER (
                            WHERE NOT offer_is_active AND total_rsd IS NOT NULL
-                       ) AS unavailable
+                       ) AS unavailable,
+                       count(DISTINCT agency_id) FILTER (WHERE total_rsd IS NOT NULL) AS agencies
                 FROM chosen
             ), page AS (
                 SELECT *, row_number() OVER (ORDER BY {order}) AS position
@@ -321,6 +322,7 @@ def search(
         has_next=params.page * params.page_size < listed,
         unpriced_offers=counts["matching"] - total,
         unavailable_offers=counts["unavailable"],
+        agency_count=counts["agencies"],
     )
 
 
@@ -389,6 +391,7 @@ def _party_search(
         has_next=params.page * params.page_size < listed,
         unpriced_offers=totals.matching - totals.priced,
         unavailable_offers=totals.unavailable,
+        agency_count=totals.agencies,
     )
 
 

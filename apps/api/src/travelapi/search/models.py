@@ -319,6 +319,9 @@ class SearchResponse(ApiOut):
     unpriced_offers: int
     #: Istekle i popunjene ponude iza aktivnih. Ponuda sa aktivnim terminom nije među njima.
     unavailable_offers: int
+    #: Različite agencije iz celog spiska, sa svih strana: i aktivne i istekle i popunjene ponude,
+    #: bez ponuda koje nemaju cenu za traženi sastav (ADR 0006 tačka 37).
+    agency_count: int
 
 
 class SuggestionKind(StrEnum):

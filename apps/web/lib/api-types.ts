@@ -1091,6 +1091,8 @@ export interface components {
             unpricedOffers: number;
             /** Unavailableoffers */
             unavailableOffers: number;
+            /** Agencycount */
+            agencyCount: number;
         };
         /**
          * SiteBlock

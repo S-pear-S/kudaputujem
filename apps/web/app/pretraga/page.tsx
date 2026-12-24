@@ -10,7 +10,7 @@ import SearchForm from '@/components/SearchForm';
 import Suggestions from '@/components/Suggestions';
 import { type SuggestionsOutcome, fetchOffers, fetchSuggestions } from '@/lib/api';
 import { API_BASE_URL } from '@/lib/config';
-import { resultsHref } from '@/lib/refinements';
+import { resultsHref, sortOf } from '@/lib/refinements';
 import { NO_INDEX, canonical } from '@/lib/seo';
 import { searchData } from '@/lib/structuredData';
 import type { SearchParams, SearchResponse, TransportMode } from '@/lib/types';
@@ -110,7 +110,7 @@ function Results({
   transportMode: TransportMode;
   suggestions: Promise<SuggestionsOutcome> | null;
 }) {
-  const { total, unpricedOffers, unavailableOffers } = result;
+  const { total, unpricedOffers, unavailableOffers, agencyCount } = result;
   const listed = total + unavailableOffers;
   const unpriced =
     unpricedOffers > 0 &&
@@ -147,6 +147,13 @@ function Results({
           ? 'Nema aktivnih ponuda za zadate kriterijume.'
           : `${total} ${plural(total, 'ponuda', 'ponude', 'ponuda')}.`}{' '}
         {unpriced}
+        <span className="block">
+          {`Prikazujemo ponude ${
+            agencyCount === 1
+              ? 'jedne agencije'
+              : `${agencyCount} ${plural(agencyCount, 'agencije', 'agencije', 'agencija')}`
+          }, ${sortOf(params).phrase}.`}
+        </span>
         {unavailableOffers > 0 && (
           <span className="block">
             {`Na kraju: ${unavailableOffers} ${plural(

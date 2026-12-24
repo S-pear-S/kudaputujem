@@ -141,6 +141,18 @@ Odgovori na pitanja iz `docs/design/brzina-v1.md`, odeljak 10.
     Ponude agencije uklanjamo na njen zahtev, ali samo kad je potvrdjeno da pise bas ta agencija, ne na osnovu bilo cije poruke.
     Postupak za vlasnika: `docs/UKLANJANJE-AGENCIJE.md`.
 
+## Pocetna, recenica uz rezultate i cena, 24.12.2026
+
+37. **Odluke vlasnika od 24.12.2026** (PORUKE 122 i 123, ZADACI 137 i 138):
+    * Prva kartica na pocetnoj: "Tražimo ponude umesto vas", a ispod "Vi izaberite mesto i datum, a mi vam pokažemo šta agencije nude.".
+      Nigde na sajtu ne pise da su tu sve agencije, jer nisu; to proverava test.
+    * Iznad rezultata, uz broj ponuda: "Prikazujemo ponude 8 agencija, od najniže cene.". Drugi deo prati izabran redosled. Broje se
+      razlicite agencije cije su ponude u spisku, na svim stranama, i one sa isteklim i popunjenim ponudama na kraju spiska.
+      Ne broje se agencije cije ponude nemaju cenu za trazeni sastav, jer nisu u spisku, ni agencije koje se vide samo kao prevoz uz tudju
+      ponudu. Bez ijedne ponude u spisku recenice nema.
+    * **Istaknuta cena sadrzi i obavezne doplate.** Menja pravilo "Doplate nisu uracunate" (search-v1, odeljak 3). Dizajn:
+      `docs/design/cena-sa-doplatama-v1.md`; dok se ne napravi, cena je bez doplata i to pise na sajtu.
+
 ## Prihvaceno po predlogu
 
 Ostali predlozi iz tabela odluka u ta tri dokumenta, medju njima:

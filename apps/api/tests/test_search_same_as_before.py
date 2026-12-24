@@ -69,7 +69,8 @@ def _old_search(params: SearchParams) -> tuple[dict[str, Any], list[dict[str, An
                    ) AS priced,
                    count(DISTINCT id) FILTER (
                        WHERE NOT offer_is_active AND total_rsd IS NOT NULL
-                   ) AS unavailable
+                   ) AS unavailable,
+                   count(DISTINCT agency_id) FILTER (WHERE total_rsd IS NOT NULL) AS agencies
             FROM shown
             """,
             args,
@@ -197,10 +198,13 @@ def test_uzak_upit_daje_isto_sto_i_stari() -> None:
         params = SearchParams.model_validate(raw)
         counts, rows = _old_search(params)
         new = service.search(params, _TODAY)
-        assert (new.total, new.unpriced_offers, new.unavailable_offers) == (
+        assert (
+            new.total, new.unpriced_offers, new.unavailable_offers, new.agency_count
+        ) == (
             counts["priced"],
             counts["matching"] - counts["priced"],
             counts["unavailable"],
+            counts["agencies"],
         ), raw
         # Opcije prevoza ne dolaze iz ovog upita, pa se uporede samo polja reda.
         with db.transaction() as conn:

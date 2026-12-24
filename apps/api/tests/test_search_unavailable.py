@@ -12,7 +12,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
-from travelcore.enums import ProductKind, TransportType
+from travelcore.enums import PriceSlot, ProductKind, TransportType
 from travelcore.models import AccommodationIn, DepartureIn, IngestBatch, OfferIn, PriceIn
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
@@ -302,3 +302,37 @@ def test_red_i_stranica_detalja_se_slazu(client: TestClient) -> None:
     assert departure["departureId"] == card["departure"]["departureId"]
     assert (detail["state"], departure["state"]) == (card["state"], card["state"])
     assert departure["estimate"] == card["price"]
+
+
+@pytest.mark.parametrize("party", [{}, {"childAges": 5}], ids=["odrasli", "sa-decom"])
+def test_broj_agencija_je_za_ceo_spisak(client: TestClient, party: dict[str, Any]) -> None:
+    """Različite agencije iz celog spiska: na svim stranama i sa isteklim ponudama, a bez onih
+    čije ponude nemaju cenu, jer se one ne prikazuju (ADR 0006 tačka 37)."""
+    child = PriceIn(
+        room_code="1/2",
+        capacity_adults=2,
+        capacity_extra=1,
+        slot=PriceSlot.CHILD,
+        child_age_from=2,
+        child_age_to=12,
+        amount=Decimal(50),
+    )
+
+    def departure(price: int) -> DepartureIn:
+        adult = PriceIn(room_code="1/2", capacity_extra=1, amount=Decimal(price))
+        return _departure(prices=[adult, child])
+
+    _ingest(client, "Prva", departure(100))
+    _ingest(client, "Druga", departure(200))
+    _ingest(client, "Bez cene", _departure(price=None), slug="oktopod-grcka")
+    one = _search(client, **party)
+    assert (one["total"], one["unpricedOffers"], one["agencyCount"]) == (2, 1, 1)
+
+    _ingest(client, "Nestala", departure(50), slug="oktopod-grcka")
+    _disappear("Nestala")
+    for page in (1, 2, 3, 4):
+        body = _search(client, pageSize=1, page=page, **party)
+        assert (body["total"], body["unavailableOffers"], body["agencyCount"]) == (2, 1, 2), page
+
+    nothing = _search(client, nightsMin=30, **party)
+    assert (nothing["data"], nothing["agencyCount"]) == ([], 0)

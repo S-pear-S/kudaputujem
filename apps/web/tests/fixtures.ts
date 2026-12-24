@@ -94,6 +94,7 @@ export function results(changes: Partial<SearchResponse> = {}): SearchResponse {
     hasNext: false,
     unpricedOffers: 0,
     unavailableOffers: 0,
+    agencyCount: 1,
     destination: null,
     accommodation: null,
     ...changes,

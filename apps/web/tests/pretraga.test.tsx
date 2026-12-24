@@ -1,11 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { renderToReadableStream } from 'react-dom/server.browser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PretragaPage from '@/app/pretraga/page';
 import Suggestions from '@/components/Suggestions';
 import { SUGGESTIONS_TIMEOUT_MS } from '@/lib/api';
+import { SORTS } from '@/lib/refinements';
 import type { SearchParams, SearchResponse, Suggestion } from '@/lib/types';
 import { offer, results } from './fixtures';
 
@@ -52,6 +53,57 @@ describe('broj ponuda', () => {
     expect(
       screen.getByText('2 ponude nemaju cenu za traženi sastav putnika.', { exact: false }),
     ).toBeTruthy();
+  });
+});
+
+/** Odluka vlasnika od 24.12.2026 (ADR 0006 tačka 37). */
+describe('koliko agencija i kojim redom', () => {
+  const sentence = () => screen.queryByText(/Prikazujemo ponude/)?.textContent;
+
+  it.each([
+    [1, 'jedne agencije'],
+    [2, '2 agencije'],
+    [5, '5 agencija'],
+    [8, '8 agencija'],
+    [11, '11 agencija'],
+    [21, '21 agencije'],
+    [22, '22 agencije'],
+  ])('%i', async (agencyCount, text) => {
+    await open(results({ agencyCount }));
+    expect(sentence()).toBe(`Prikazujemo ponude ${text}, od najniže cene.`);
+  });
+
+  it('prati izabrani redosled', async () => {
+    const seen: Record<string, string | undefined> = {};
+    for (const { value, sortBy, sortDir } of SORTS) {
+      await open(results({ agencyCount: 8 }), { sortBy, sortDir });
+      seen[value] = sentence();
+      cleanup();
+    }
+    expect(seen).toEqual({
+      'PRICE-ASC': 'Prikazujemo ponude 8 agencija, od najniže cene.',
+      'PRICE-DESC': 'Prikazujemo ponude 8 agencija, od najviše cene.',
+      'DATE-ASC': 'Prikazujemo ponude 8 agencija, od najranijeg polaska.',
+      'DATE-DESC': 'Prikazujemo ponude 8 agencija, od najkasnijeg polaska.',
+      'NIGHTS-ASC': 'Prikazujemo ponude 8 agencija, od najmanjeg broja noćenja.',
+      'NIGHTS-DESC': 'Prikazujemo ponude 8 agencija, od najvećeg broja noćenja.',
+      'UPDATED-ASC': 'Prikazujemo ponude 8 agencija, od najdavnije ažuriranih.',
+      'UPDATED-DESC': 'Prikazujemo ponude 8 agencija, od najskorije ažuriranih.',
+    });
+  });
+
+  it('stoji i kad su u spisku samo ponude koje više nisu dostupne', async () => {
+    const gone = offer({ state: 'EXPIRED' });
+    await open(results({ data: [gone], total: 0, unavailableOffers: 1, agencyCount: 1 }));
+    expect(sentence()).toBe('Prikazujemo ponude jedne agencije, od najniže cene.');
+  });
+
+  it.each([
+    ['bez rezultata', results({ data: [], agencyCount: 0 })],
+    ['na strani koje nema', results({ data: [], total: 3, page: 9, agencyCount: 2 })],
+  ])('nema je %s', async (_, result) => {
+    await open(result, { page: String(result.page) });
+    expect(sentence()).toBeUndefined();
   });
 });
 
