@@ -1,17 +1,27 @@
-"""Obavezne doplate: polja koja ne smeju da se podrazumevaju i ono što čovek treba da pogleda."""
+"""Obavezne doplate: polja koja ne smeju da se podrazumevaju, zbir, i ono što treba pogledati."""
 
 from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
+from itertools import combinations
 from typing import Any
 
 import pytest
 from pydantic import ValidationError
 
-from travelcore.enums import Payable, ProductKind, SurchargeKind, SurchargeUnit
+from travelcore.enums import Payable, ProductKind, SurchargeCode, SurchargeKind, SurchargeUnit
 from travelcore.models import AccommodationIn, DepartureIn, OfferIn, SurchargeIn
-from travelcore.surcharges import says_included, surcharge_warnings
+from travelcore.surcharges import (
+    Price,
+    Totals,
+    Unknown,
+    UnknownReason,
+    add_up,
+    applied,
+    says_included,
+    surcharge_warnings,
+)
 
 _REQUIRED = {"kind": "MANDATORY", "unit": "PER_PERSON", "payable": "ON_SITE"}
 
@@ -96,3 +106,255 @@ def test_upozorenje_je_samo_za_obaveznu_doplatu_na_ponudi_i_na_terminu() -> None
     warnings = surcharge_warnings(offer)
     assert [w.split("'")[1] for w in warnings] == ["Na ponudi", "Na terminu"]
     assert "uračunato u cenu" in warnings[0]
+
+
+# ------------------------------------------------------------------------------------- zbir
+
+_RATES = {"EUR": Decimal("117.2"), "USD": Decimal("100")}
+_U = SurchargeUnit
+
+
+def _sum(
+    *surcharges: SurchargeIn,
+    departure: tuple[SurchargeIn, ...] = (),
+    travellers: int = 3,
+    nights: int = 10,
+    rooms: int = 1,
+) -> Totals:
+    return add_up(
+        applied(surcharges, departure),
+        travellers=travellers,
+        nights=nights,
+        rooms=rooms,
+        rates=_RATES,
+    )
+
+
+@pytest.mark.parametrize(
+    ("unit", "travellers", "nights", "rooms", "total"),
+    [
+        # Dvoje odraslih i dete, 10 noći, jedna soba: tabela iz dizajna, odeljak 2.
+        (_U.PER_PERSON, 3, 10, 1, 6),
+        (_U.PER_PERSON_PER_NIGHT, 3, 10, 1, 60),
+        (_U.PER_UNIT, 3, 10, 1, 2),
+        (_U.PER_UNIT_PER_NIGHT, 3, 10, 1, 20),
+        (_U.PER_BOOKING, 3, 10, 1, 2),
+        # Petoro u dve sobe, 7 noći.
+        (_U.PER_PERSON, 5, 7, 2, 10),
+        (_U.PER_PERSON_PER_NIGHT, 5, 7, 2, 70),
+        (_U.PER_UNIT, 5, 7, 2, 4),
+        (_U.PER_UNIT_PER_NIGHT, 5, 7, 2, 28),
+        (_U.PER_BOOKING, 5, 7, 2, 2),
+    ],
+)
+def test_jedinica_odredjuje_sa_cim_se_mnozi(
+    unit: SurchargeUnit, travellers: int, nights: int, rooms: int, total: int
+) -> None:
+    sums = _sum(
+        _surcharge(unit=unit, amount=Decimal(2)), travellers=travellers, nights=nights, rooms=rooms
+    )
+    assert (sums.by_currency(), sums.unknown) == ({"EUR": Decimal(total)}, ())
+
+
+def test_razlaganje_iz_dizajna() -> None:
+    """Osnovna cena 600, avio-takse 100, boravišna 30 na licu mesta: 730, agenciji 700."""
+    sums = _sum(
+        _surcharge(name="Avio-takse", amount=Decimal(50)),
+        _surcharge(
+            name="Boravišna",
+            code=SurchargeCode.TOURIST_TAX,
+            unit=_U.PER_PERSON_PER_NIGHT,
+            amount=Decimal("1.5"),
+            payable=Payable.ON_SITE,
+        ),
+        travellers=2,
+    )
+    assert [(i.surcharge.name, i.amount) for i in sums.items] == [
+        ("Avio-takse", Decimal(100)),
+        ("Boravišna", Decimal(30)),
+    ]
+    assert sums.price(Decimal(600), "EUR", "EUR") == Price(
+        Decimal(730), Decimal(700), Decimal(30), "EUR"
+    )
+
+
+def test_opciona_doplata_ne_ulazi() -> None:
+    assert _sum(_surcharge(kind=SurchargeKind.OPTIONAL)) == Totals((), (), _RATES)
+
+
+@pytest.mark.parametrize(
+    ("changes", "nights", "reason"),
+    [
+        ({"amount": None}, 10, UnknownReason.NO_AMOUNT),
+        ({"currency": None}, 10, UnknownReason.NO_CURRENCY),
+        ({"currency": "TND"}, 10, UnknownReason.NO_RATE),
+        ({"unit": _U.PER_PERSON_PER_NIGHT}, 0, UnknownReason.NO_NIGHTS),
+        ({"unit": _U.PER_UNIT_PER_NIGHT}, 0, UnknownReason.NO_NIGHTS),
+    ],
+)
+def test_nepoznata_se_ispisuje_a_ostale_se_sabiraju(
+    changes: dict[str, Any], nights: int, reason: UnknownReason
+) -> None:
+    unknown = _surcharge(name="Nepoznata", **changes)
+    sums = _sum(unknown, _surcharge(name="Poznata", amount=Decimal(2)), nights=nights)
+    assert sums.unknown == (Unknown(unknown, reason),)
+    assert sums.by_currency() == {"EUR": Decimal(6)}
+
+
+def test_nula_noci_ne_smeta_doplati_koja_se_ne_racuna_po_noci() -> None:
+    sums = _sum(_surcharge(amount=Decimal(2)), nights=0)
+    assert (sums.by_currency(), sums.unknown) == ({"EUR": Decimal(6)}, ())
+
+
+@pytest.mark.parametrize("changes", [{}, {"currency": None}, {"currency": "TND"}])
+def test_iznos_nula_je_poznat(changes: dict[str, Any]) -> None:
+    sums = _sum(_surcharge(amount=Decimal(0), **changes))
+    assert (sums.items, sums.unknown) == ((), ())
+
+
+@pytest.mark.parametrize("wrong", [{"travellers": 0}, {"rooms": 0}, {"nights": -1}])
+def test_nemoguc_sastav_je_greska(wrong: dict[str, int]) -> None:
+    with pytest.raises(ValueError, match="nemoguć sastav"):
+        _sum(_surcharge(), **wrong)
+
+
+# ----------------------------------------------------------------------------------- valuta
+
+
+def test_u_istoj_valuti_nema_preracunavanja() -> None:
+    sums = add_up(
+        applied([_surcharge(currency="RSD", amount=Decimal(100))], []),
+        travellers=2,
+        nights=1,
+        rooms=1,
+        rates={},
+    )
+    assert sums.price(Decimal(1000), "RSD", "RSD").total == Decimal(1200)
+
+
+def test_druga_valuta_se_preracunava_iz_nezaokruzenih_delova() -> None:
+    sums = _sum(
+        _surcharge(name="A", currency="USD", amount=Decimal("0.01")),
+        _surcharge(name="B", currency="USD", amount=Decimal("0.02"), payable=Payable.ON_SITE),
+        travellers=1,
+    )
+    assert sums.by_currency() == {"USD": Decimal("0.03")}
+    # 10,004 + 0,0256 = 10,0296, od toga 0,0171 na licu mesta.
+    price = sums.price(Decimal("10.004"), "EUR", "EUR")
+    assert price == Price(Decimal("10.03"), Decimal("10.01"), Decimal("0.02"), "EUR")
+    assert sums.price(Decimal(10), "EUR", "RSD").total == Decimal("1175.00")
+
+
+def test_zaokruzuje_se_jednom() -> None:
+    """Tri doplate od po 0,004: svaka za sebe je nula, a zajedno su 0,01."""
+    three = [_surcharge(name=n, amount=Decimal("0.004")) for n in "ABC"]
+    price = _sum(*three, travellers=1).price(Decimal(100), "EUR", "EUR")
+    assert price.total == Decimal("100.01")
+
+
+def test_pola_se_zaokruzuje_navise() -> None:
+    price = _sum(_surcharge(amount=Decimal("0.005")), travellers=1)
+    assert price.price(Decimal(100), "EUR", "EUR").total == Decimal("100.01")
+
+
+# ------------------------------------------------------------------------- ponuda i termin
+
+_TAX = SurchargeCode.TOURIST_TAX
+_AIR = SurchargeCode.TRANSPORT
+
+
+def test_termin_zamenjuje_doplatu_istog_koda() -> None:
+    sums = _sum(
+        _surcharge(name="Taksa", code=_TAX, amount=Decimal(2)),
+        _surcharge(name="Avio", code=_AIR, amount=Decimal(50)),
+        departure=(_surcharge(name="Taksa u avgustu", code=_TAX, amount=Decimal(1)),),
+        travellers=1,
+    )
+    assert sums.by_currency() == {"EUR": Decimal(51)}
+    assert sums.unknown == ()
+
+
+def test_kod_other_se_poredi_i_ime() -> None:
+    offer = _surcharge(name="Čišćenje", amount=Decimal(20))
+    same = _surcharge(name="ciscenje", amount=Decimal(30))
+    other = _surcharge(name="Posteljina", amount=Decimal(5))
+    assert _sum(offer, departure=(same,), travellers=1).by_currency() == {"EUR": Decimal(30)}
+    assert _sum(offer, departure=(other,), travellers=1).by_currency() == {"EUR": Decimal(25)}
+
+
+def test_opciona_doplata_termina_ne_zamenjuje_obaveznu() -> None:
+    optional = _surcharge(code=_TAX, amount=Decimal(0), kind=SurchargeKind.OPTIONAL)
+    sums = _sum(_surcharge(code=_TAX), departure=(optional,), travellers=1)
+    assert sums.by_currency() == {"EUR": Decimal(5)}
+
+
+def test_dve_razlicite_doplate_istog_koda_se_sabiraju() -> None:
+    airports = [_surcharge(name="Avio", code=_AIR, amount=Decimal(n)) for n in (29, 21)]
+    sums = _sum(*airports, travellers=1)
+    assert (sums.by_currency(), sums.unknown) == ({"EUR": Decimal(50)}, ())
+
+
+@pytest.mark.parametrize(
+    ("offer", "departure", "total"),
+    [
+        # Ne zna se koju menja: 29 + 23 -> 25. Čitanja su 48 i 54, uzima se veće.
+        ((29, 23), (25,), 54),
+        ((23, 29), (25,), 54),
+        ((29, 23, 10), (25, 5), 59),
+        ((29, 23), (25, 5), 30),
+    ],
+)
+def test_nejasna_zamena_ima_oznaku_i_nikad_manji_zbir(
+    offer: tuple[int, ...], departure: tuple[int, ...], total: int
+) -> None:
+    def airports(amounts: tuple[int, ...]) -> list[SurchargeIn]:
+        return [_surcharge(name=f"Avio {n}", code=_AIR, amount=Decimal(n)) for n in amounts]
+
+    here = tuple(airports(departure))
+    sums = _sum(*airports(offer), departure=here, travellers=1)
+    assert sums.by_currency() == {"EUR": Decimal(total)}
+    assert sums.unknown == tuple(Unknown(s, UnknownReason.AMBIGUOUS) for s in here)
+    # Nijedno čitanje (bilo koje zamenjene doplate) ne daje više.
+    readings = [
+        sum(kept) + sum(departure)
+        for kept in combinations(offer, max(0, len(offer) - len(departure)))
+    ]
+    assert total == max(readings)
+
+
+@pytest.mark.parametrize(
+    "different", [{"unit": _U.PER_UNIT}, {"currency": "USD"}, {"amount": None}]
+)
+def test_kad_ne_mogu_da_se_porede_ostaju_sve(different: dict[str, Any]) -> None:
+    offer = [_surcharge(code=_AIR, name="A"), _surcharge(code=_AIR, name="B", **different)]
+    here = _surcharge(code=_AIR, name="C")
+    result = applied(offer, [here])
+    assert result.surcharges == (*offer, here)
+    assert result.ambiguous == (here,)
+
+
+def test_potpuno_iste_su_jedna_i_broje_se() -> None:
+    twice = [_surcharge(code=_AIR, raw_text="takse 29 €") for _ in range(3)]
+    result = applied(twice, [])
+    assert (len(result.surcharges), result.duplicates) == (1, 2)
+    # Isti iznos, a drugi tekst: mogu biti dva aerodroma, pa se sabiraju.
+    other = twice[0].model_copy(update={"raw_text": "takse Beograd 29 €"})
+    assert applied([twice[0], other], []).duplicates == 0
+
+
+def test_iste_doplate_nisu_nejasna_zamena() -> None:
+    twice = [_surcharge(code=_AIR)] * 2
+    here = _surcharge(code=_AIR, amount=Decimal(1))
+    result = applied(twice, [here])
+    assert (result.surcharges, result.ambiguous, result.duplicates) == ((here,), (), 1)
+
+
+def test_ponavljanje_i_nejasna_zamena_su_upozorenja() -> None:
+    first, second = (_surcharge(code=_AIR, name=n) for n in ("Beograd", "Niš"))
+    here = _surcharge(code=_AIR, name="Povratna")
+    assert surcharge_warnings(_offer(first, second, first, departure=(here, here))) == [
+        "potpuno istih doplata na ponudi: 1, računa se jedna",
+        "termin 2027-07-01: potpuno istih doplata: 1, računa se jedna",
+        "termin 2027-07-01: ne zna se koju doplatu ponude menja Povratna",
+    ]
+    assert surcharge_warnings(_offer(first, second)) == []
