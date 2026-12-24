@@ -365,6 +365,19 @@ Sve na jednom serveru: Postgres, API, web, skreper i tajmer. Cene su sa zvaničn
   dostupnosti iz Sentry-ja.
 * Saobraćaj: 20 TB mesečno je uključeno. Uz 36 KB po strani to je više od 500 miliona strana.
 
+**Ponovljen pregled cena, 24.12.2026.** Cene je prikupio planer, bez PDV-a, mesečno, za 4 vCPU i 8 GB. Pre kupovine ih treba ponovo proveriti.
+
+| Ponuda | Cena | Napomena |
+|---|---|---|
+| Hetzner CPX32 | 35,49 € | poskupeo sa 30,49 € od pregleda iznad; disk 160 GB |
+| Hetzner CX33 | 8,49 € | ne može da se poruči |
+| OVHcloud VPS-2 | 8,49 € | disk 75 GB |
+| netcup VPS 1000 G12.5 | oko 14 € | disk 128 GB |
+| Contabo Cloud VPS 4 | oko 6,40 € | disk 100 GB, sporiji SSD |
+
+Proba sa 100 izmišljenih izvora ([sirenje-v1](sirenje-v1.md)) pokazuje da su za početak dovoljna i 2 vCPU i 4 GB, i da za 12 meseci treba oko 27 GB diska. Svaka ponuda iz
+tabele to pokriva.
+
 **Koliko posetilaca to nosi.** Saobraćaj još ne postoji, pa ga ne pogađamo. Na razvojnom računaru je 100 izvora dalo 21 stranu pretrage u sekundi, bez keša i sa k6 na istom
 procesoru. Server CPX32 ima upola manje niti. I četvrtina toga (5 u sekundi) je oko 18.000 strana na sat. To važi za pretragu mesta.
 
