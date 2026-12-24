@@ -26,6 +26,19 @@ izvora u [STRATEGIJA-IZVORA.md](STRATEGIJA-IZVORA.md), a ovde je samo redosled i
 
 Prvi krug nema sa cim da se poredi. Zato su koraci 3 i 9 jedino mesto gde se vidi da je pola cenovnika izostalo.
 
+## Kad agencija nije kao ostale
+
+Izvor se ne odbacuje zbog oblika podataka (ADR 0006, tacka 40). Redom:
+
+1. **Nacin citanja je po agenciji.** HTML, feed, PDF, Excel ili API koji njen sajt javno koristi, ako `robots.txt` i uslovi to dozvoljavaju. Adapter
+   vraca `OfferIn`, a kako je do njega dosao nije vazno. Sav promet i dalje ide kroz fetcher.
+2. **Raspored je po agenciji.** Kolona `source.schedule_cron` postoji, ali se jos ne cita: danas svi idu jednom dnevno. Kad prva agencija zatrazi
+   drugaciji raspored, to se dodaje.
+3. **Podatak koji nema mesto u modelu** ide u `raw_attributes`. Kad ga imaju bar dve agencije, ili kad utice na cenu, dobija polje u modelu i migraciju.
+4. **Sto se ne procita, broji se i prijavljuje**, a ostatak se upisuje. Nesigurna cena se izostavlja, ne pogadja.
+
+Sta se danas odbacuje i zasto: [prijem-v1](design/prijem-v1.md).
+
 ## Provera adaptera bez mreze i bez baze
 
 ```powershell

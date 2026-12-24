@@ -62,7 +62,7 @@ Odgovori na pitanja iz `docs/design/brzina-v1.md`, odeljak 10.
 
 23. **Bezbednost je stalni prioritet.** Nivo je onaj koji prilici velikom javnom sajtu u Srbiji, bez nepotrebne slozenosti: OWASP Top 10 je
     pokriven, merljivo i sa testovima. Razlog: danasnji AI alati lako nalaze rupe. Stanje i plan: `docs/design/bezbednost-v1.md`.
-24. **Gornja granica obima je oko 100 agencija.** Merenja i dizajn ciljaju 100. Scenario od 300 izvora ostaje samo kao rezerva i nista se ne
+24. **Gornja granica obima je oko 100 agencija** (od 24.12.2026. cilj je oko 50, tacka 41). Merenja i dizajn ciljaju 100. Scenario od 300 izvora ostaje samo kao rezerva i nista se ne
     pravi samo zbog njega.
 25. **Ispred sajta stoji Cloudflare Free**, bez captcha provere za posetioce. Podesava se uz hosting.
 26. **Mali link "Javi gresku" (mailto) u podnozju**, kad bude kontakt mejl. Nije glavna funkcija.
@@ -162,6 +162,19 @@ Odgovori na pitanja iz `docs/design/brzina-v1.md`, odeljak 10.
 
     Slike sa sajtova agencija se i dalje ne preuzimaju i ne prikazuju. Predlog odakle slike smeju da dodju, kako se pregledaju i uklanjaju, i koja polja mapa trazi: `docs/design/slike-v1.md`. Pojedinosti
     tog predloga (izvori, pregled, potpis, velicine) vlasnik jos nije prihvatio.
+
+## Prijem agencija i obim, 24.12.2026
+
+Odluke vlasnika od 24.12.2026 (PORUKA 138, ZADACI 158 do 160):
+
+39. **Agencija se ne iskljucuje i ne ceka zato sto ne pise pravilo za uzrast deteta.** Jos jedan izvor je vazniji od svakog detalja. Bez pravila vazi
+    tacka 32, uz podsetnik u stanju izvora.
+40. **Podaci drugacijeg oblika se primaju, a normalizuju kasnije.** Pre se menja baza ili pravi poseban nacin citanja za tu agenciju nego sto se ona
+    odbija. Popis: `docs/design/prijem-v1.md`. Ne menja se: zabrana u `robots.txt` i uslovima, captcha, login, devet iskljucenih sajtova, i to da se
+    pogresna cena ne prikazuje kao tacna.
+41. **Cilj je oko 50 agencija, ne 100.** Prednost ima brzina odziva i rada sa podacima, a ne obim. Zato se pet sajtova u isto vreme ne pravi
+    (ZADATAK 157 je otkazan). Merenja na 100 izvora ostaju kao gornja granica.
+42. **Podaci, sacuvane strane i kasnije slike imaju jedno odredjeno mesto.** Slike se jos ne skidaju.
 
 ## Prihvaceno po predlogu
 

@@ -44,3 +44,4 @@
 12. `travelcore` zavisi samo od pydantic; smer zavisnosti cuva `lint-imports`.
 13. Tajne nikad u repo; `.env` se ne cita.
 14. Kod na engleskom, komentari i dokumentacija na srpskom.
+15. Primi pa oznaci: sto ne staje u nas oblik menja nas model ili adapter, a izvor se zbog toga ne odbacuje (`docs/design/prijem-v1.md`).

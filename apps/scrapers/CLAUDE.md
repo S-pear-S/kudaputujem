@@ -21,3 +21,8 @@
 8. Slike i opisi agencija se ne preuzimaju; uzimaju se cinjenice (cena, termin, smestaj).
 9. Fixture-i su bajt po bajt isti svuda (`.gitattributes` eol=lf); izlaz nad fixture-om se pri
    izmeni adaptera proverava sa `cmp` pre i posle.
+10. Svaka agencija sme da ima svoj nacin citanja (HTML, feed, PDF, Excel, API koji sajt javno koristi), svoj raspored
+   osvezavanja i svoj oblik podataka. Kad nesto ne staje, menja se nas model ili adapter, a izvor se ne odbacuje.
+   Delimicno procitan izvor je bolji od nijednog, uz oznaku sta nedostaje (`docs/design/prijem-v1.md`).
+11. Strana koju adapter ne ume da procita ide u `fetcher.page_unreadable`, preskocen red sa ciframa u `core/cells.py`, a
+   podatak bez mesta u modelu u `raw_attributes` (bez licnih podataka). Nesigurna cena se ne pogadja.

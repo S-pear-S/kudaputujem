@@ -71,7 +71,7 @@ na sajt vraćaju se u sledećem krugu.
 | 3 | Kad `robots.txt` vrati 500 ili ne odgovori, uzbuna kaže "robots.txt zabranjuje ... Isključiti izvor ili kontaktirati agenciju". To nije tačno, a agencije se ne kontaktiraju | drugi tekst: "sajt ne odgovara", bez saveta da se izvor isključi. **Urađeno, zadatak 156** | mala |
 | 4 | Tačno pola ponuda prolazi kao uredan krug | granica "pola ili manje". **Urađeno, zadatak 156** | jedan red i test |
 
-Redosled: 3 i 4 odmah, 2 pre prvog pravog kruga, 1 kad bude oko 20 izvora. Broj 1 ne treba ranije: 22 izvora traju oko 4,5 h.
+Broj 1 je otkazan: cilj je oko 50 agencija (ADR 0006, tačka 41), a za toliko je i krug jedan za drugim, oko 10 h, dovoljan.
 
 ## 5. Koliki server za početak
 

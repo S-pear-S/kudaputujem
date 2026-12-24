@@ -84,7 +84,7 @@ Posle toga sledi **objava** (odluka vlasnika, `docs/decisions/0006-odluke-prikaz
 ### Kroz sve prekretnice
 * **Bezbednost je stalni prioritet** (ADR 0006, tacka 23). Pregled, sta je ispravljeno i sta mora pre
   objave: `docs/design/bezbednost-v1.md`. Provera: `sh scripts/security.sh`.
-* **Obim je do oko 100 agencija** (ADR 0006, tacka 24). Za 300 se nista ne pravi unapred.
+* **Cilj je oko 50 agencija** (ADR 0006, tacka 41). Brzina odziva ide pre obima; merenja na 100 izvora su gornja granica.
 
 ### Kasnije, ne sada
 Avio ponude (kad postoji izvor), provera cene uzivo za otvorenu ponudu, lead forma (samo ako
