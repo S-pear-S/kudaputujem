@@ -42,7 +42,7 @@ export default async function PorediPage({ searchParams }: PageProps) {
     <div className="max-w-6xl mx-auto px-4 py-8">
       <h1 className="text-2xl font-bold text-slate-900 mb-1">Poređenje ponuda</h1>
       <p className="mb-4 text-sm">
-        <CompareLink href="/pretraga" className="text-blue-600 font-medium">
+        <CompareLink href="/pretraga" className="inline-block py-1 text-blue-600 font-medium">
           {ids.length > 0 ? 'Nazad na rezultate' : 'Pretraži ponude'}
         </CompareLink>
       </p>

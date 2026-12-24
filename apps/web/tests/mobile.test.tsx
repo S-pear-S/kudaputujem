@@ -1,12 +1,15 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import NotFound from '@/app/not-found';
 import Home from '@/app/page';
+import OfferNotFound from '@/app/ponuda/[idSlug]/not-found';
 import PonudaPage from '@/app/ponuda/[idSlug]/page';
 import PorediPage from '@/app/poredi/page';
 import OSajtuPage from '@/app/o-sajtu/page';
 import PretragaPage from '@/app/pretraga/page';
 import CurrencySelector from '@/components/CurrencySelector';
+import PageError from '@/components/PageError';
 import { SiteFooter, SiteHeader } from '@/components/SiteChrome';
 import { RATE, bus, compared, departure, detail, offer, other, results, roomPrice } from './fixtures';
 
@@ -28,13 +31,11 @@ const SUGGESTIONS = {
 // Telefon (F5): bez vodoravnog pomeranja na 320 px i dugmad od bar 24 x 24 px (WCAG 2.2, 2.5.8).
 // jsdom ne računa raspored, pa se širina i visina procenjuju iz Tailwind klasa, isto kao u
 // pregledaču: visina je zadata (`h-*`, `min-h-*`) ili je unutrašnji razmak plus visina reda.
-// Dugme ili link koji izgleda kao tekst (bez razmaka, pozadine i okvira) po 2.5.8 sme biti niži
-// ako oko njega ima mesta; to jsdom ne meri, pa za njih važi najmanje jedan red sitnog teksta,
-// a povećanje je posao za izgled (M6).
+// Isto važi i za dugme ili link koji izgleda kao tekst (F6). Link ga dobija samo kao `inline-block`
+// ili `inline-flex`: običnom linku u redu pregledač ne računa visinu reda, nego samo slova.
 
 const PHONE = 320;
 const TARGET = 24;
-const TEXT_TARGET = 16;
 const fetchMock = vi.fn();
 
 beforeEach(() => {
@@ -116,18 +117,14 @@ function explicit(classes: string[], axis: 'h' | 'w'): number | null {
 
 const isField = (el: Element) => ['INPUT', 'SELECT'].includes(el.tagName);
 
-/** Izgleda kao tekst: bez unutrašnjeg razmaka, pozadine i okvira. */
-function looksLikeText(el: Element): boolean {
-  const classes = phoneClasses(el);
-  return (
-    !isField(el) &&
-    padding(classes, 'y') === 0 &&
-    !classes.some((c) => /^(bg-(?!transparent)|border(-\d)?$|rounded)/.test(c))
-  );
-}
+/** Link čiji `after` prekriva ceo red (ime ponude u rezultatima): meta je red, ne tekst. */
+const coversRow = (el: Element) => phoneClasses(el).includes('after:inset-0');
 
 function targetHeight(el: Element): number {
   const classes = phoneClasses(el);
+  if (el.tagName === 'A' && !classes.some((c) => /^(inline-)?(block|flex)$/.test(c))) {
+    return padding(classes, 'y') + lineHeight(el) - 2;
+  }
   const hasText = isField(el) || Boolean(el.textContent?.trim());
   const content = Math.max(hasText ? lineHeight(el) : 0, iconSize(el));
   return explicit(classes, 'h') ?? padding(classes, 'y') + content;
@@ -146,6 +143,7 @@ function targetWidth(el: Element): number {
 /** Link u tekstu je izuzet po 2.5.8; dugmad i polja nisu. */
 function targets(): Element[] {
   return [...document.body.querySelectorAll('button, input, select, a')].filter((el) => {
+    if (coversRow(el)) return false;
     if (el.tagName !== 'A') return (el as HTMLInputElement).type !== 'hidden';
     const parent = el.parentElement;
     const inline =
@@ -172,8 +170,7 @@ function phoneProblems(): string[] {
   }
   for (const el of targets()) {
     const [h, w] = [targetHeight(el), targetWidth(el)];
-    const least = looksLikeText(el) ? TEXT_TARGET : TARGET;
-    if (h < least || w < least) problems.push(`dugme ${w}x${h}px: ${describeEl(el)}`);
+    if (h < TARGET || w < TARGET) problems.push(`dugme ${w}x${h}px: ${describeEl(el)}`);
   }
   return problems;
 }
@@ -250,6 +247,25 @@ describe('na telefonu', () => {
     );
     expect(phoneProblems()).toEqual([]);
     vi.unstubAllEnvs();
+  });
+
+  it('traka za poređenje, uklanjanje filtera, istekla ponuda i greške', async () => {
+    window.history.replaceState(null, '', '/pretraga?ids=1-10,2-20');
+    answer(results());
+    render(await PretragaPage({ searchParams: Promise.resolve({ priceMax: '500' }) }));
+    await userEvent.click(screen.getByRole('tab', { name: /Filteri/ }));
+    expect(screen.getByRole('button', { name: 'Ukloni filtere' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Poništi izbor' })).toBeTruthy();
+    answer(detail({ state: 'EXPIRED' }));
+    const params = Promise.resolve({ idSlug: '1-vila' });
+    render(await PonudaPage({ params, searchParams: Promise.resolve({}) }));
+    render(<NotFound />);
+    render(<OfferNotFound />);
+    render(<PageError retry={() => {}} />);
+    answer(results({ data: [], total: 3, page: 9 }));
+    render(await PretragaPage({ searchParams: Promise.resolve({ page: '9' }) }));
+    expect(screen.getByRole('link', { name: 'Nazad na prvu stranu' })).toBeTruthy();
+    expect(phoneProblems()).toEqual([]);
   });
 
   it('izbor valute u podnožju', () => {

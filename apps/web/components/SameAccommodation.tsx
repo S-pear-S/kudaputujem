@@ -48,7 +48,10 @@ function Other({ offer, compared }: { offer: OtherOffer; compared: OfferDepartur
     <li className="border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:justify-between gap-2">
       <div>
         <h3 className="font-semibold text-slate-900">
-          <CompareLink href={offerHref(offer, compared.estimate?.adults ?? price?.adults ?? 2)}>
+          <CompareLink
+            href={offerHref(offer, compared.estimate?.adults ?? price?.adults ?? 2)}
+            className="inline-block py-0.5"
+          >
             {agency.name}
           </CompareLink>
         </h3>

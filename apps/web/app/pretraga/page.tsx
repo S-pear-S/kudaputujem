@@ -132,7 +132,7 @@ function Results({
             )}
           </>
         ) : (
-          <CompareLink href={pageHref(params, 1)} className="text-blue-600 font-medium">
+          <CompareLink href={pageHref(params, 1)} className="inline-block py-1 text-blue-600 font-medium">
             Nazad na prvu stranu
           </CompareLink>
         )}

@@ -186,7 +186,7 @@ function Filters({ params }: { params: SearchParams }) {
                 }),
               )
             }
-            className="text-sm text-blue-600 font-medium"
+            className="py-1 text-sm text-blue-600 font-medium"
           >
             Ukloni filtere
           </button>

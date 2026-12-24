@@ -18,7 +18,7 @@ export default function CompareBar() {
         {count === 1 && '. Izaberite još jednu ponudu.'}
       </p>
       <div className="flex items-center gap-4">
-        <button type="button" onClick={() => select([])} className="text-blue-600 font-medium">
+        <button type="button" onClick={() => select([])} className="py-1 text-blue-600 font-medium">
           Poništi izbor
         </button>
         {count > 1 && (

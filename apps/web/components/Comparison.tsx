@@ -136,7 +136,13 @@ function Heading({ item, adults }: { item: ComparedItem; adults: number }) {
   return (
     <div className="space-y-1">
       <p className="font-semibold text-slate-900">
-        {offer ? <CompareLink href={detailsOf(offer, adults)}>{name}</CompareLink> : name}
+        {offer ? (
+          <CompareLink href={detailsOf(offer, adults)} className="inline-block py-0.5">
+            {name}
+          </CompareLink>
+        ) : (
+          name
+        )}
       </p>
       {offer?.destination && <p className="text-xs">{offer.destination.nameSr}</p>}
       {statusOf(offer) && <p className="text-xs font-medium">{statusOf(offer)}</p>}
@@ -144,7 +150,7 @@ function Heading({ item, adults }: { item: ComparedItem; adults: number }) {
         href="/poredi"
         without={idOf(item)}
         aria-label={`Ukloni iz poređenja: ${name}`}
-        className="text-xs text-blue-600 font-medium"
+        className="inline-block py-1 text-xs text-blue-600 font-medium"
       >
         Ukloni
       </CompareLink>

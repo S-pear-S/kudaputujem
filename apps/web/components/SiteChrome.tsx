@@ -13,10 +13,10 @@ export function SiteHeader() {
           Kuda putujem
         </CurrencyLink>
         <nav aria-label="Glavni meni" className="text-sm text-slate-500 hidden sm:flex gap-6">
-          <CurrencyLink href="/pretraga" className="hover:text-slate-900">
+          <CurrencyLink href="/pretraga" className="inline-block py-1 hover:text-slate-900">
             Pretraga
           </CurrencyLink>
-          <CurrencyLink href={ABOUT_PATH} className="hover:text-slate-900">
+          <CurrencyLink href={ABOUT_PATH} className="inline-block py-1 hover:text-slate-900">
             O sajtu
           </CurrencyLink>
         </nav>

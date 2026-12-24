@@ -98,7 +98,7 @@ export default function OfferDetails({
                 ? `/pretraga?destinationSlug=${encodeURIComponent(destination.slug)}`
                 : '/pretraga'
             }
-            className="text-blue-600 font-medium"
+            className="inline-block py-1 text-blue-600 font-medium"
           >
             {destination ? `Pretraži: ${destination.nameSr}` : 'Pretraži ostale ponude'}
           </CurrencyLink>

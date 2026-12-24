@@ -76,7 +76,7 @@ export default async function PonudaPage(props: PageProps) {
     <div className="max-w-4xl mx-auto px-4 py-8">
       {/* Dugme "nazad" u pregledaču vraća i stari izbor za poređenje, a ovaj link čuva nov. */}
       <p className="mb-4 text-sm">
-        <CompareLink href="/pretraga" className="text-blue-600 font-medium">
+        <CompareLink href="/pretraga" className="inline-block py-1 text-blue-600 font-medium">
           Na rezultate pretrage
         </CompareLink>
       </p>

@@ -41,7 +41,7 @@ export default function OSajtuPage() {
       <h2 className="text-xl font-semibold text-slate-900 mt-8 mb-3">Kontakt</h2>
       {email ? (
         <p>
-          <a href={`mailto:${email}`} className="text-blue-600 font-medium hover:underline">
+          <a href={`mailto:${email}`} className="inline-block text-blue-600 font-medium hover:underline">
             {email}
           </a>
         </p>

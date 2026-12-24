@@ -23,7 +23,7 @@ export default function SiteLink({ url, departureId, label, primary }: Props) {
       className={
         primary
           ? 'relative z-10 inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4 py-2.5 rounded-lg transition-colors whitespace-nowrap'
-          : 'relative z-10 inline-flex items-center gap-1 text-blue-600 hover:text-blue-700 font-medium whitespace-nowrap'
+          : 'relative z-10 inline-flex items-center gap-1 py-1 text-blue-600 hover:text-blue-700 font-medium whitespace-nowrap'
       }
     >
       Na sajt

@@ -29,7 +29,7 @@ export default function CompareToggle({ id, name }: { id: string; name: string }
         type="button"
         onClick={handleClick}
         aria-label={`${label}: ${name}`}
-        className="text-sm text-blue-600 hover:text-blue-700 font-medium"
+        className="py-1 text-sm text-blue-600 hover:text-blue-700 font-medium"
       >
         {label}
       </button>
