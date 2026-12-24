@@ -21,6 +21,7 @@ function useSearchParams(): URLSearchParams {
       return () => listeners.delete(notify);
     },
     () => window.location.search,
+    () => window.location.search,
   );
   return new URLSearchParams(search);
 }

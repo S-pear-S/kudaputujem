@@ -3,7 +3,8 @@ import { Geist } from 'next/font/google';
 import { SiteFooter, SiteHeader } from '@/components/SiteChrome';
 import './globals.css';
 
-const geist = Geist({ subsets: ['latin'], variable: '--font-geist-sans' });
+// `latin-ext` nosi č, ć, đ, š i ž. Bez njega se učitava tek kad pregledač naiđe na prvo takvo slovo.
+const geist = Geist({ subsets: ['latin', 'latin-ext'], variable: '--font-geist-sans' });
 
 // Strana napravljena pri build-u ne može da nosi `nonce`, pa bi joj pregledač odbio skripte
 // (`middleware.ts`).
