@@ -1,6 +1,7 @@
 # Slike mesta i smeštaja
 
-Status: predlog, ništa nije napravljeno. Kasnija funkcija po odluci vlasnika ([0006](../decisions/0006-odluke-prikaz-i-osvezavanje.md), tačka 38).
+Status: predlog, ništa nije napravljeno. Odluka vlasnika ([0006](../decisions/0006-odluke-prikaz-i-osvezavanje.md), tačka 38): slike dolaze uz novi izgled, prvo mesta;
+slike smeštaja kad postoji dozvola ili licenca; mapa kasnije.
 Pravni deo je predlog za proveru sa pravnikom, ne pravni savet.
 
 ## 1. Odakle slike
@@ -14,7 +15,7 @@ Pravni deo je predlog za proveru sa pravnikom, ne pravni savet.
 
 **Ne koristi se:** slike sa sajtova agencija (i verdikt za oba izvora to zabranjuje, V7), slike iz pretraživača, sa društvenih mreža i sa sajtova za rezervacije, i licence
 sa oznakom NC (samo nekomercijalno) ili ND (bez izmena, a mi sečemo i smanjujemo). Agencije se ne kontaktiraju, pa slike smeštaja čekaju da se neko javi sam ili da se
-kupi licenca. **Prvi korak su zato samo mesta.** Ispod slike mesta piše naziv mesta, da posetilac ne pomisli da je to hotel.
+kupi licenca. **Uz novi izgled zato idu samo mesta.** Ispod slike mesta piše naziv mesta, da posetilac ne pomisli da je to hotel.
 
 CC BY-SA traži istu licencu za izmenjenu sliku. Zato isečak nosi istu oznaku i nikad se ne spaja sa drugom slikom ili tekstom u jednu.
 
@@ -43,13 +44,26 @@ Baza odbija odobrenu sliku bez izvora, autora, licence ili datuma, kao što izvo
   ([UKLANJANJE-AGENCIJE](../UKLANJANJE-AGENCIJE.md)). Zapis o izvoru i razlogu ostaje, slika ne.
   Sakriva se i pre provere ko traži: slika manje nije šteta.
 
-## 4. Kad slike nema
+## 4. Kartica ponude sa slikom i bez nje
 
-Većina smeštaja je neće imati, pa izgled mora da bude dobar bez nje. Nema sive kutije "nema slike" ni tuđe slike kao zamene.
+Većina smeštaja neće imati sliku, pa je kartica bez slike **osnovna**, a slika je dodatak.
 
-* Lista: kartica bez slike, isti raspored kao danas. Slika mesta stoji jednom, iznad rezultata, a ne na svakoj kartici.
-* Detalji: slika smeštaja ako postoji, inače ništa.
-* Slike ne utiču na redosled ponuda.
+| | Bez slike | Sa slikom smeštaja |
+|---|---|---|
+| Raspored | tekst levo, cena i dugme desno, preko cele širine | isto, a slika je levo od teksta |
+| Tekst i cena | ime, zvezdice, termin, prevoz, usluga, agencija; cena | isti podaci, istim redom i istom veličinom slova |
+| Računar | nema praznog mesta gde bi slika bila | slika 200 × 150 px (4:3) |
+| Telefon | ništa iznad imena | slika 96 × 96 px uz ime, a ne preko cele širine, da na ekran stane isto ponuda |
+| Čitač ekrana | ništa | slika se preskače, jer ime hotela stoji odmah do nje |
+
+* **Slika mesta nikad ne stoji na kartici**, ni umesto slike hotela: posetilac bi pomislio da gleda taj hotel. Ona stoji jednom, iznad rezultata, sa imenom mesta ispod.
+* Nema sive kutije "nema slike", crteža hotela ni slike drugog objekta iz istog lanca ili mesta.
+* Kartice sa slikom i bez nje stoje u istoj listi, pa ime i cena moraju da budu na istom mestu. Zato se širina teksta menja, a cena ostaje uz desnu ivicu.
+* Slika ne utiče na redosled ponuda i ne ističe ponudu: nema većeg okvira ni oznake.
+* Kad slika ne stigne, ostaje kartica bez slike, a ne prazan okvir.
+* Detalji: slika smeštaja na vrhu ako postoji, inače strana počinje imenom. Slika mesta može niže, uz ime mesta.
+
+Mere su predlog za novi izgled, ne odluka.
 
 ## 5. Veličine, disk i saobraćaj
 
@@ -101,9 +115,8 @@ Koordinata smeštaja koja je u stvari centar mesta mora da nosi oznaku "samo mes
 
 ## 8. Pitanja za vlasnika
 
-1. Da li prvo samo slike mesta, bez slika smeštaja? Predlog: da.
-2. Ko pregleda slike? Predlog: vlasnik, jednom, oko 300 mesta.
-3. Da li pravnik proverava potpise i obrazac dozvole zajedno sa ostalim pravnim tekstovima? Predlog: da.
+1. Ko pregleda slike? Predlog: vlasnik, jednom, oko 300 mesta.
+2. Da li pravnik proverava potpise i obrazac dozvole zajedno sa ostalim pravnim tekstovima? Predlog: da.
 
 Izvori, 24.12.2026: [Commons, korišćenje van Vikimedije](https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia),
 [Wikidata, licenca](https://www.wikidata.org/wiki/Wikidata:Licensing), [OSM, licenca i pitanja](https://osmfoundation.org/wiki/Licence/Licence_and_Legal_FAQ),

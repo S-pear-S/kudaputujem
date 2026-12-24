@@ -155,9 +155,13 @@ Odgovori na pitanja iz `docs/design/brzina-v1.md`, odeljak 10.
 
 ## Slike i mapa, 24.12.2026
 
-38. **Slike smestaja i mesta i mapa su kasnija funkcija, ne sada** (ZADATAK 149). Slike sa sajtova agencija se i dalje ne preuzimaju i ne prikazuju.
-    Predlog odakle slike smeju da dodju, kako se pregledaju i uklanjaju, i koja polja mapa trazi: `docs/design/slike-v1.md`. Taj predlog
-    vlasnik jos nije prihvatio.
+38. **Slike dolaze uz novi izgled, mapa kasnije** (ZADATAK 155; ranija formulacija iz zadatka 149 je i slike ostavljala za kasnije):
+    * uz novi izgled (M6) prvo idu slike mesta;
+    * slike smestaja samo kad za njih postoji dozvola ili licenca; slika mesta nikad ne stoji umesto slike hotela;
+    * mapa je kasnija funkcija.
+
+    Slike sa sajtova agencija se i dalje ne preuzimaju i ne prikazuju. Predlog odakle slike smeju da dodju, kako se pregledaju i uklanjaju, i koja polja mapa trazi: `docs/design/slike-v1.md`. Pojedinosti
+    tog predloga (izvori, pregled, potpis, velicine) vlasnik jos nije prihvatio.
 
 ## Prihvaceno po predlogu
 

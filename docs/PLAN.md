@@ -76,7 +76,8 @@ domen i kontakt mejl u User-Agentu, hosting (odluka na kraju, posle merenja obim
 Pocinje tek kad su M0 do M5 tehnicki zavrsene. Izvore i skillove za izgled daje vlasnik. Obuhvata
 izgled svih strana, i na telefonu, i kontrast teksta.
 **Do tada se UI radi samo funkcionalno:** postojece komponente i stil, bez rada na bojama, rasporedu,
-slovima i animacijama. Spisak funkcija, velicina i redosled: `docs/design/funkcije-v1.md`.
+slovima i animacijama. Uz novi izgled dolaze i slike mesta, a slike smestaja kad za njih postoji
+dozvola ili licenca (`docs/design/slike-v1.md`). Spisak funkcija, velicina i redosled: `docs/design/funkcije-v1.md`.
 Posle toga sledi **objava** (odluka vlasnika, `docs/decisions/0006-odluke-prikaz-i-osvezavanje.md`).
 **Izlaz:** vlasnik je pregledao i prihvatio izgled svake strane, i sajt je javan.
 
@@ -87,8 +88,7 @@ Posle toga sledi **objava** (odluka vlasnika, `docs/decisions/0006-odluke-prikaz
 
 ### Kasnije, ne sada
 Avio ponude (kad postoji izvor), provera cene uzivo za otvorenu ponudu, lead forma (samo ako
-projekat postane velik), drugi trzisni regioni, slike mesta i smestaja i mapa
-(`docs/design/slike-v1.md`).
+projekat postane velik), drugi trzisni regioni, mapa (`docs/design/slike-v1.md`, odeljak 7).
 
 ## 3. Kako radimo
 
