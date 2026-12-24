@@ -2,7 +2,7 @@
 
 import { Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useId, useState } from 'react';
+import { useId, useState, useTransition } from 'react';
 import { currentIds } from '@/lib/compare';
 import { requestedCurrency } from '@/lib/currency';
 import { type Party, partyOf, partySearch } from '@/lib/party';
@@ -29,6 +29,8 @@ interface Props {
 
 export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName = '' }: Props) {
   const router = useRouter();
+  // Traje dok nova strana ne stigne; za to vreme drugi klik ne šalje isti upit ponovo.
+  const [searching, startSearch] = useTransition();
   const id = useId();
   const [destination, setDestination] = useState<DestinationValue>({
     text: destinationName,
@@ -50,6 +52,7 @@ export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName 
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (searching) return;
     if (destination.chosen === null && destination.text.trim() !== '') {
       // Inače bi pretraga prošla kroz sva mesta kao da ništa nije upisano.
       setDestinationError(true);
@@ -69,7 +72,7 @@ export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName 
     // Valuta izabrana u podnožju važi i za novu pretragu, i sa početne strane.
     const currency = requestedCurrency(new URLSearchParams(window.location.search).get('currency'));
     if (currency) params.set('currency', currency);
-    router.push(`/pretraga?${params.toString()}`);
+    startSearch(() => router.push(`/pretraga?${params.toString()}`));
   }
 
   return (
@@ -166,11 +169,15 @@ export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName 
       {/* Dugme */}
       <button
         type="submit"
+        aria-disabled={searching}
         className="w-full flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-xl transition-colors"
       >
         <Search size={18} />
-        Traži
+        {searching ? 'Tražim…' : 'Traži'}
       </button>
+      <span aria-live="polite" className="sr-only">
+        {searching && 'Tražim…'}
+      </span>
     </form>
   );
 }

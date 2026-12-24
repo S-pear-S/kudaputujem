@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ResultControls from '@/components/ResultControls';
@@ -25,6 +25,32 @@ async function openFilters(params: SearchParams) {
   await userEvent.click(screen.getByRole('tab', { name: /Filteri/ }));
   return view;
 }
+
+describe('dok nova strana ne stigne (ZADATAK 154)', () => {
+  const FILTERED = { ...FOUND, priceMax: '700' };
+  const sort = () => userEvent.selectOptions(field('Sortiraj po'), 'DATE-DESC');
+  const remove = () => userEvent.click(screen.getByRole('button', { name: 'Ukloni filtere' }));
+
+  it.each([
+    ['sortiranje', async () => void render(<ResultControls params={FILTERED} />), sort],
+    ['filteri', async () => void (await openFilters(FILTERED)), apply],
+    ['uklanjanje filtera', async () => void (await openFilters(FILTERED)), remove],
+  ])('%s: piše da se učitava, a drugi klik ne šalje još jedan upit', async (_, open, act_) => {
+    let arrive = () => {};
+    push.mockReturnValueOnce(new Promise<void>((resolve) => (arrive = resolve)));
+    await open();
+    expect(document.querySelector('[aria-live]')?.textContent).toBe('');
+    await act_();
+    expect(document.querySelector('[aria-live]')?.textContent).toBe('Učitavam…');
+    await act_();
+    expect(push).toHaveBeenCalledTimes(1);
+
+    await act(async () => arrive());
+    expect(document.querySelector('[aria-live]')?.textContent).toBe('');
+    await act_();
+    expect(push).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe('sortiranje', () => {
   it('nudi sve što API prima', () => {

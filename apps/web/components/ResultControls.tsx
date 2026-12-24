@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useState, useTransition } from 'react';
 import { currentIds } from '@/lib/compare';
 import { currencyOf } from '@/lib/currency';
 import {
@@ -21,9 +21,22 @@ const FIELD =
   'w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500';
 const LABEL = 'block text-xs font-medium text-slate-500 mb-1';
 
+/** Nova adresa rezultata. Dok strana za nju ne stigne, `loading` je `true` i drugi klik ne šalje
+ * još jedan upit. */
+interface Controls {
+  params: SearchParams;
+  loading: boolean;
+  go: (href: string) => void;
+}
+
 /** Sortiranje i filteri nad rezultatima. Stanje je u adresi, ovde je samo otvorena kartica. */
 export default function ResultControls({ params }: { params: SearchParams }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>('Sortiranje');
+  const router = useRouter();
+  const [loading, startLoading] = useTransition();
+  const go = (href: string) => {
+    if (!loading) startLoading(() => router.push(href));
+  };
   const active = FILTER_KEYS.filter((key) => params[key]).length;
 
   /** Strelice menjaju karticu, a Tab ide dalje na njen sadržaj. */
@@ -58,28 +71,31 @@ export default function ResultControls({ params }: { params: SearchParams }) {
           </button>
         ))}
       </div>
+      <p aria-live="polite" className="text-xs text-slate-500">
+        {loading && 'Učitavam…'}
+      </p>
       <div id="kartica-sadrzaj" role="tabpanel" aria-labelledby={`kartica-${tab}`}>
         {tab === 'Sortiranje' ? (
-          <Sorting params={params} />
+          <Sorting params={params} loading={loading} go={go} />
         ) : (
           // Nova adresa znači nova polazna polja, npr. posle "nazad" u pregledaču.
-          <Filters key={JSON.stringify(params)} params={params} />
+          <Filters key={JSON.stringify(params)} params={params} loading={loading} go={go} />
         )}
       </div>
     </section>
   );
 }
 
-function Sorting({ params }: { params: SearchParams }) {
-  const router = useRouter();
+function Sorting({ params, loading, go }: Controls) {
   return (
     <label className="block sm:max-w-xs">
       <span className={LABEL}>Sortiraj po</span>
       <select
         value={sortOf(params).value}
+        aria-disabled={loading}
         onChange={(e) => {
           const [sortBy, sortDir] = e.target.value.split('-');
-          router.push(resultsHref(params, { sortBy, sortDir, ids: currentIds() }));
+          go(resultsHref(params, { sortBy, sortDir, ids: currentIds() }));
         }}
         className={FIELD}
       >
@@ -93,8 +109,7 @@ function Sorting({ params }: { params: SearchParams }) {
   );
 }
 
-function Filters({ params }: { params: SearchParams }) {
-  const router = useRouter();
+function Filters({ params, loading, go }: Controls) {
   const [mode, setMode] = useState(oneOf(TRANSPORT_MODES, params.transportMode, 'AGENCY'));
   const [error, setError] = useState<string | null>(null);
   const currency = currencyOf(params.currency);
@@ -112,7 +127,7 @@ function Filters({ params }: { params: SearchParams }) {
       return;
     }
     const filters = Object.fromEntries(FILTER_KEYS.map((key) => [key, value(key)]));
-    router.push(resultsHref(params, { ...filters, transportMode: mode, ids: currentIds() }));
+    go(resultsHref(params, { ...filters, transportMode: mode, ids: currentIds() }));
   }
 
   return (
@@ -171,6 +186,7 @@ function Filters({ params }: { params: SearchParams }) {
       <div className="flex items-center gap-4">
         <button
           type="submit"
+          aria-disabled={loading}
           className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4 py-2.5 rounded-lg transition-colors"
         >
           Primeni filtere
@@ -178,8 +194,9 @@ function Filters({ params }: { params: SearchParams }) {
         {FILTER_KEYS.some((key) => params[key]) && (
           <button
             type="button"
+            aria-disabled={loading}
             onClick={() =>
-              router.push(
+              go(
                 resultsHref(params, {
                   ...Object.fromEntries(FILTER_KEYS.map((key) => [key, null])),
                   ids: currentIds(),

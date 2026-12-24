@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import SearchForm from '@/components/SearchForm';
@@ -50,6 +50,24 @@ function pushed(): URLSearchParams {
   expect(path).toBe('/pretraga');
   return new URLSearchParams(query);
 }
+
+describe('dok nova strana ne stigne (ZADATAK 154)', () => {
+  it('dugme to kaže, a drugi klik ne šalje isti upit ponovo', async () => {
+    let arrive = () => {};
+    push.mockReturnValueOnce(new Promise<void>((resolve) => (arrive = resolve)));
+    render(<SearchForm apiBaseUrl={API} />);
+    await submit();
+    const button = screen.getByRole('button', { name: 'Tražim…' });
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(document.querySelector('[aria-live]')?.textContent).toBe('Tražim…');
+    await userEvent.click(button);
+    expect(push).toHaveBeenCalledTimes(1);
+
+    await act(async () => arrive());
+    await submit();
+    expect(push).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe('destinacija', () => {
   it('upisana a neizabrana ne pokreće pretragu', async () => {
