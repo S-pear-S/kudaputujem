@@ -1,11 +1,13 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
+import Stars from '@/components/Stars';
 import type {
   AccommodationSuggestion,
   DestinationSuggestion,
   DestinationsResponse,
 } from '@/lib/types';
+import { displayName } from '@/lib/names';
 import { plural } from '@/lib/utils';
 
 const KIND_LABEL: Record<string, string> = {
@@ -39,6 +41,7 @@ export interface DestinationValue {
 
 interface Option {
   value: DestinationValue;
+  stars?: number | null;
   detail: string;
   similar: boolean;
 }
@@ -56,10 +59,10 @@ const placeOption = (d: DestinationSuggestion): Option => ({
 });
 
 const accommodationOption = (a: AccommodationSuggestion): Option => ({
-  value: { text: a.name, chosen: { accommodationId: String(a.id) } },
+  value: { text: displayName(a.name), chosen: { accommodationId: String(a.id) } },
+  stars: a.stars,
   detail: detail([
     ACCOMMODATION_LABEL[a.kind],
-    a.stars === null ? null : `${a.stars}*`,
     a.place,
     a.country,
     offersLabel(a.activeOffers, null),
@@ -167,7 +170,8 @@ export default function DestinationInput({ apiBaseUrl, value, onChange, errorId 
                 index === active ? 'bg-slate-50' : ''
               }`}
             >
-              <span className="text-slate-900">{option.value.text}</span>{' '}
+              <span className="text-slate-900">{option.value.text}</span>
+              <Stars count={option.stars} />{' '}
               <span className="ml-1 text-xs text-slate-500">{option.detail}</span>
             </li>
           );

@@ -2,6 +2,7 @@ import CompareLink from '@/components/CompareLink';
 import PriceNotes from '@/components/PriceNotes';
 import SiteLink from '@/components/SiteLink';
 import UnknownSurcharges from '@/components/UnknownSurcharges';
+import { displayTitle } from '@/lib/names';
 import type { OfferDeparture, OtherOffer, SameAccommodation as Comparison } from '@/lib/types';
 import {
   BOARD_LABEL,
@@ -88,7 +89,7 @@ function Other({ offer, compared }: { offer: OtherOffer; compared: OfferDepartur
         <SiteLink
           url={offer.url}
           departureId={departure.departureId}
-          label={`Na sajt: ${agency.name}, ${offer.title}`}
+          label={`Na sajt: ${agency.name}, ${displayTitle(offer.title)}`}
         />
       </div>
     </li>

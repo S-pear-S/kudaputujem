@@ -1,4 +1,4 @@
-import { Clock, Star } from 'lucide-react';
+import { Clock } from 'lucide-react';
 import CurrencyLink from '@/components/CurrencyLink';
 import Clicks from '@/components/Clicks';
 import CompareToggle from '@/components/CompareToggle';
@@ -6,9 +6,11 @@ import PriceBreakdown from '@/components/PriceBreakdown';
 import PriceNotes from '@/components/PriceNotes';
 import SameAccommodation from '@/components/SameAccommodation';
 import SiteLink from '@/components/SiteLink';
+import Stars from '@/components/Stars';
 import TransportOptions from '@/components/TransportOptions';
 import type { OfferDeparture, OfferDetail, RoomPrice, Surcharge } from '@/lib/types';
 import { compareId } from '@/lib/compare';
+import { displayTitle, offerName } from '@/lib/names';
 import { ESTIMATES_INCOMPLETE, partyText } from '@/lib/party';
 import { childrenPaySurcharge } from '@/lib/surcharges';
 import {
@@ -61,18 +63,11 @@ export default function OfferDetails({
           {destination && (
             <p className="text-xs text-blue-600 font-medium mb-0.5">{destination.nameSr}</p>
           )}
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold text-slate-900">
-              {accommodation?.name ?? offer.title}
-            </h1>
-            {accommodation?.stars != null && (
-              <span className="flex items-center gap-0.5 text-amber-400 shrink-0">
-                <Star size={15} fill="currentColor" />
-                <span className="font-medium text-slate-600">{accommodation.stars}</span>
-              </span>
-            )}
+          <div>
+            <h1 className="inline text-2xl font-bold text-slate-900">{offerName(offer)}</h1>
+            <Stars count={accommodation?.stars} />
           </div>
-          <p className="mt-1">{offer.title}</p>
+          <p className="mt-1">{displayTitle(offer.title)}</p>
           <p className="mt-2 text-xs text-slate-500 flex flex-wrap items-center gap-x-3 gap-y-1">
             <span>Agencija: {agency.name}</span>
             <span className="flex items-center gap-1">

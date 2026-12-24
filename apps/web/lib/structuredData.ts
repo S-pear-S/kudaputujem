@@ -1,4 +1,5 @@
 import { SITE_URL } from './config';
+import { displayName, displayTitle } from './names';
 import { destinationPath, offerPath } from './seo';
 import type { OfferDetail, SearchResponse } from './types';
 
@@ -34,7 +35,7 @@ export function searchData(result: SearchResponse, path: string): Thing | null {
   const { destination, accommodation } = result;
   const crumbs: Crumb[] = [];
   if (destination) crumbs.push({ name: destination.nameSr, path: destinationPath(destination.slug) });
-  if (accommodation) crumbs.push({ name: accommodation.name, path });
+  if (accommodation) crumbs.push({ name: displayName(accommodation.name), path });
   if (crumbs.length === 0) crumbs.push({ name: 'Pretraga', path });
   else crumbs[crumbs.length - 1].path = path;
   return graph([organization(SITE_URL), breadcrumbs(SITE_URL, crumbs)]);
@@ -52,7 +53,7 @@ export function offerData(offer: OfferDetail): Thing | null {
   if (offer.destination) {
     crumbs.push({ name: offer.destination.nameSr, path: destinationPath(offer.destination.slug) });
   }
-  crumbs.push({ name: offer.title, path });
+  crumbs.push({ name: displayTitle(offer.title), path });
   const things = [organization(SITE_URL), breadcrumbs(SITE_URL, crumbs)];
   const prices =
     offer.state === 'ACTIVE'
@@ -70,7 +71,7 @@ export function offerData(offer: OfferDetail): Thing | null {
       dateModified: offer.lastSeenAt,
       mainEntity: {
         '@type': 'TouristTrip',
-        name: offer.title,
+        name: displayTitle(offer.title),
         offers: {
           '@type': 'AggregateOffer',
           lowPrice: sorted[0].totalAmount,

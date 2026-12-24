@@ -7,6 +7,7 @@ import OfferDetails from '@/components/OfferDetails';
 import RateNote from '@/components/RateNote';
 import { fetchOffer, type OfferOutcome } from '@/lib/api';
 import { requestedCurrency } from '@/lib/currency';
+import { displayTitle } from '@/lib/names';
 import { partyParams } from '@/lib/party';
 import { NO_INDEX, canonical, offerPath } from '@/lib/seo';
 import { offerData } from '@/lib/structuredData';
@@ -50,7 +51,8 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
   if (!outcome.ok) return { title: 'Ponuda', robots: NO_INDEX };
   const { offer } = outcome;
   const place = offer.destination?.nameSr;
-  const title = place && !offer.title.includes(place) ? `${offer.title}, ${place}` : offer.title;
+  const shown = displayTitle(offer.title);
+  const title = place && !shown.includes(place) ? `${shown}, ${place}` : shown;
   return {
     title,
     // Bez cene: opis u pretraživaču može da bude star nedeljama.

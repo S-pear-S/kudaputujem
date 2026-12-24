@@ -1,13 +1,15 @@
-import { Clock, Star } from 'lucide-react';
+import { Clock } from 'lucide-react';
 import Clicks from '@/components/Clicks';
 import CompareLink from '@/components/CompareLink';
 import CompareToggle from '@/components/CompareToggle';
 import PriceNotes from '@/components/PriceNotes';
 import SiteLink from '@/components/SiteLink';
+import Stars from '@/components/Stars';
 import TransportOptions from '@/components/TransportOptions';
 import UnknownSurcharges from '@/components/UnknownSurcharges';
 import type { OfferCard as OfferCardType, TransportMode } from '@/lib/types';
 import { compareId } from '@/lib/compare';
+import { offerName } from '@/lib/names';
 import { partyText } from '@/lib/party';
 import {
   BOARD_LABEL,
@@ -33,6 +35,7 @@ export default function OfferCard({ offer, transportMode }: Props) {
   const { accommodation, destination, departure, price, agency } = offer;
   const board = BOARD_LABEL[departure.boardType];
   const stateLabel = STATE_LABEL[offer.state];
+  const name = offerName(offer);
 
   return (
     <article className="relative bg-white rounded-xl border border-slate-200 overflow-hidden hover:shadow-md transition-shadow p-4">
@@ -43,22 +46,17 @@ export default function OfferCard({ offer, transportMode }: Props) {
             {destination && (
               <p className="text-xs text-blue-600 font-medium mb-0.5">{destination.nameSr}</p>
             )}
-            <div className="flex items-center gap-2">
-              <h2 className="font-semibold text-slate-900 leading-snug">
+            <div className="leading-snug">
+              <h2 className="inline font-semibold text-slate-900">
                 {/* `after` širi link na ceo red; linkovi ka agencijama su iznad njega */}
                 <CompareLink
                   href={offerHref(offer, price.adults)}
                   className="after:absolute after:inset-0"
                 >
-                  {accommodation?.name ?? offer.title}
+                  {name}
                 </CompareLink>
               </h2>
-              {accommodation?.stars != null && (
-                <span className="flex items-center gap-0.5 text-amber-400 shrink-0">
-                  <Star size={13} fill="currentColor" />
-                  <span className="text-xs font-medium text-slate-600">{accommodation.stars}</span>
-                </span>
-              )}
+              <Stars count={accommodation?.stars} />
             </div>
           </div>
 
@@ -129,7 +127,7 @@ export default function OfferCard({ offer, transportMode }: Props) {
             <Clicks count={offer.clicks} />
             <CompareToggle
               id={compareId(offer.offerId, departure.departureId)}
-              name={`${accommodation?.name ?? offer.title}, ${agency.name}`}
+              name={`${name}, ${agency.name}`}
             />
           </div>
         </div>

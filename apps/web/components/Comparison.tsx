@@ -2,7 +2,9 @@ import CompareLink from '@/components/CompareLink';
 import { NOTICE } from '@/components/OfferDetails';
 import PriceNotes from '@/components/PriceNotes';
 import SiteLink from '@/components/SiteLink';
+import Stars from '@/components/Stars';
 import UnknownSurcharges from '@/components/UnknownSurcharges';
+import { offerName } from '@/lib/names';
 import { type Party, partyText } from '@/lib/party';
 import type { ComparedDeparture, ComparedItem, ComparedOffer, Surcharge } from '@/lib/types';
 import {
@@ -102,7 +104,7 @@ export default function Comparison({
                   <SiteLink
                     url={offer.url}
                     departureId={offer.departure.departureId}
-                    label={`Na sajt: ${offer.agency.name}, ${nameOf(offer)}`}
+                    label={`Na sajt: ${offer.agency.name}, ${offerName(offer)}`}
                     primary
                   />
                 ) : (
@@ -142,7 +144,7 @@ function Row({
 
 function Heading({ item, adults }: { item: ComparedItem; adults: number }) {
   const { offer } = item;
-  const name = offer ? nameOf(offer) : `Ponuda ${item.offerId}`;
+  const name = offer ? offerName(offer) : `Ponuda ${item.offerId}`;
   return (
     <div className="space-y-1">
       <p className="font-semibold text-slate-900">
@@ -153,6 +155,7 @@ function Heading({ item, adults }: { item: ComparedItem; adults: number }) {
         ) : (
           name
         )}
+        <Stars count={offer?.accommodation?.stars} />
       </p>
       {offer?.destination && <p className="text-xs">{offer.destination.nameSr}</p>}
       {statusOf(offer) && <p className="text-xs font-medium">{statusOf(offer)}</p>}
@@ -198,8 +201,6 @@ function Surcharges({ of: offer, kind }: { of: Shown; kind: Surcharge['kind'] })
 }
 
 const isShown = (offer: ComparedOffer): offer is Shown => offer.departure !== null;
-
-const nameOf = (offer: ComparedOffer) => offer.accommodation?.name ?? offer.title;
 
 /** Oznaka iz adrese, a ne termin koji je prikazan: po njoj se ponuda uklanja iz izbora. */
 const idOf = ({ offerId, departureId }: ComparedItem) =>

@@ -11,6 +11,7 @@ import Suggestions from '@/components/Suggestions';
 import { type SuggestionsOutcome, fetchOffers, fetchSuggestions } from '@/lib/api';
 import { API_BASE_URL } from '@/lib/config';
 import { resultsHref, sortOf } from '@/lib/refinements';
+import { displayName } from '@/lib/names';
 import { NO_INDEX, canonical } from '@/lib/seo';
 import { searchData } from '@/lib/structuredData';
 import type { SearchParams, SearchResponse, TransportMode } from '@/lib/types';
@@ -37,7 +38,7 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
   const outcome = await fetchOffers(params);
   if (!outcome.ok) return { title: 'Rezultati pretrage', robots: NO_INDEX };
   const { total, page, destination, accommodation } = outcome.result;
-  const name = accommodation?.name ?? destination?.nameSr;
+  const name = accommodation ? displayName(accommodation.name) : destination?.nameSr;
   return {
     title: `${name ? `${name}: ponude agencija` : 'Ponude agencija'}${page > 1 ? `, strana ${page}` : ''}`,
     description: name
@@ -55,7 +56,7 @@ export default async function PretragaPage({ searchParams }: PageProps) {
   const found = outcome.ok ? outcome.result : null;
   // Uz grešku nema imena, pa forma pokazuje ono što piše u adresi.
   const destinationName =
-    found?.accommodation?.name ??
+    (found?.accommodation && displayName(found.accommodation.name)) ??
     found?.destination?.nameSr ??
     params.destinationSlug ??
     (params.accommodationId ? `Smeštaj ${params.accommodationId}` : '');
