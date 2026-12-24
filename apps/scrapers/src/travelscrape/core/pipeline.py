@@ -4,7 +4,7 @@ Tok:
     1. Uzme adapter iz registra
     2. Proveri robots.txt za sve dozvoljene domene
     3. Otvori runu na API-ju; runu koju je pad ostavio otvorenom API tada zatvara
-    4. Skrepuje ponude kroz adapter
+    4. Skrepuje ponude kroz adapter, najduze koliko izvor sme da traje
     5. API uporedi ceo krug sa prethodnim; pokvaren krug se ne upisuje
     6. Salje ponude u batchevima
     7. Zatvori runu sa summary-jem
@@ -27,6 +27,7 @@ from .fetch import (
     HttpFetcher,
     RobotsDisallowedError,
     RobotsUnavailableError,
+    RunTooLongError,
     SiteBlockedError,
 )
 from .ingest import IngestClient
@@ -88,7 +89,8 @@ class PipelineRunner:
         counts = CellCounts()
 
         with IngestClient(self._cfg) as ingest:
-            run_id = ingest.start_run(source_slug, trigger)
+            run = ingest.start_run(source_slug, trigger)
+            run_id = run.run_id
 
             try:
                 async with HttpFetcher(allowed, self._cfg, self._paces) as fetcher:
@@ -104,10 +106,20 @@ class PipelineRunner:
                                 raise refusal
                             raise RobotsDisallowedError(f"{refusal}. Isključiti izvor.")
 
+                    limit_s = run.time_limit_s(fetcher.delay_s(allowed))
+                    deadline = asyncio.timeout(limit_s)
                     try:
                         with cells.counting() as counts:
-                            async for offer in adapter.scrape(fetcher):
-                                offers.append(offer)
+                            async with deadline:
+                                async for offer in adapter.scrape(fetcher):
+                                    offers.append(offer)
+                    except TimeoutError as exc:
+                        if not deadline.expired():
+                            raise
+                        raise RunTooLongError(
+                            f"krug je prekinut posle {limit_s / 60:.0f} min, koliko najduze sme da "
+                            f"traje; procitano strana: {fetcher.pages_fetched}, nista nije upisano"
+                        ) from exc
                     finally:
                         pages_fetched = fetcher.pages_fetched
                         failed_pages = fetcher.failed_pages
@@ -141,7 +153,7 @@ class PipelineRunner:
                 error_msg = str(exc)
                 site_block = exc.block
                 log.error("Runa #%d prekinuta: %s", run_id, exc)
-            except RobotsDisallowedError as exc:
+            except (RobotsDisallowedError, RunTooLongError) as exc:
                 status = "FAILED"
                 error_msg = str(exc)
                 log.error("Runa #%d prekinuta: %s", run_id, exc)

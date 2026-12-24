@@ -49,6 +49,7 @@ class SourceRow:
     config: dict[str, Any]
     base_url: str
     link_domains: list[str]
+    max_run_minutes: int
 
 
 def find_source(slug: str) -> SourceRow:
@@ -57,7 +58,7 @@ def find_source(slug: str) -> SourceRow:
             """
             SELECT id, agency_id, slug, crawl_delay_ms, max_concurrency, requires_browser,
                    expected_min_items, robots_allowed, is_enabled, config, base_url,
-                   link_domains
+                   link_domains, max_run_minutes
             FROM source WHERE slug = %(slug)s
             """,
             {"slug": slug},
@@ -79,6 +80,7 @@ def find_source(slug: str) -> SourceRow:
         config=row["config"],
         base_url=row["base_url"],
         link_domains=row["link_domains"],
+        max_run_minutes=row["max_run_minutes"],
     )
 
 
@@ -124,6 +126,14 @@ def start(request: StartRunRequest) -> StartRunResponse:
         if inserted is None:  # pragma: no cover — RETURNING id posle uspešnog INSERT-a ne izostaje
             raise RuntimeError("INSERT ... RETURNING id nije vratio red")
         run_id: int = inserted["id"]
+        last_good = conn.execute(
+            """
+            SELECT pages_fetched + pages_failed AS pages FROM crawl_run
+            WHERE source_id = %(source_id)s AND status = 'OK'
+            ORDER BY started_at DESC LIMIT 1
+            """,
+            {"source_id": source.id},
+        ).fetchone()
 
     if interrupted:
         log.warning("Izvor %s: zatvorene prekinute runde %s", source.slug, interrupted)
@@ -138,6 +148,8 @@ def start(request: StartRunRequest) -> StartRunResponse:
         max_concurrency=source.max_concurrency,
         requires_browser=source.requires_browser,
         config=source.config,
+        max_run_minutes=source.max_run_minutes,
+        usual_pages=last_good["pages"] if last_good else None,
     )
 
 

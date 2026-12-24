@@ -260,3 +260,30 @@ def test_run_without_cells_skips_the_cell_check(client: TestClient) -> None:
     """Skreper koji još ne broji ćelije ne sme da dobije SUSPECT zbog toga."""
     _good_run(client, _offers(range(50)), _cells(unread=0, read=50))
     assert _check(client, _offers(range(50)))[1] == []
+
+def test_start_tells_how_long_the_run_may_take(client: TestClient) -> None:
+    """Skreper po ovome prekida spor sajt, a rok produzava kad izvor ima mnogo strana."""
+
+    def started() -> tuple[int, int | None]:
+        answer = client.post("/internal/runs", json={"source_slug": _SLUG}).json()
+        return answer["max_run_minutes"], answer["usual_pages"]
+
+    with psycopg.connect(DATABASE_URL or "", autocommit=True) as owner:
+        owner.execute("UPDATE source SET max_run_minutes = 45 WHERE slug = %s", (_SLUG,))
+        try:
+            _day(client, _offers(range(50)), pages_fetched=37, failed_pages=[f"{_SITE}/pala"])
+            assert started() == (45, 38)
+        finally:
+            owner.execute(
+                "UPDATE source SET max_run_minutes = DEFAULT WHERE slug = %s", (_SLUG,)
+            )
+    assert started()[0] == 180
+
+
+@pytest.mark.parametrize("minutes", [0, 1441])
+def test_run_limit_out_of_range_is_refused(minutes: int) -> None:
+    with (
+        psycopg.connect(DATABASE_URL or "") as owner,
+        pytest.raises(psycopg.errors.CheckViolation),
+    ):
+        owner.execute("UPDATE source SET max_run_minutes = %s", (minutes,))

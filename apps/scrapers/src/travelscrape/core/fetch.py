@@ -84,6 +84,10 @@ class SiteDownError(FetchError):
     """Previše stranica zaredom je palo."""
 
 
+class RunTooLongError(FetchError):
+    """Citanje sajta traje duze od najduzeg dozvoljenog kruga tog izvora."""
+
+
 class ResponseTooLargeError(FetchError):
     """Odgovor je veci od `max_response_bytes`."""
 
@@ -609,6 +613,11 @@ class HttpFetcher:
         # `robots.txt` se dohvata ovde, pa i on trosi mesto i razmak svog domena.
         async with self._get_limiter(httpx.URL(base_url).host).slot():
             return await self._robots.is_allowed(base_url, self._client)
+
+    def delay_s(self, domains: Iterable[str]) -> float:
+        """Najveci razmak izmedju zahteva za ove domene, i `Crawl-delay` iz robots.txt."""
+        asked = (self._robots.crawl_delay(f"https://{domain}/") for domain in domains)
+        return max(self._cfg.min_request_delay_s, *(delay or 0.0 for delay in asked), 0.0)
 
     def robots_refusal(self, url: str) -> RobotsDisallowedError:
         """Greska posle `check_robots` koji nije dozvolio `url`: zabrana, ili sajt ne odgovara."""

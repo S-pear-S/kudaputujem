@@ -6,6 +6,7 @@ Skreper NE zna za bazu — sve ide kroz ovaj klijent.
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from typing import Any
 
 import httpx
@@ -26,6 +27,20 @@ log = logging.getLogger(__name__)
 
 class ApiUnavailableError(RuntimeError):
     """API nije odgovorio ili je vratio 5xx; isti zahtev kasnije može da uspe."""
+
+
+@dataclass(frozen=True)
+class StartedRun:
+    run_id: int
+    #: Najduze citanje sajta, iz `source.max_run_minutes`.
+    max_minutes: float = 180
+    #: Strana u poslednjem dobrom krugu; 0 dok ga nema.
+    usual_pages: int = 0
+
+    def time_limit_s(self, delay_s: float) -> float:
+        """Rok za citanje. Uredan krug traje najmanje strane puta razmak, pa rok nikad nije kraci od
+        dva takva kruga: inace bi velik izvor padao svakog dana."""
+        return max(self.max_minutes * 60, 2 * self.usual_pages * delay_s)
 
 
 class IngestClient:
@@ -71,13 +86,17 @@ class IngestClient:
         states: list[dict[str, Any]] = self._retrying("POST", "/internal/health")["sources"]
         return states
 
-    def start_run(self, source_slug: str, trigger: str = "MANUAL") -> int:
-        """Otvara novu crawl runu. Vraca run_id."""
+    def start_run(self, source_slug: str, trigger: str = "MANUAL") -> StartedRun:
+        """Otvara novu crawl runu."""
         # snake_case (ADR 0002: /internal/* je snake_case); oblik cuva ugovorni test.
         resp = self._post("/internal/runs", {"source_slug": source_slug, "trigger_kind": trigger})
-        run_id: int = resp["run_id"]
-        log.info("Runa #%d otvorena za %s", run_id, source_slug)
-        return run_id
+        run = StartedRun(
+            run_id=resp["run_id"],
+            max_minutes=resp.get("max_run_minutes", StartedRun.max_minutes),
+            usual_pages=resp.get("usual_pages") or 0,
+        )
+        log.info("Runa #%d otvorena za %s", run.run_id, source_slug)
+        return run
 
     def send_batch(
         self,

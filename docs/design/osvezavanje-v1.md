@@ -208,6 +208,7 @@ krug staje, da se sajt koji je pao ne obilazi do kraja.
 | Prosečna cena, po valuti | `check_price_change` | promena od 50% ili veća, naviše ili naniže; ili valuta koje više nema | isto |
 | **Pri zatvaranju:** viđene ponude | `suspect_ratio` | 50% proseka poslednjih 5 dobrih krugova ili manje, ili ispod `expected_min_items` | SUSPECT, ništa se ne gasi; upis je već gotov |
 | Pale stranice | `suspect_failed_pages_ratio` | više od 20% | isto |
+| **Tokom čitanja:** trajanje | `source.max_run_minutes` | 180 min, ili dva puta strane iz poslednjeg dobrog kruga puta razmak kad je to više | FAILED, ništa se ne upisuje i ne gasi |
 
 Pragovi osim 50% za viđene ponude su pretpostavke i podešavaju se posle prvih 14 krugova.
 

@@ -67,9 +67,9 @@ na sajt vraćaju se u sledećem krugu.
 | # | Šta | Ispravka | Veličina |
 |---|---|---|---|
 | 1 | Krug od 20 h. Preko oko 430 izvora po 100 strana, ili 123 po 350, ne staje ni u dan; svaki spor sajt smanjuje taj broj | 5 sajtova u isto vreme u istom procesu, uz isti razmak po sajtu: oko 4 do 5 h. Spor sajt tada zadrži samo jedan od pet redova | srednja |
-| 2 | Spor sajt radi satima bez uzbune | najduže trajanje kruga po izvoru, npr. 3 h, pa prekid i uzbuna; bez gašenja ponuda | mala |
-| 3 | Kad `robots.txt` vrati 500 ili ne odgovori, uzbuna kaže "robots.txt zabranjuje ... Isključiti izvor ili kontaktirati agenciju". To nije tačno, a agencije se ne kontaktiraju | drugi tekst: "sajt ne odgovara", bez saveta da se izvor isključi | mala |
-| 4 | Tačno pola ponuda prolazi kao uredan krug | granica "pola ili manje" | jedan red i test |
+| 2 | Spor sajt radi satima bez uzbune | najduže trajanje kruga po izvoru, npr. 3 h, pa prekid i uzbuna; bez gašenja ponuda. **Urađeno, zadatak 156** | mala |
+| 3 | Kad `robots.txt` vrati 500 ili ne odgovori, uzbuna kaže "robots.txt zabranjuje ... Isključiti izvor ili kontaktirati agenciju". To nije tačno, a agencije se ne kontaktiraju | drugi tekst: "sajt ne odgovara", bez saveta da se izvor isključi. **Urađeno, zadatak 156** | mala |
+| 4 | Tačno pola ponuda prolazi kao uredan krug | granica "pola ili manje". **Urađeno, zadatak 156** | jedan red i test |
 
 Redosled: 3 i 4 odmah, 2 pre prvog pravog kruga, 1 kad bude oko 20 izvora. Broj 1 ne treba ranije: 22 izvora traju oko 4,5 h.
 

@@ -19,6 +19,7 @@ izvora u [STRATEGIJA-IZVORA.md](STRATEGIJA-IZVORA.md), a ovde je samo redosled i
 | | | | pogresan `base_url`, ili `link_domains` | sve ponude odbijene, krug SUSPECT, uzbuna |
 | | | | `expected_min_items`: oko polovine ponuda sa probnog kruga | CHECK `ck_source_enabled_requires_rules` |
 | | | | pravilo za uzrast: `child_age_verdict` i `child_age_checked_at`, uz `STATED` i `child_age_upper`, `child_age_on` | isti CHECK; kad sajt ne navodi, upisuje se `NOT_STATED` |
+| | | | `max_run_minutes`: ostaje 180, veci samo ako se prvi krug ocekuje duzi od oko 2 sata | krug stane sa porukom i uzbunom, nista se ne upisuje |
 | 7 | Prvi krug: `travelscrape run <slug> --dry-run`, pa bez `--dry-run` | vlasnik | da se procitaju upozorenja | broj i prva dva stoje u ispisu; svako jutro ponovo |
 | 8 | `python -m travelapi.review`: mesta, pa parovi smestaja | vlasnik | pregled | mesta: upozorenje svaki dan; parovi: broj u `python -m travelapi.crawl.health` i u `review` |
 | 9 | [`python -m travelapi.coverage`](POKRIVENOST.md) i pretraga na sajtu | vlasnik | ponude bez cene | red u izvestaju |

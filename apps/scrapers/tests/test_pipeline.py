@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import subprocess
 import sys
@@ -55,6 +56,8 @@ class _World:
         self.final_status: str | None = None
         self.batch_keys: list[str] = []
         self.ingest_extra: dict[str, Any] = {}
+        self.run_extra: dict[str, Any] = {}
+        self.page_takes_s = 0.0
         self.lost_answers: list[Answer] = []  # API je seriju primio, a odgovor nije stigao
 
     def site(self, request: httpx.Request) -> httpx.Response:
@@ -74,7 +77,7 @@ class _World:
     def api(self, request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
         if request.url.path == "/internal/runs":
-            return httpx.Response(200, json={"run_id": 7})
+            return httpx.Response(200, json={"run_id": 7, **self.run_extra})
         if request.url.path == "/internal/ingest/offers":
             self.batch_keys.append(body["batch_key"])
             if self.batch_keys.count(body["batch_key"]) == 1:
@@ -105,6 +108,8 @@ def world(monkeypatch: pytest.MonkeyPatch) -> _World:
     world = _World()
 
     async def site(_transport: object, request: httpx.Request) -> httpx.Response:
+        if request.url.path not in ("/robots.txt", "/sitemap.xml"):
+            await asyncio.sleep(world.page_takes_s)
         return world.site(request)
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", site)
@@ -221,6 +226,41 @@ def test_robots_ban_does_not_advise_to_contact_the_agency(world: _World) -> None
     assert "robots.txt zabranjuje" in message
     assert "Isključiti izvor" in message
     assert "agencij" not in message
+
+
+def test_run_that_takes_too_long_is_cut_and_writes_nothing(world: _World) -> None:
+    """Jako spor sajt je drzao krug satima, bez uzbune, i svi izvori posle njega su cekali."""
+    world.page_takes_s = 0.1
+    world.run_extra = {"max_run_minutes": 0.35 / 60}
+    summary = _run()
+    assert summary.status == "FAILED"
+    assert "najduze sme da traje" in (summary.error_message or "")
+    assert 0 < world.finished["pages_fetched"] < len(world.pages)
+    assert not world.checked
+    assert not world.sent
+
+
+def test_ordinary_run_of_a_big_source_is_never_too_long(world: _World) -> None:
+    """Strane puta razmak traje duze od podesenog roka: rok se produzava, inace bi velik izvor
+    padao svakog dana."""
+    world.page_takes_s = 0.1
+    world.run_extra = {"max_run_minutes": 0.35 / 60, "usual_pages": 10}
+    world.answers["/robots.txt"] = lambda: httpx.Response(
+        200, text="User-agent: *\nCrawl-delay: 0.2\nAllow: /"
+    )
+    assert _run().status == "OK"
+    assert world.sent_pages == set(world.pages)
+
+
+def test_timeout_inside_the_adapter_is_not_reported_as_a_long_run(
+    world: _World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def scrape(_self: object, _fetcher: HttpFetcher) -> AsyncGenerator[OfferIn, None]:
+        raise TimeoutError("nesto drugo")
+        yield
+
+    monkeypatch.setattr(OktopodAdapter, "scrape", scrape)
+    assert _run().error_message == "nesto drugo"
 
 
 def test_site_that_is_down_is_not_crawled_to_the_end(world: _World) -> None:

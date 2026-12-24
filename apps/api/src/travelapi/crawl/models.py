@@ -61,6 +61,10 @@ class StartRunResponse(BaseModel):
     max_concurrency: int
     requires_browser: bool
     config: dict[str, Any]
+    #: Posle ovoliko skreper prekida citanje. Produzava ga kad uredan krug traje duze.
+    max_run_minutes: int
+    #: Strana u poslednjem dobrom krugu; prazno dok ga nema.
+    usual_pages: int | None
 
 
 class CheckRunResponse(BaseModel):

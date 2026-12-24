@@ -1219,6 +1219,10 @@ export interface components {
             config: {
                 [key: string]: unknown;
             };
+            /** Max Run Minutes */
+            max_run_minutes: number;
+            /** Usual Pages */
+            usual_pages: number | null;
         };
         /**
          * SuggestionKind
