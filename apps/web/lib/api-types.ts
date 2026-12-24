@@ -762,6 +762,8 @@ export interface components {
             surcharges: components["schemas"]["SurchargeOut"][];
             /** Prices */
             prices: components["schemas"]["RoomPriceOut"][];
+            /** Pernightamount */
+            perNightAmount: string | null;
             /** Transportoptions */
             transportOptions: components["schemas"]["TransportOptionOut"][];
         };
@@ -1278,6 +1280,7 @@ export interface components {
         SurchargeItemOut: {
             /** Name */
             name: string;
+            unit: components["schemas"]["SurchargeUnit"];
             payable: components["schemas"]["Payable"];
             /** Amount */
             amount: string;

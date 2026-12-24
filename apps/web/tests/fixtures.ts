@@ -150,6 +150,7 @@ export function departure(changes: Partial<OfferDeparture> = {}): OfferDeparture
     state: 'ACTIVE',
     transportIncluded: true,
     estimate: offer().price,
+    perNightAmount: '40.00',
     prices: [roomPrice()],
     surcharges: [],
     transportOptions: [],

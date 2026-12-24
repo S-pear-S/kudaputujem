@@ -162,6 +162,7 @@ def test_ponuda_druge_agencije_sa_razlikom_u_ceni(client: TestClient) -> None:
         "surchargeItems": [
             {
                 "name": "Taksa",
+                "unit": "PER_PERSON",
                 "payable": "IN_ADVANCE",
                 "amount": "2.00",
                 "agencyAmount": "2.00",

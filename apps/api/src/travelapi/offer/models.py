@@ -120,6 +120,9 @@ class ComparedDepartureOut(DepartureOut):
 
 class OfferDepartureOut(ComparedDepartureOut):
     prices: list[RoomPriceOut]
+    #: `estimate.total_amount` podeljen brojem noćenja, na dve decimale. `None` bez cene ili kad
+    #: broj noćenja nije veći od nule.
+    per_night_amount: Decimal | None
     #: Prevoz drugih agencija uz aktivan termin bez prevoza, po pravilu iz pretrage
     #: (search-v1, odeljak 8). Inače prazno.
     transport_options: list[TransportOptionOut]

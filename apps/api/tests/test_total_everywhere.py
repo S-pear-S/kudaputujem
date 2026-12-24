@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from collections.abc import Iterator
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 import psycopg
@@ -174,10 +174,13 @@ def test_isti_iznos_na_svakom_mestu(
         assert price["notStatedAmount"] == "20.00"
     parts = ("inAdvanceAmount", "onSiteAmount", "notStatedAmount")
     assert sum(Decimal(price[name]) for name in parts) == Decimal(price["totalAmount"])
-    assert [item["name"] for item in price["surchargeItems"]] == [s.name for s in _ALL[:5]]
+    listed = [(item["name"], item["unit"]) for item in price["surchargeItems"]]
+    assert listed == [(s.name, s.unit.value) for s in _ALL[:5]]
 
     (departure,) = _get(client, f"/api/offers/{offer_id}", **asked)["departures"]
     assert departure["estimate"] == price
+    per_night = (Decimal(price["totalAmount"]) / 10).quantize(Decimal("0.01"), ROUND_HALF_UP)
+    assert departure["perNightAmount"] == str(per_night)
     (compared,) = _get(client, "/api/compare", ids=str(offer_id), **asked)["data"]
     assert compared["offer"]["departure"]["estimate"] == price
     (same,) = _get(client, f"/api/offers/{other_id}", **asked)["sameAccommodation"]["offers"]
@@ -309,3 +312,22 @@ def test_da_li_ijedna_cena_sadrzi_doplate(client: TestClient) -> None:
     assert flags(offer_id) == {False}
     _ingest(client, "Druga", _tax("Taksa", "9", _U.PER_PERSON), slug=_OTHER, hotel="Vila B")
     assert flags(offer_id) == {True}
+
+
+def test_cena_po_nocenju_samo_kad_se_zna_broj_nocenja(client: TestClient) -> None:
+    """Tačno na dve decimale; bez noćenja nema čime da se deli. U listi i poređenju je nema."""
+    offer_id = _ingest(client, "Sa noćenjima", price="100", beds=1)
+    zero = _ingest(client, "Bez noćenja", price="100", beds=1, hotel="Vila B")
+    with psycopg.connect(DATABASE_URL or "") as conn:
+        conn.execute("UPDATE departure SET nights = 3 WHERE offer_id = %s", (offer_id,))
+        conn.execute("UPDATE departure SET nights = 0 WHERE offer_id = %s", (zero,))
+
+    def per_night(offer: int) -> Any:
+        (departure,) = _get(client, f"/api/offers/{offer}", adults=1)["departures"]
+        assert departure["estimate"]["totalAmount"] == "100.00"
+        return departure["perNightAmount"]
+
+    assert (per_night(offer_id), per_night(zero)) == ("33.33", None)
+    cards = _get(client, "/api/search", destinationSlug="hanioti", adults=1)["data"]
+    compared = _get(client, "/api/compare", ids=str(offer_id), adults=1)["data"]
+    assert cards and "perNightAmount" not in str((cards, compared))

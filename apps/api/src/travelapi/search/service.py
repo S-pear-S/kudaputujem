@@ -921,6 +921,7 @@ def _breakdown(
         "surcharge_items": [
             SurchargeItemOut(
                 name=item.surcharge.name,
+                unit=item.surcharge.unit,
                 payable=item.surcharge.payable,
                 amount=replace(shown, items=(item,)).converted(item.surcharge.payable, currency),
                 agency_amount=item.amount,

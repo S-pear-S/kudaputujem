@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 import psycopg
@@ -186,14 +187,17 @@ def get_offer(
             _by_id(rows, compared_id), others, party, display, budget
         )
 
-    departures = [
-        OfferDepartureOut(
-            **_departure_fields(row, party, display, surcharges),
-            prices=prices[row["departure_id"]],
-            transport_options=options.get(row["departure_id"], []),
+    departures = []
+    for row in rows:
+        fields = _departure_fields(row, party, display, surcharges)
+        departures.append(
+            OfferDepartureOut(
+                **fields,
+                prices=prices[row["departure_id"]],
+                per_night_amount=_per_night(fields["estimate"], row["nights"]),
+                transport_options=options.get(row["departure_id"], []),
+            )
         )
-        for row in rows
-    ]
     return OfferDetail(
         exchange_rate=exchange_rate_out(display),
         surcharges_in_prices=surcharges_in_prices,
@@ -425,6 +429,12 @@ def _summary_fields(offer: db.Row, rows: list[db.Row]) -> dict[str, Any]:
         "accommodation": accommodation_out(offer),
         "destination": destination_out({**offer, "country_code": offer["destination_country"]}),
     }
+
+
+def _per_night(estimate: PriceOut | None, nights: int) -> Decimal | None:
+    if estimate is None or nights <= 0:
+        return None
+    return (estimate.total_amount / nights).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def _departure_fields(

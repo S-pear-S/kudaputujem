@@ -13,7 +13,14 @@ from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
-from travelcore.enums import BoardType, ChildAgeOn, FxSource, Payable, TransportType
+from travelcore.enums import (
+    BoardType,
+    ChildAgeOn,
+    FxSource,
+    Payable,
+    SurchargeUnit,
+    TransportType,
+)
 from travelcore.surcharges import UnknownReason
 
 from ..config import settings
@@ -236,6 +243,7 @@ class SurchargeItemOut(ApiOut):
     """Jedna obavezna doplata, za sve putnike i ceo boravak."""
 
     name: str
+    unit: SurchargeUnit
     payable: Payable
     #: U izabranoj valuti.
     amount: Decimal
