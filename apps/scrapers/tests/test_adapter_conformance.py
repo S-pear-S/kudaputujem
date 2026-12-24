@@ -16,10 +16,10 @@ from typing import cast
 from urllib.parse import urlsplit
 
 import pytest
-from travelcore.models import OfferIn
+from travelcore.models import CellCounts, OfferIn
 
 from travelscrape.adapters import oktopod, soleazur
-from travelscrape.core import registry
+from travelscrape.core import cells, registry
 from travelscrape.core.adapter import BaseAdapter
 from travelscrape.core.fetch import HttpFetcher
 
@@ -69,6 +69,21 @@ _CASES: dict[str, dict[str, str]] = {
 }
 
 
+#: source_slug -> (strana, ćelija sa cenom, ista ćelija sa cenom koja ne može da se pročita).
+_SPOILED: dict[str, tuple[str, str, str]] = {
+    oktopod.OktopodAdapter.source_slug: (
+        _OKTOPOD_PAGE,
+        "<td>2</td><td>170*</td><td>200</td>",
+        "<td>2</td><td>170*</td><td>20O</td>",
+    ),
+    soleazur.SoleAzurAdapter.source_slug: (
+        soleazur._PRICES_URL,
+        "<td>359€ (449€)</td>",
+        "<td>35O€ (449€)</td>",
+    ),
+}
+
+
 async def _collect(adapter: BaseAdapter, fetcher: _FixtureFetcher) -> list[OfferIn]:
     return [offer async for offer in adapter.scrape(cast(HttpFetcher, fetcher))]
 
@@ -85,6 +100,26 @@ def scraped(request: pytest.FixtureRequest) -> tuple[BaseAdapter, list[OfferIn]]
 
 def test_svaki_adapter_ima_slucaj() -> None:
     assert sorted(_CASES) == registry.list_sources()
+    assert sorted(_SPOILED) == registry.list_sources()
+
+
+@pytest.mark.parametrize("slug", sorted(_SPOILED))
+def test_izgubljena_cena_se_broji(slug: str) -> None:
+    """Adapter koji ne zove `core/cells.py` gubi cene bez traga: krug ostaje OK (pravilo 5)."""
+    url, cell, unreadable = _SPOILED[slug]
+    page = _CASES[slug][url]
+    assert page.count(cell) == 1
+    counts = _counts(slug, _CASES[slug])
+    spoiled = _counts(slug, {**_CASES[slug], url: page.replace(cell, unreadable)})
+    assert (counts.price_cells > 0, counts.unread_price_cells) == (True, 0)
+    assert spoiled.unread_price_cells == 1
+    assert spoiled.price_cells == counts.price_cells - 1
+
+
+def _counts(slug: str, pages: dict[str, str]) -> CellCounts:
+    with cells.counting() as counts:
+        asyncio.run(_collect(registry.get(slug), _FixtureFetcher(pages)))
+    return counts
 
 
 def test_daje_ponude_sa_cenama(scraped: tuple[BaseAdapter, list[OfferIn]]) -> None:
