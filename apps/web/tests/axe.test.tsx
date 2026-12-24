@@ -27,7 +27,7 @@ const SUGGESTIONS = {
 };
 
 // F3: automatska provera pristupačnosti (axe-core) nad glavnim stranama, pravila WCAG 2.0 i 2.1, nivoi
-// A i AA. Kontrast se ovde ne proverava: jsdom ne računa boje ni raspored, a boje se menjaju u M6
+// A i AA. Kontrast proverava `contrast.test.tsx`, jer jsdom ne računa boje ni raspored
 // (funkcije-v1, F4). Svako drugo kršenje obara test, sa imenom pravila i elementom.
 
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];

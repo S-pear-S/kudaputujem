@@ -169,9 +169,9 @@ E2: odredište bez ijedne ponude ne ide u mapu sajta. Prazne strane štete i kor
 | F1 | Natpisi vezani za polja; urađeno | ništa | 1 | 1 | [TEH] |
 | F2 | Cela pretraga tastaturom, vidljiv fokus, pravilan redosled; urađeno | F1 | 1 | 2 | [TEH] |
 | F3 | Automatska provera pristupačnosti u testovima; urađeno (`tests/axe.test.tsx`, axe-core, WCAG 2.0 i 2.1 A i AA, bez kontrasta koji ide uz F4) | D2 | 1 | 2 | [TEH] |
-| F4 | Kontrast: najsvetliji sivi tekst ima 2,56:1, a WCAG AA traži 4,5:1 | M6 | uz M6 | M6 | [VLASNIK] |
+| F4 | Kontrast: najsvetliji sivi tekst ima 2,56:1, a WCAG AA traži 4,5:1; urađeno (ZADATAK 139, `tests/contrast.test.tsx`) | M6 | uz M6 | M6 | [VLASNIK] |
 | F5 | Upotrebljivo na telefonu: bez vodoravnog pomeranja, dovoljno velika dugmad; urađeno (`tests/mobile.test.tsx`) | ništa | 1 | 2 | [TEH] |
-| F6 | Izgled na telefonu; uz to tekstualne mete ispod 24px (F5): "Uporedi: ...", "Na sajt: ...", "Na rezultate pretrage", "Nazad na rezultate", "Druga agencija", ime ponude u poređenju, "Ukloni" (16px) | M6 | uz M6 | M6 | [VLASNIK] |
+| F6 | Izgled na telefonu; uz to tekstualne mete ispod 24px (F5): "Uporedi: ...", "Na sajt: ...", "Na rezultate pretrage", "Nazad na rezultate", "Druga agencija", ime ponude u poređenju, "Ukloni" (16px); mete urađene (ZADATAK 139), izgled ostaje | M6 | uz M6 | M6 | [VLASNIK] |
 
 ### 4.4 Performanse
 
