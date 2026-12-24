@@ -16,3 +16,16 @@ it('font sa našim slovima se učitava unapred (ZADATAK 154)', () => {
   page();
   expect(geist.mock.calls[0][0].subsets).toContain('latin-ext');
 });
+
+it('prvi link preskače zaglavlje i vodi na sadržaj, koji prima fokus', () => {
+  const doc = page();
+  const first = doc.querySelector('a');
+  expect(first?.textContent).toBe('Preskoči na sadržaj');
+  const main = doc.querySelector('main');
+  expect(first?.getAttribute('href')).toBe(`#${main?.id}`);
+  expect(main?.id).toBeTruthy();
+  expect(main?.getAttribute('tabindex')).toBe('-1');
+  // Vidi se tek kad fokus dođe na njega.
+  expect(first?.className).toContain('sr-only');
+  expect(first?.className).toContain('focus:not-sr-only');
+});

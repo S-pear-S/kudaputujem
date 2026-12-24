@@ -28,9 +28,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="sr-Latn">
       <body className={`${geist.variable} min-h-screen flex flex-col bg-white`}>
+        <a
+          href="#sadrzaj"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-3 focus:py-2 focus:rounded focus:bg-white focus:text-blue-600 focus:text-sm focus:font-medium"
+        >
+          Preskoči na sadržaj
+        </a>
         <SiteHeader />
 
-        <main className="flex-1">{children}</main>
+        <main id="sadrzaj" tabIndex={-1} className="flex-1 outline-none">{children}</main>
 
         <SiteFooter />
       </body>
