@@ -82,6 +82,9 @@ VISIBLE = """
     AND o.last_seen_at >= now() - make_interval(hours => %(max_staleness_hours)s)
 """
 
+#: Sam prevoz nije putovanje: izlazi samo uz ponudu smeštaja, kao njena opcija.
+NOT_ONLY_TRANSPORT = "o.product_kind <> 'TRANSPORT'"
+
 # Stanje termina i da li mu još traje rok za prikaz (docs/decisions/0006, tačka 5). Isti izraz
 # koristi i stranica detalja. Prošao termin je uvek istekao, a popunjen ima prednost nad nestalim.
 # Rok za popunjen i nestao važi i kad termin u međuvremenu prođe, da se već sklonjen ne vrati.
@@ -573,8 +576,7 @@ def _filters(
     """`with_price=False`: granice cene primenjuje pozivalac, jer cena nije u indeksu."""
     conditions = [
         _SHOWABLE,
-        # Sam prevoz nije putovanje: izlazi samo uz ponudu smeštaja, kao njena opcija.
-        "o.product_kind <> 'TRANSPORT'",
+        NOT_ONLY_TRANSPORT,
     ]
     args: dict[str, Any] = {
         "adults": params.adults,
