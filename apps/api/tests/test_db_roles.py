@@ -51,6 +51,8 @@ _INGEST_WRITES = {
     ("source", "UPDATE"),
     ("surcharge", "DELETE"),
     ("surcharge", "INSERT"),
+    ("surcharge_history", "INSERT"),
+    ("surcharge_history", "UPDATE"),
     ("transport_leg", "DELETE"),
     ("transport_leg", "INSERT"),
 }

@@ -18,7 +18,7 @@ _TEST_DB_NAME = "kudaputujem_test"
 # `price_option` i ostalo ispod ponude briše baza (ON DELETE CASCADE).
 _WRITTEN_BY_INGEST = ("offer", "accommodation", "destination_alias", "crawl_run")
 _MUST_NOT_GROW = (*_WRITTEN_BY_INGEST, "departure", "price_option", "price_history",
-                  "source", "agency")
+                  "surcharge_history", "source", "agency")
 
 
 def _test_database() -> str | None:

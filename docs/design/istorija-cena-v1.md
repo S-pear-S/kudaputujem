@@ -18,7 +18,8 @@ Tabela `price_history`: jedan red je jedna cena jednog termina, od `valid_from` 
 * Upis je u istoj transakciji kao ponuda (`ingest/writer.py`), a za ponude koje krug nije video u transakciji kraja kruga (`crawl/service.py`).
 * Iznos je u valuti agencije. Zapisani su i ležajevi, uzrast deteta i osnova obračuna, pa cena za bilo koji sastav može da se izračuna naknadno.
 * Drugačije ime sobe je druga cena: kod Sole Azura dve sobe mogu imati istu oznaku.
-* Cena pre popusta i doplate se ne beleže.
+* Cena pre popusta se ne beleži.
+* Doplate su u `surcharge_history` (V32), po istom pravilu. Red pripada ponudi, a `departure_id` je popunjen samo kad doplata važi za jedan termin. Nov tekst agencije uz isti iznos ne pravi red; ako se više doplata razlikuje samo po tekstu, njihov broj je u `copies`.
 * API može da doda red i da ga zatvori, ali ne može da ga obriše ni da mu promeni iznos.
 
 **Za budući prikaz:**
