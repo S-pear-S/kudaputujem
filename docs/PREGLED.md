@@ -12,6 +12,22 @@ Termini u tim stranicama su iz leta 2026 i kasnije, pa API ovde radi kao da je 1
 Treba da rade Docker Desktop, `.venv` u korenu i Node. Sve komande su za PowerShell i kreću iz
 korena: `cd D:\Kiki\kudaputujem`.
 
+## Jednom komandom
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\pregled.ps1
+```
+
+Pokreće korake 1 do 3 i otvara pregledač. Ako Docker ne radi ili je neki port zauzet, kaže koji program ga drži i ne pokreće ništa.
+Gašenje svega što je pokrenula:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\pregled.ps1 -Ugasi
+```
+
+API i sajt rade bez prozora, pa se gase ovom komandom, a ne sa `Ctrl+C`. Dnevnici su u `podaci\dnevnici\pregled` ([PODACI.md](PODACI.md)).
+Koraci ispod su isto to, ručno.
+
 ## 1. Baza i ponude (prvi prozor)
 
 ```powershell
@@ -24,7 +40,8 @@ Pop-Location
 ```
 
 Na kraju treba da pišu tri reda, svaki sa "neuspelih 0". Poruka "Nema kursa za EUR u bazi" je
-očekivana: koristi se rezervni kurs. Nalog u adresi je javan nalog baze za pregled
+očekivana: koristi se rezervni kurs. Očekivane su i dve poruke
+"UZBUNA ... krug nije pouzdan": u sačuvanim stranama ima manje ponuda nego na pravom sajtu. Nalog u adresi je javan nalog baze za pregled
 iz `docker-compose.yml`, nije tajna.
 
 ## 2. API (isti prozor)
@@ -93,7 +110,7 @@ Za jednog odraslog nema rezultata: u ovim stranicama nema cene za jednu osobu.
 
 ## 5. Gašenje
 
-U oba prozora `Ctrl+C`, pa u prvom:
+Posle skripte: `-Ugasi`, kao gore. Posle ručnog pokretanja, u oba prozora `Ctrl+C`, pa u prvom:
 
 ```powershell
 docker compose --profile preview rm -sf postgres-preview
@@ -105,7 +122,7 @@ Prva komanda gasi samo bazu za pregled; njeni podaci su u memoriji i nestaju sa 
 
 ## Ako nešto ne radi
 
-* **Nema rezultata posle nekoliko dana:** ponude starije od 96 sati se ne prikazuju. Ponovo
+* **Nema rezultata posle nekoliko dana:** ponude starije od 96 sati se ne prikazuju. Skriptu ugasiti i ponovo pokrenuti, ili ponovo
   pokrenuti `preview_seed.py`, sa adresom baze iz koraka 1.
 * **`pytest` u toku pregleda:** pokrenuti ga u novom prozoru. U prvom prozoru `DATABASE_URL` pokazuje na bazu
   za pregled, pa bi testovi radili nad njom i obrisali ove ponude.

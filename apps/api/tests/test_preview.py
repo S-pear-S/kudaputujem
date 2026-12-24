@@ -25,6 +25,7 @@ _ROOT = Path(__file__).resolve().parents[3]
 _SCRIPT = _ROOT / "apps" / "api" / "scripts" / "preview_seed.py"
 _LOAD_SCRIPT = _SCRIPT.with_name("load_seed.py")
 _GUIDE = _ROOT / "docs" / "PREGLED.md"
+_LAUNCHER = _ROOT / "scripts" / "pregled.ps1"
 
 # Nalog ne postoji ni u jednoj bazi: ni pokvarena provera ne bi stigla do razvojnih podataka.
 _WRONG_DATABASES = [
@@ -97,6 +98,20 @@ def test_guide_uses_preview_database() -> None:
     assert f"POSTGRES_DB: {url.path.lstrip('/')}\n" in service
     assert f"POSTGRES_USER: {url.username}\n" in service
     assert f"POSTGRES_PASSWORD: {url.password}\n" in service
+
+
+def test_script_starts_what_the_guide_describes() -> None:
+    """`pregled.ps1` radi isto što i ručni koraci, i ne zna za razvojnu i test bazu."""
+    script = _LAUNCHER.read_text(encoding="utf-8")
+    guide = _GUIDE.read_text(encoding="utf-8")
+    addresses = set(re.findall(r"postgresql://[^\s\"]+", guide))
+    assert len(addresses) == 3
+    assert set(re.findall(r"postgresql://[^\s\"]+", script)) == addresses
+    assert f'$env:PREVIEW_TODAY = "{_guide_today()}"' in script
+    code = "\n".join(line for line in script.splitlines() if not line.startswith("#"))
+    assert not re.search(r"5432|5433|compose down|volume", code)
+    # Windows PowerShell čita fajl bez BOM-a kao ANSI, pa bi naša slova bila pokvarena.
+    assert script.isascii()
 
 
 @pytest.mark.parametrize(
