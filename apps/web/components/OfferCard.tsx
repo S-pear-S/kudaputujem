@@ -63,7 +63,7 @@ export default function OfferCard({ offer, transportMode }: Props) {
 
           <p className="text-sm text-slate-600">
             {formatDate(departure.startDate)} – {formatDate(departure.endDate)}
-            <span className="text-slate-400"> · </span>
+            <span className="text-slate-500"> · </span>
             {departure.nights} {plural(departure.nights, 'noćenje', 'noćenja', 'noćenja')}
             {stateLabel && (
               <span className="ml-2 px-2 py-0.5 rounded bg-slate-100 text-xs font-medium text-slate-600">
@@ -83,7 +83,7 @@ export default function OfferCard({ offer, transportMode }: Props) {
             )}
             {board && (
               <>
-                <span className="text-slate-400"> · </span>
+                <span className="text-slate-500"> · </span>
                 {board}
               </>
             )}
@@ -91,7 +91,7 @@ export default function OfferCard({ offer, transportMode }: Props) {
 
           <p className="text-xs text-slate-500 flex flex-wrap items-center gap-x-3 gap-y-1">
             <span>Agencija: {agency.name}</span>
-            <span className="flex items-center gap-1 text-slate-400">
+            <span className="flex items-center gap-1 text-slate-500">
               <Clock size={11} />
               Ažurirano {relativeTime(offer.lastSeenAt)}
             </span>
@@ -112,7 +112,7 @@ export default function OfferCard({ offer, transportMode }: Props) {
           <p className="text-sm text-slate-600">
             {formatPrice(price.perPersonAmount, price.currency)} po osobi
           </p>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-slate-500">
             Procena za {partyText(price.adults, price.childAges.length)}
             {!stateLabel && ', konačnu cenu potvrđuje agencija'}
           </p>

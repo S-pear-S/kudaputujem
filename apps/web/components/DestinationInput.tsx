@@ -168,7 +168,7 @@ export default function DestinationInput({ apiBaseUrl, value, onChange, errorId 
               }`}
             >
               <span className="text-slate-900">{option.value.text}</span>{' '}
-              <span className="ml-1 text-xs text-slate-400">{option.detail}</span>
+              <span className="ml-1 text-xs text-slate-500">{option.detail}</span>
             </li>
           );
         })}
@@ -204,7 +204,7 @@ export default function DestinationInput({ apiBaseUrl, value, onChange, errorId 
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onKeyDown={onKeyDown}
-        className="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:border-blue-500"
+        className="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-blue-500"
       />
 
       {open && message && (

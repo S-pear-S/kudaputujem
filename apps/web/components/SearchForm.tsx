@@ -75,7 +75,7 @@ export default function SearchForm({ apiBaseUrl, defaults = {}, destinationName 
   return (
     <form
       onSubmit={handleSubmit}
-      className="bg-white rounded-2xl shadow-lg border border-slate-100 p-5 space-y-4"
+      className="bg-white text-slate-900 rounded-2xl shadow-lg border border-slate-100 p-5 space-y-4"
     >
       {/* Red 1: mesto ili smeštaj */}
       <div>

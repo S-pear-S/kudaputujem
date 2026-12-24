@@ -178,7 +178,7 @@ function Results({
         </nav>
       )}
 
-      <p className="mt-8 text-xs text-slate-400 text-center">
+      <p className="mt-8 text-xs text-slate-500 text-center">
         Prikazane su ponude viđene na sajtovima agencija u poslednjih 96 sati, a istekle i popunjene
         su označene. Doplate nisu uračunate u cenu.
       </p>
