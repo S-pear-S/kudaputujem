@@ -195,6 +195,15 @@ def all_states(now: datetime) -> list[SourceState]:
         return [source_state(conn, row["id"], now) for row in ids]
 
 
+def waiting_pairs() -> int:
+    """Parovi smeštaja o kojima odlučuje vlasnik. Dok čekaju, isti hotel se vidi kao dva."""
+    with db.transaction() as conn:
+        row = conn.execute(
+            "SELECT count(*) AS total FROM accommodation_proposal WHERE status = 'PENDING'"
+        ).fetchone()
+    return row["total"] if row else 0
+
+
 def local_time(moment: datetime | None) -> str:
     return f"{moment.astimezone(_BELGRADE):%d.%m.%Y %H:%M}" if moment else "nikad"
 
@@ -214,6 +223,8 @@ def main(arguments: list[str] | None = None) -> int:
     for state in states:
         for line in describe(state):
             print(safe_logging.escape(line))
+    if pairs := waiting_pairs():
+        print(f"Na čekanju parova smeštaja: {pairs} (python -m travelapi.review)")
     if notify:
         from ..alerts import notify_all
 

@@ -216,6 +216,38 @@ def test_48_sati_bez_dobrog_kruga_je_nova_uzbuna(sent: list[Alert]) -> None:
     assert "bez dobrog kruga" in sent[1].body
 
 
+def test_ispis_kaze_koliko_parova_smestaja_ceka(capsys: pytest.CaptureFixture[str]) -> None:
+    """Bez toga se isti hotel vidi kao dva, a niko ne zna da nešto čeka odluku."""
+    waiting = "SELECT count(*) FROM accommodation_proposal WHERE status = 'PENDING'"
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        before = conn.execute(waiting).fetchone()
+        ids = [
+            conn.execute(
+                "INSERT INTO accommodation (slug, name) VALUES (%s, 'Par 153') RETURNING id",
+                (f"par-153-{number}",),
+            ).fetchone()
+            for number in range(2)
+        ]
+        conn.execute(
+            "INSERT INTO accommodation_proposal"
+            " (accommodation_id, candidate_id, similarity, status) VALUES (%s, %s, 1, 'PENDING')",
+            [row[0] for row in ids if row],
+        )
+    assert before is not None
+    try:
+        health.main([])
+        line = f"Na čekanju parova smeštaja: {before[0] + 1} (python -m travelapi.review)"
+        assert line in capsys.readouterr().out.splitlines()
+        _execute("UPDATE accommodation_proposal SET status = 'REJECTED'"
+                 " WHERE accommodation_id IN (SELECT id FROM accommodation WHERE name = 'Par 153')")
+        health.main([])
+        assert ("Na čekanju" in capsys.readouterr().out) == (before[0] > 0)
+    finally:
+        _execute("DELETE FROM accommodation_proposal WHERE accommodation_id IN"
+                 " (SELECT id FROM accommodation WHERE name = 'Par 153')")
+        _execute("DELETE FROM accommodation WHERE name = 'Par 153'")
+
+
 def test_neposlata_uzbuna_se_salje_sledeci_put(
     sent: list[Alert], monkeypatch: pytest.MonkeyPatch
 ) -> None:
