@@ -16,6 +16,7 @@ Testira se ono što ruši naivni parser:
 from __future__ import annotations
 
 import pathlib
+import re
 from datetime import date
 from decimal import Decimal
 
@@ -282,3 +283,22 @@ def test_sitemap_bez_loc_daje_praznu_listu():
 )
 def test_neocekivan_ulaz_vraca_prazno(html: str) -> None:
     assert parse_hotel_page(html, URL, reference=REFERENCE) == []
+
+
+# ------------------------------------------- strana koja nije kao ostale (prijem-v1.md)
+
+
+def test_naslov_bez_mesta_daje_ponudu_bez_mesta():
+    html = FIXTURE.read_text(encoding="utf-8")
+    [title] = re.findall("<title>.*?</title>", html, re.DOTALL)
+    changed = html.replace(title, "<title>VILA PENNY — Oktopod Travel</title>")
+    (offer,) = parse_hotel_page(changed, URL, reference=REFERENCE)
+    (before,) = parse_hotel_page(html, URL, reference=REFERENCE)
+    assert (offer.title, offer.destination_raw) == ("VILA PENNY — autobus", None)
+    assert (offer.external_id, offer.departures) == (before.external_id, before.departures)
+
+
+def test_cenovnik_bez_imena_se_prijavljuje():
+    html = '<table class="CSSTableGenerator"><tr><td>1</td></tr></table>'
+    with pytest.raises(ValueError, match="bez imena"):
+        parse_hotel_page(html, URL, reference=REFERENCE)

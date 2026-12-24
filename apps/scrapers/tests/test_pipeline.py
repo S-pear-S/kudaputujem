@@ -263,6 +263,16 @@ def test_timeout_inside_the_adapter_is_not_reported_as_a_long_run(
     assert _run().error_message == "nesto drugo"
 
 
+def test_page_the_adapter_cannot_read_does_not_stop_the_run(world: _World) -> None:
+    """Cenovnik bez imena objekta. Strana je pala: njene ranije ponude se ne gase."""
+    page = _PAGE[: _PAGE.index("<title>")] + _PAGE[_PAGE.index("</title>") + 8 :]
+    world.answers[_url(4)] = lambda: httpx.Response(200, text=page)
+    assert _run().status == "OK"
+    assert world.sent_pages == set(world.pages) - {_url(4)}
+    assert world.finished["failed_pages"] == [_url(4)]
+    assert world.finished["pages_fetched"] == 9
+
+
 def test_site_that_is_down_is_not_crawled_to_the_end(world: _World) -> None:
     world.pages = [_url(n) for n in range(1, 101)]
     world.answers = {page: _status(500) for page in world.pages[5:]}

@@ -84,7 +84,7 @@ from travelcore.enums import (
 )
 from travelcore.models import AccommodationIn, DepartureIn, OfferIn, PriceIn, SurchargeIn
 from travelcore.normalize.accommodation import accommodation_kind
-from travelcore.normalize.dates import parse_date_range
+from travelcore.normalize.dates import parse_date_range, possible_stay
 from travelcore.normalize.money import PriceParseError, parse_amount, parse_price_cell
 from travelcore.normalize.rooms import RoomCapacity, parse_room_code
 from travelcore.normalize.text import slugify
@@ -139,14 +139,13 @@ def _cell_text(node: Node) -> str:
     return " ".join(node.text(separator=" ", strip=True).split())
 
 
-def _parse_title(html_title: str) -> tuple[str, str] | None:
-    """`VILA PENNY / HANIOTI — Oktopod Travel` -> `("VILA PENNY", "HANIOTI")`."""
+def _parse_title(html_title: str) -> tuple[str, str | None] | None:
+    """`VILA PENNY / HANIOTI — Oktopod Travel` -> `("VILA PENNY", "HANIOTI")`.
+
+    Bez kose crte je sve ime. Ponuda se tada upisuje bez mesta, uz upozorenje pri upisu."""
     head = html_title.split("—")[0].split("-")[0] if "—" in html_title else html_title
-    if "/" not in head:
-        return None
     name, _, destination = head.partition("/")
-    name, destination = name.strip(), destination.strip()
-    return (name, destination) if name and destination else None
+    return (name.strip(), destination.strip() or None) if name.strip() else None
 
 
 def _external_id_from_url(url: str) -> str | None:
@@ -205,7 +204,8 @@ def _parse_periods(header_row: Node, dates_row: Node, reference: date) -> list[_
     for i in range(min(len(nights_cells), len(date_cells))):
         nights_text, date_text = nights_cells[i], date_cells[i]
         date_range = parse_date_range(date_text, reference=reference)
-        if date_range is None or not nights_text.strip().isdigit():
+        nights = int(nights_text) if nights_text.strip().isdigit() else -1
+        if date_range is None or not possible_stay(*date_range, nights):
             log.warning(
                 "%s: kolona preskočena, termin nije pročitan iz %r (noćenja %r)",
                 OktopodAdapter.source_slug,
@@ -217,7 +217,7 @@ def _parse_periods(header_row: Node, dates_row: Node, reference: date) -> list[_
             continue
         tally.column(dated=True)
         start, end = date_range
-        periods.append(_Period(start_date=start, end_date=end, nights=int(nights_text.strip())))
+        periods.append(_Period(start_date=start, end_date=end, nights=nights))
     return periods
 
 
@@ -305,6 +305,7 @@ def _parse_table(
             continue
         room_raw = _cell_text(cells[0])
         if not room_raw:
+            tally.lost_cells(_cell_text(cell) for cell in cells[3:])
             continue
         label = parse_room_code(room_raw)
         payable = _parse_int(_cell_text(cells[2]))
@@ -387,10 +388,13 @@ def parse_hotel_page(html: str, url: str, reference: date | None = None) -> list
     title_node = tree.css_first("title")
     parsed_title = _parse_title(_cell_text(title_node)) if title_node else None
     if parsed_title is None:
+        if tree.css_first("table.CSSTableGenerator") is not None:
+            raise ValueError("cenovnik bez imena objekta u naslovu")
         return []
     name, destination = parsed_title
 
-    external_id = _external_id_from_url(url) or slugify(f"{destination}-{name}")
+    external_id = _external_id_from_url(url) or slugify(f"{destination or ''}-{name}")
+    full_name = f"{name}, {destination}" if destination else name
 
     # transport -> lista (period, [_RoomPrice])
     by_transport: dict[TransportType, list[tuple[_Period, list[_RoomPrice]]]] = {}
@@ -471,7 +475,7 @@ def parse_hotel_page(html: str, url: str, reference: date | None = None) -> list
                 source_slug=OktopodAdapter.source_slug,
                 external_id=f"{external_id}__{suffix}",
                 product_kind=ProductKind.PACKAGE,
-                title=f"{name}, {destination} — {_TRANSPORT_LABEL.get(transport, transport.value)}",
+                title=f"{full_name} — {_TRANSPORT_LABEL.get(transport, transport.value)}",
                 url=url,
                 country_raw="Grčka",
                 destination_raw=destination,
@@ -522,5 +526,10 @@ class OktopodAdapter(BaseAdapter):
             resp = await fetcher.get_page(url)
             if resp is None:
                 continue
-            for offer in parse_hotel_page(resp.text, url):
+            try:
+                offers = parse_hotel_page(resp.text, url)
+            except ValueError as exc:
+                fetcher.page_unreadable(url, exc)
+                continue
+            for offer in offers:
                 yield offer

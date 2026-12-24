@@ -86,6 +86,7 @@ from travelcore.enums import (
 )
 from travelcore.models import AccommodationIn, DepartureIn, OfferIn, PriceIn
 from travelcore.normalize.accommodation import accommodation_kind
+from travelcore.normalize.dates import possible_stay
 from travelcore.normalize.money import PriceParseError, parse_price_cell
 from travelcore.normalize.rooms import parse_room_code
 from travelcore.normalize.text import slugify
@@ -185,6 +186,8 @@ def _period_from_header(text: str, year: int) -> _Period | None:
         days_match = _DAYS.search(text)
         nights = int(days_match.group(1)) - 1 if days_match else (end - start).days
 
+    if not possible_stay(start, end, nights):
+        return None
     return _Period(start, end, nights, _transports(text))
 
 
@@ -345,18 +348,23 @@ def _parse_body(table: Node, periods: list[_Period | None]) -> list[_Object]:
         if starts_object:
             name = _object_name(cells[0])
             if not name:
+                # Redovi ispod pripadaju ovom objektu, a ne prethodnom.
+                current = None
+                tally.lost_cells(_cell_text(cell) for cell in cells[2:])
                 continue
             current = _Object(name=name, url=_object_url(cells[0]))
             objects.append(current)
             room_cell, price_cells = cells[1], cells[2:]
         else:
             if current is None:
-                # Tabela počinje nastavkom — podaci su neupotrebljivi, preskačemo.
+                # Nastavak bez objekta: ne zna se čija je cena.
+                tally.lost_cells(_cell_text(cell) for cell in cells[1:])
                 continue
             room_cell, price_cells = cells[0], cells[1:]
 
         room_raw = _cell_text(room_cell)
         if not room_raw:
+            tally.lost_cells(_cell_text(cell) for cell in price_cells)
             continue
 
         capacity = parse_room_code(room_raw)

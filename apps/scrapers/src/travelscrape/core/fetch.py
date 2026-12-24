@@ -604,6 +604,13 @@ class HttpFetcher:
         self._count_answered()
         return resp
 
+    def page_unreadable(self, url: str, exc: Exception) -> None:
+        """Strana je stigla, ali adapter ne ume da je procita. Racuna se kao pala: ostale strane
+        idu dalje, a njene ranije ponude se ne gase."""
+        log.warning("Stranica nije procitana, %s: %s", url, exc)
+        self.pages_fetched -= 1
+        self.failed_pages.append(url)
+
     async def check_robots(self, base_url: str) -> bool:
         """Vraca True ako robots.txt dozvoljava scrapovanje base_url-a. Za trajno iskljucen
         izvor dize `BlockedDomainError`, bez ijednog zahteva. Kroz ovo prolazi i svaka adresa u

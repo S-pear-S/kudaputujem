@@ -114,3 +114,16 @@ def test_komanda(arguments: list[str], code: int, text: str) -> None:
     result = CliRunner().invoke(app, ["check", *arguments])
     assert result.exit_code == code, result.output
     assert text in " ".join(result.output.split())
+
+
+def test_strana_koju_adapter_ne_ume_da_procita_je_problem() -> None:
+    from travelscrape.adapters.oktopod import OktopodAdapter
+
+    site = "https://www.oktopod.rs"
+    page = f"{site}/sr/putovanje/x/1"
+    pages = {
+        f"{site}/sitemap.xml": f"<loc>{page}</loc>",
+        page: '<table class="CSSTableGenerator"><tr><td>1</td></tr></table>',
+    }
+    problems = check(OktopodAdapter(), pages).problems
+    assert any(page in problem and "bez imena" in problem for problem in problems)

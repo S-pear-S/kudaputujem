@@ -56,12 +56,16 @@ class SavedPages:
         self._allowed = set(allowed_domains)
         self.read: list[str] = []
         self.missing: list[str] = []
+        self.unreadable: list[str] = []
 
     async def get(self, url: str) -> SavedPage:
         page = await self.get_page(url)
         if page is None:
             raise LookupError(f"adapter traži stranu koja nije zadata: {url}")
         return page
+
+    def page_unreadable(self, url: str, exc: Exception) -> None:
+        self.unreadable.append(f"strana nije pročitana, {url}: {exc}")
 
     async def get_page(self, url: str) -> SavedPage | None:
         if urlsplit(url).hostname not in self._allowed:
@@ -80,6 +84,7 @@ class Report:
     read: list[str]
     missing: list[str]
     unused: list[str]
+    unreadable: list[str]
     log: Counter[str]
     unknown_places: Counter[str]
     places_checked: bool
@@ -114,6 +119,7 @@ def check(adapter: BaseAdapter, pages: dict[str, str], geo_seed: Path = GEO_SEED
         read=fetcher.read,
         missing=fetcher.missing,
         unused=sorted(pages.keys() - set(fetcher.read)),
+        unreadable=fetcher.unreadable,
         log=collected.messages,
         unknown_places=Counter(
             o.destination_raw or "(bez mesta)"
@@ -150,6 +156,7 @@ def _known_places(seed: Path) -> set[str]:
 def _problems(adapter: BaseAdapter, report: Report) -> list[str]:
     offers, counts = report.offers, report.counts
     problems = [f"zadata strana koju adapter nije tražio: {url}" for url in report.unused]
+    problems += report.unreadable
     if not offers:
         problems.append("nijedna ponuda nije pročitana")
     if counts.unread_price_cells:

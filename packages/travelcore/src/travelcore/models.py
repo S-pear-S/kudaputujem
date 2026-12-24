@@ -33,6 +33,7 @@ from .enums import (
     SurchargeUnit,
     TransportType,
 )
+from .normalize.dates import MAX_NIGHTS
 
 # ---------------------------------------------------------------------------
 # Sirovi sloj
@@ -226,7 +227,7 @@ class DepartureIn(BaseModel):
             self.nights = (self.end_date - self.start_date).days
         if self.days is None:
             self.days = self.nights + 1
-        if self.nights > 60:
+        if self.nights > MAX_NIGHTS:
             raise ValueError(f"sumnjivo dug termin: {self.nights} noći")
         return self
 
@@ -288,6 +289,8 @@ class OfferIn(BaseModel):
     highlights: list[str] = Field(default_factory=list)
     included: list[str] = Field(default_factory=list)
     not_included: list[str] = Field(default_factory=list)
+    #: Ono sto agencija navodi, a ne staje u nas oblik: da se normalizuje kasnije, bez novog citanja
+    #: sajta. Ne ide na javni API, nosi najvise `limits.RAW_ATTRIBUTES_BYTES` i nikad licne podatke.
     raw_attributes: dict[str, Any] = Field(default_factory=dict)
 
     currency: str = "EUR"

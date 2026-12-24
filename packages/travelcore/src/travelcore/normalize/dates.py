@@ -20,6 +20,15 @@ from datetime import date, timedelta
 
 from .text import normalize
 
+#: Najduzi boravak koji se prima; isto cuva baza (`departure_nights_check`).
+MAX_NIGHTS = 60
+
+
+def possible_stay(start: date, end: date, nights: int) -> bool:
+    """Termin koji `DepartureIn` prima. Adapter ga pita pre upisa, da jedna pogresna kolona ne
+    obori celu stranu."""
+    return start <= end and 0 <= nights <= MAX_NIGHTS
+
 MONTHS_SR = {
     "januar": 1, "jan": 1,
     "februar": 2, "feb": 2,

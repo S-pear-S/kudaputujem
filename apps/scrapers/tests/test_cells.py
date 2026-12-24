@@ -146,3 +146,36 @@ def test_van_kruga_brojanje_ne_radi_nista() -> None:
     with cells.counting() as counts:
         pass
     assert counts == CellCounts()
+
+
+# --- strana koja nije kao ostale ne sme da obori ceo krug (docs/design/prijem-v1.md)
+
+
+@pytest.mark.parametrize("dates", ["28.08.-07.08.", "01.05.-01.09."], ids=["unazad", "predugo"])
+def test_soleazur_nemoguc_termin_je_kolona_bez_termina(dates: str) -> None:
+    html = _broken(SOLEAZUR, "Termin boravka 22.08.-01.09.", f"Termin boravka {dates}")
+    html = html.replace("11 dana/10 noci<br>Termin boravka " + dates, "Termin boravka " + dates)
+    counts = _soleazur(html)
+    assert (counts.undated_columns, counts.columns) == (1, 4)
+
+
+def test_oktopod_nemoguc_broj_nocenja_je_kolona_bez_termina() -> None:
+    start = OKTOPOD.index("<td>10</td>")
+    counts = _oktopod(OKTOPOD[:start] + "<td>100</td>" + OKTOPOD[start + len("<td>10</td>") :])
+    assert (counts.undated_columns, counts.columns) == (1, 9)
+
+
+def test_soleazur_soba_bez_objekta_se_broji_i_ne_ide_prethodnom_hotelu() -> None:
+    """Red kome se ime objekta ne procita: njegove sobe bi dobio hotel iznad njega."""
+    table = (
+        "<h2>Hanioti leto 2026</h2><table><thead><tr><th>Objekat</th><th>Soba</th>"
+        "<th>10 noci Termin boravka 01.07.-11.07. Sopstveni prevoz</th></tr></thead><tbody>"
+        "<tr><td><h6>Vila Prva</h6></td><td>Studio 1/2</td><td>100€</td></tr>"
+        "<tr><td><h6></h6></td><td>Studio 1/2</td><td>200€</td></tr>"
+        "<tr><td>Studio 1/3</td><td>300€</td></tr></tbody></table>"
+    )
+    with cells.counting() as counts:
+        offers = parse_price_page(table)
+    amounts = [int(p.amount) for o in offers for d in o.departures for p in d.prices]
+    assert amounts == [100]
+    assert (counts.unread_price_cells, counts.price_cells) == (2, 1)

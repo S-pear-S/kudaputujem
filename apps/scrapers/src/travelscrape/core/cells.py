@@ -7,7 +7,7 @@ kruga (testovi nad fixture-om, recon) javljanje ne radi ništa.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 
@@ -34,6 +34,13 @@ def price_cell(*, read: bool) -> None:
         counts.price_cells += 1
     else:
         counts.unread_price_cells += 1
+
+
+def lost_cells(texts: Iterable[str]) -> None:
+    """Ćelije reda koji se preskače: svaka u kojoj stoji broj je možda cena."""
+    for text in texts:
+        if has_digits(text):
+            price_cell(read=False)
 
 
 def discarded(count: int) -> None:
