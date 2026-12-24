@@ -1,4 +1,4 @@
-"""Ograničenje broja zahteva po IP adresi za javne rute, `/api/*` i `/go/*`.
+"""Ograničenje broja zahteva po IP adresi za javne rute, `/api/*`, `/go/*` i `/health`.
 
 OGRANIČENJA, prihvaćena za sada:
 
@@ -101,7 +101,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         path = request.url.path
-        if not path.startswith(("/api/", "/go/")):
+        if not path.startswith(("/api/", "/go/")) and path != "/health":
             return await call_next(request)
 
         client = visitor_key(request.client.host) if request.client else "?"

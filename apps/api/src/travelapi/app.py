@@ -23,6 +23,7 @@ from .config import settings
 from .crawl.router import router as crawl_router
 from .errors import register_exception_handlers
 from .geo.router import router as geo_router
+from .health import router as health_router
 from .http_security import BodyLimitMiddleware, SecurityHeadersMiddleware
 from .ingest.router import router as ingest_router
 from .log_privacy import hide_client_addresses
@@ -110,6 +111,7 @@ def create_app() -> FastAPI:
     app.include_router(offer_router)
     app.include_router(sitemap_router)
     app.include_router(click_router)
+    app.include_router(health_router)
     return app
 
 
