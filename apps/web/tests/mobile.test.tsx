@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Home from '@/app/page';
@@ -197,8 +197,25 @@ describe('na telefonu', () => {
     fetchMock.mockImplementation(async (url: string) =>
       Response.json(String(url).includes('/suggestions') ? SUGGESTIONS : results({ data: [] })),
     );
-    render(await PretragaPage({ searchParams: Promise.resolve({ destinationSlug: 'hanioti' }) }));
-    expect(screen.getAllByRole('listitem').length).toBeGreaterThan(0);
+    const page = await PretragaPage({ searchParams: Promise.resolve({ destinationSlug: 'hanioti' }) });
+    await act(async () => {
+      render(page);
+    });
+    expect((await screen.findAllByRole('listitem')).length).toBeGreaterThan(0);
+    expect(phoneProblems()).toEqual([]);
+  });
+
+  it('prazan rezultat dok se predlozi traže', async () => {
+    fetchMock.mockImplementation((url: string) =>
+      String(url).includes('/suggestions')
+        ? new Promise(() => {})
+        : Promise.resolve(Response.json(results({ data: [] }))),
+    );
+    const page = await PretragaPage({ searchParams: Promise.resolve({ destinationSlug: 'hanioti' }) });
+    await act(async () => {
+      render(page);
+    });
+    expect(screen.getByText('Tražimo slične ponude…')).toBeTruthy();
     expect(phoneProblems()).toEqual([]);
   });
 

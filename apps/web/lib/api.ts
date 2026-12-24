@@ -111,26 +111,50 @@ export async function fetchOffers(params: SearchParams): Promise<SearchOutcome> 
   }
 }
 
+/** Rok za predloge u webu: malo duži od roka API-ja (`public_query_timeout_seconds`, 5 s), da
+ * odgovor koji API završi na vreme stigne i do strane, a da strana ne čeka zauvek (ZADATAK 130). */
+export const SUGGESTIONS_TIMEOUT_MS = 6000;
+
+/** `late`: predlozi nisu stigli u rok, pa strana to kaže umesto da ćuti. */
+export type SuggestionsOutcome =
+  | { ok: true; suggestions: Suggestion[] }
+  | { ok: false; late: boolean };
+
 /** Predlozi uz praznu prvu stranu (ADR 0006 tačka 35), sa istim parametrima kao pretraga.
- * `null` kad ih nema odakle: greška ove rute ne sme da obori stranicu rezultata. */
-export async function fetchSuggestions(params: SearchParams): Promise<Suggestion[] | null> {
+ * Nikad ne baca: greška ove rute ne sme da obori stranicu rezultata. */
+export async function fetchSuggestions(params: SearchParams): Promise<SuggestionsOutcome> {
   const url = `${API_BASE_URL}/api/search/suggestions?${buildSearchQuery(params)}`;
+  const controller = new AbortController();
+  const timer = setTimeout(
+    () => controller.abort(new DOMException('rok za predloge', 'TimeoutError')),
+    SUGGESTIONS_TIMEOUT_MS,
+  );
   try {
-    const res = await fetch(url, { cache: NO_STORE, headers: await visitorHeaders() });
+    const res = await fetch(url, {
+      cache: NO_STORE,
+      headers: await visitorHeaders(),
+      signal: controller.signal,
+    });
     if (!res.ok) {
       console.error(`Predlozi: API je vratio ${res.status} za ${url}`);
-      return null;
+      return { ok: false, late: false };
     }
     const body: unknown = await res.json();
     const suggestions =
       body && typeof body === 'object' ? (body as { suggestions?: unknown }).suggestions : null;
     return Array.isArray(suggestions)
-      ? (suggestions as Suggestion[]).filter((s) => s.offers > 0)
-      : null;
+      ? { ok: true, suggestions: (suggestions as Suggestion[]).filter((s) => s.offers > 0) }
+      : { ok: false, late: false };
   } catch (err) {
+    if (controller.signal.aborted) {
+      console.error(`Predlozi: nisu stigli za ${SUGGESTIONS_TIMEOUT_MS} ms sa ${url}`);
+      return { ok: false, late: true };
+    }
     console.error(`Predlozi: API nije dostupan na ${API_BASE_URL}`, err);
     reportError(err, 'Predlozi: API nije dostupan');
-    return null;
+    return { ok: false, late: false };
+  } finally {
+    clearTimeout(timer);
   }
 }
 

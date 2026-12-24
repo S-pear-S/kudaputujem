@@ -1,7 +1,11 @@
-import { existsSync } from 'node:fs';
-import { render, screen, within } from '@testing-library/react';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { renderToReadableStream } from 'react-dom/server.browser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PretragaPage from '@/app/pretraga/page';
+import Suggestions from '@/components/Suggestions';
+import { SUGGESTIONS_TIMEOUT_MS } from '@/lib/api';
 import type { SearchParams, SearchResponse, Suggestion } from '@/lib/types';
 import { offer, results } from './fixtures';
 
@@ -17,7 +21,15 @@ async function open(result: SearchResponse | Response, params: SearchParams = {}
   fetchMock.mockImplementation(async () =>
     result instanceof Response ? result : Response.json(result),
   );
-  render(await PretragaPage({ searchParams: Promise.resolve(params) }));
+  await show(params);
+}
+
+/** Predlozi stižu kroz Suspense (ZADATAK 130); React ih u testu pušta samo uz `act`. */
+async function show(params: SearchParams) {
+  const page = await PretragaPage({ searchParams: Promise.resolve(params) });
+  await act(async () => {
+    render(page);
+  });
 }
 
 const pages = () => screen.queryByRole('navigation', { name: 'Strane' });
@@ -106,7 +118,7 @@ describe('prazan rezultat', () => {
     // Na vrhu, pre svega ostalog (PORUKA 089, odluka 2).
     const box = screen.getByText('Nema ponuda za ovu pretragu.').parentElement as HTMLElement;
     expect(box.firstElementChild?.textContent).toBe('Nema ponuda za ovu pretragu.');
-    expect(screen.getByText('Probajte drugo mesto ili druge datume.')).toBeTruthy();
+    expect(await screen.findByText('Probajte drugo mesto ili druge datume.')).toBeTruthy();
     expect(pages()).toBeNull();
   });
 
@@ -147,8 +159,13 @@ describe('predlozi uz prazan rezultat', () => {
       if (answer instanceof Error) throw answer;
       return answer instanceof Response ? answer : Response.json(answer);
     });
-    render(await PretragaPage({ searchParams: Promise.resolve(params) }));
+    await show(params);
+    await settled();
   }
+
+  /** Predlozi stižu posle strane (ZADATAK 130). */
+  const settled = () =>
+    waitFor(() => expect(screen.queryByText('Tražimo slične ponude…')).toBeNull());
 
   const query = (name: string) =>
     Object.fromEntries(
@@ -279,6 +296,112 @@ describe('predlozi uz prazan rezultat', () => {
   ])('ne traže se kad %s', async (_, search) => {
     await openEmpty(suggest(area), {}, search);
     expect(asked().some((url) => url.includes('/suggestions'))).toBe(false);
+  });
+});
+
+describe('predlozi ne zadržavaju stranu', () => {
+  // ZADATAK 130: forma, filteri i "Nema ponuda" idu odmah, predlozi stižu kad ih API nađe.
+  const empty = results({ data: [] });
+  const area: Suggestion = {
+    kind: 'AREA',
+    offers: 12,
+    destination: { id: 7, nameSr: 'Halkidiki', slug: 'halkidiki', countryCode: 'GR' },
+  };
+  const params = { destinationSlug: 'hanioti' };
+
+  /** Ruta predloga odgovara tek kad test pozove `answer`, ili kad fetch otkaže njegov signal. */
+  function slowSuggestions() {
+    let answer: (body: unknown) => void = () => {};
+    let signal: AbortSignal | undefined;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (!String(url).includes('/suggestions')) return Promise.resolve(Response.json(empty));
+      signal = init?.signal ?? undefined;
+      return new Promise((resolve, reject) => {
+        answer = (body) => resolve(Response.json(body));
+        signal?.addEventListener('abort', () => reject(signal?.reason));
+      });
+    });
+    return { answer: (body: unknown) => answer(body), signal: () => signal };
+  }
+
+  /** Strana mora da se vrati dok predlozi još nisu stigli; inače bi test čekao zauvek. */
+  async function openWithin(ms: number) {
+    const page = await Promise.race([
+      PretragaPage({ searchParams: Promise.resolve(params) }),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error(`strana čeka predloge duže od ${ms} ms`)), ms),
+      ),
+    ]);
+    await act(async () => {
+      render(page);
+    });
+  }
+
+  it('strana stiže pre predloga, sa formom, filterima i tekstom na vrhu', async () => {
+    slowSuggestions();
+    await openWithin(500);
+    expect(screen.getByRole('combobox', { name: 'Destinacija ili smeštaj' })).toBeTruthy();
+    expect(screen.getByText('Nema ponuda za ovu pretragu.')).toBeTruthy();
+    const pending = screen.getByText('Tražimo slične ponude…');
+    expect(pending.closest('[aria-live="polite"]')).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'Predlozi' })).toBeNull();
+    expect(screen.queryByText('Probajte drugo mesto ili druge datume.')).toBeNull();
+  });
+
+  it('predlozi zamene tekst u istoj oblasti za čitač ekrana', async () => {
+    const route = slowSuggestions();
+    await openWithin(500);
+    const region = screen.getByText('Tražimo slične ponude…').closest('[aria-live="polite"]');
+    await act(async () => route.answer({ suggestions: [area], complete: true }));
+    const list = await screen.findByRole('list', { name: 'Predlozi' });
+    expect(list.closest('[aria-live="polite"]')).toBe(region);
+    expect(screen.queryByText('Tražimo slične ponude…')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Halkidiki: 12 ponuda' })).toBeTruthy();
+  });
+
+  it('posle roka weba stoji kratak tekst', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const route = slowSuggestions();
+      const page = await PretragaPage({ searchParams: Promise.resolve(params) });
+      await act(async () => {
+        render(page);
+      });
+      expect(route.signal()?.aborted).toBe(false);
+      await act(async () => vi.advanceTimersByTime(SUGGESTIONS_TIMEOUT_MS - 1));
+      expect(screen.getByText('Tražimo slične ponude…')).toBeTruthy();
+      await act(async () => vi.advanceTimersByTime(1));
+      expect(route.signal()?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(await screen.findByText('Slične ponude nisu stigle na vreme.')).toBeTruthy();
+    expect(screen.getByText('Probajte drugo mesto ili druge datume.')).toBeTruthy();
+    expect(screen.queryByText('Tražimo slične ponude…')).toBeNull();
+  });
+
+  it('bez JavaScript-a stoji savet umesto teksta o traženju', async () => {
+    // Prvi deo odgovora servera, dok se predlozi čekaju; bez skripti se kasniji deo ne pokaže.
+    const pending = new Promise<never>(() => {});
+    const stream = await renderToReadableStream(<Suggestions outcome={pending} params={params} />);
+    const box = document.createElement('div');
+    box.innerHTML = new TextDecoder().decode((await stream.getReader().read()).value);
+    expect(box.querySelector('noscript')?.innerHTML).toContain(
+      'Probajte drugo mesto ili druge datume.',
+    );
+    expect(box.querySelector('p')?.textContent).toBe('Tražimo slične ponude…');
+    expect(box.querySelector('p')?.className).toContain('noscript:hidden');
+  });
+
+  it('rok weba je malo duži od roka API-ja', () => {
+    const config = readFileSync(
+      join(__dirname, '..', '..', 'api', 'src', 'travelapi', 'config.py'),
+      'utf-8',
+    );
+    const api = Number(/public_query_timeout_seconds: float = ([\d.]+)/.exec(config)?.[1]) * 1000;
+    expect(api).toBeGreaterThan(0);
+    expect(SUGGESTIONS_TIMEOUT_MS).toBeGreaterThan(api);
+    expect(SUGGESTIONS_TIMEOUT_MS).toBeLessThanOrEqual(api + 2000);
   });
 });
 

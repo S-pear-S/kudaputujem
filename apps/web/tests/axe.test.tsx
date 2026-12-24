@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -73,8 +73,25 @@ describe('pristupačnost', () => {
     fetchMock.mockImplementation(async (url: string) =>
       Response.json(String(url).includes('/suggestions') ? SUGGESTIONS : results({ data: [] })),
     );
-    render(await PretragaPage({ searchParams: Promise.resolve({ destinationSlug: 'hanioti' }) }));
-    expect(screen.getByRole('list', { name: 'Predlozi' })).toBeTruthy();
+    const page = await PretragaPage({ searchParams: Promise.resolve({ destinationSlug: 'hanioti' }) });
+    await act(async () => {
+      render(page);
+    });
+    expect(await screen.findByRole('list', { name: 'Predlozi' })).toBeTruthy();
+    expect(await violations()).toEqual([]);
+  });
+
+  it('prazan rezultat dok se predlozi traže', async () => {
+    fetchMock.mockImplementation((url: string) =>
+      String(url).includes('/suggestions')
+        ? new Promise(() => {})
+        : Promise.resolve(Response.json(results({ data: [] }))),
+    );
+    const page = await PretragaPage({ searchParams: Promise.resolve({ destinationSlug: 'hanioti' }) });
+    await act(async () => {
+      render(page);
+    });
+    expect(screen.getByText('Tražimo slične ponude…')).toBeTruthy();
     expect(await violations()).toEqual([]);
   });
 

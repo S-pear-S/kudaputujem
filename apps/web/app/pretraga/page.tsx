@@ -7,13 +7,13 @@ import RateNote from '@/components/RateNote';
 import ResultControls from '@/components/ResultControls';
 import SearchError from '@/components/SearchError';
 import SearchForm from '@/components/SearchForm';
-import { fetchOffers, fetchSuggestions } from '@/lib/api';
+import Suggestions from '@/components/Suggestions';
+import { type SuggestionsOutcome, fetchOffers, fetchSuggestions } from '@/lib/api';
 import { API_BASE_URL } from '@/lib/config';
 import { resultsHref } from '@/lib/refinements';
 import { NO_INDEX, canonical } from '@/lib/seo';
 import { searchData } from '@/lib/structuredData';
-import { suggestionHref, suggestionText } from '@/lib/suggestions';
-import type { SearchParams, SearchResponse, Suggestion, TransportMode } from '@/lib/types';
+import type { SearchParams, SearchResponse, TransportMode } from '@/lib/types';
 import { plural } from '@/lib/utils';
 
 // Next.js 15: searchParams je Promise
@@ -61,9 +61,10 @@ export default async function PretragaPage({ searchParams }: PageProps) {
     (params.accommodationId ? `Smeštaj ${params.accommodationId}` : '');
   const transportMode = params.transportMode === 'OWN' ? 'OWN' : 'AGENCY';
   // Predlozi samo uz praznu prvu stranu, pa obična pretraga ne košta više (ADR 0006 tačka 35).
+  // Ne čekaju se ovde: strana ide odmah, a predlozi stižu kad ih API nađe (ZADATAK 130).
   const suggestions =
     found && found.page === 1 && found.total + found.unavailableOffers === 0
-      ? await fetchSuggestions(params)
+      ? fetchSuggestions(params)
       : null;
 
   return (
@@ -88,7 +89,7 @@ export default async function PretragaPage({ searchParams }: PageProps) {
           result={outcome.result}
           params={params}
           transportMode={transportMode}
-          suggestions={suggestions ?? []}
+          suggestions={suggestions}
         />
       ) : (
         <SearchError failure={outcome.failure} />
@@ -107,7 +108,7 @@ function Results({
   result: SearchResponse;
   params: SearchParams;
   transportMode: TransportMode;
-  suggestions: Suggestion[];
+  suggestions: Promise<SuggestionsOutcome> | null;
 }) {
   const { total, unpricedOffers, unavailableOffers } = result;
   const listed = total + unavailableOffers;
@@ -124,20 +125,8 @@ function Results({
         {listed === 0 ? (
           <>
             {unpriced && <p>{unpriced}</p>}
-            {suggestions.length > 0 ? (
-              <ul aria-label="Predlozi" className="mt-2 space-y-2">
-                {suggestions.map((s) => (
-                  <li key={s.kind}>
-                    <CompareLink
-                      exact
-                      href={suggestionHref(params, s)}
-                      className="inline-block py-1 text-blue-600 font-medium hover:underline"
-                    >
-                      {suggestionText(params, s)}
-                    </CompareLink>
-                  </li>
-                ))}
-              </ul>
+            {suggestions ? (
+              <Suggestions outcome={suggestions} params={params} />
             ) : (
               <p>Probajte drugo mesto ili druge datume.</p>
             )}
