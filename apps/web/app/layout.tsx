@@ -15,7 +15,7 @@ export const metadata: Metadata = {
     template: '%s | Kuda putujem',
   },
   description:
-    'Poredite ponude svih srpskih turističkih agencija na jednom mestu. Letovanje, zimovanje, aranžmani.',
+    'Poredite ponude srpskih turističkih agencija na jednom mestu. Letovanje, zimovanje, aranžmani.',
   openGraph: {
     type: 'website',
     locale: 'sr_RS',

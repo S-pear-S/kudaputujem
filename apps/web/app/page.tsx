@@ -27,9 +27,9 @@ export default function HomePage() {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 text-center">
           <div>
             <p className="text-3xl mb-3">🔍</p>
-            <h2 className="font-semibold text-slate-900 mb-1">Sve agencije na jednom mestu</h2>
+            <h2 className="font-semibold text-slate-900 mb-1">Tražimo ponude umesto vas</h2>
             <p className="text-sm text-slate-500">
-              Ne morate da obiđete 20 sajtova. Mi radimo to umesto vas.
+              Vi izaberite mesto i datum, a mi vam pokažemo šta agencije nude.
             </p>
           </div>
           <div>
