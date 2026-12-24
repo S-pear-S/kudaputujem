@@ -22,7 +22,13 @@ from travelcore.models import CellCounts, OfferIn, RunMetrics, RunSummary, SiteB
 from . import cells
 from .adapter import BaseAdapter
 from .contact import require_contact
-from .fetch import DomainPace, HttpFetcher, RobotsDisallowedError, SiteBlockedError
+from .fetch import (
+    DomainPace,
+    HttpFetcher,
+    RobotsDisallowedError,
+    RobotsUnavailableError,
+    SiteBlockedError,
+)
 from .ingest import IngestClient
 from .run_lock import run_lock
 from .settings import Settings
@@ -93,10 +99,10 @@ class PipelineRunner:
                         if fetcher.blocked:
                             raise fetcher.blocked
                         if not allowed_by_robots:
-                            raise RobotsDisallowedError(
-                                f"robots.txt zabranjuje scrapovanje {domain!r}. "
-                                "Isključiti izvor ili kontaktirati agenciju."
-                            )
+                            refusal = fetcher.robots_refusal(url)
+                            if isinstance(refusal, RobotsUnavailableError):
+                                raise refusal
+                            raise RobotsDisallowedError(f"{refusal}. Isključiti izvor.")
 
                     try:
                         with cells.counting() as counts:

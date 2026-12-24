@@ -67,6 +67,11 @@ class RobotsDisallowedError(FetchError):
     """robots.txt zabranjuje scrapovanje ovog URL-a."""
 
 
+class RobotsUnavailableError(RobotsDisallowedError):
+    """`robots.txt` nije procitan, pa se sajt ne obilazi. Isto kao zabrana (fail-closed), ali
+    uzrok je sajt koji ne odgovara, i poruka to kaze."""
+
+
 class RedirectDisallowedError(RobotsDisallowedError):
     """Trazena adresa je dozvoljena, ali preusmerava na zabranjenu (robots ili domen van spiska).
 
@@ -209,6 +214,8 @@ class _RobotsCache:
         # mrezni problem ne sme da ugasi izvor do kraja procesa.
         self._cache: dict[str, Protego | RobotsVerdict] = {}
         self._texts: dict[str, str] = {}
+        # Zasto poslednje citanje nije uspelo; prazno kad je `robots.txt` procitan.
+        self._unread: dict[str, str] = {}
 
     @staticmethod
     def _base(url: str) -> str:
@@ -257,17 +264,24 @@ class _RobotsCache:
         """Vec procitan `robots.txt`, ili `None` ako ne postoji ili nije dohvacen."""
         return self._texts.get(self._base(url))
 
+    def why_unread(self, url: str) -> str | None:
+        """Razlog zbog koga `robots.txt` nije procitan, ili `None` kad jeste."""
+        return self._unread.get(self._base(url))
+
     async def _load(
         self, base: str, client: httpx.AsyncClient
     ) -> Protego | RobotsVerdict:
         """Dohvata `robots.txt`. `DENY` znaci "ne smemo i ne kesiraj"."""
         robots_url = f"{base}/robots.txt"
+        self._unread.pop(base, None)
         try:
             resp = await client.get(robots_url, follow_redirects=True)
         except Exception as exc:
             log.warning(
                 "robots.txt nedostupan za %s (%s) — izvor se preskace (fail-closed)", base, exc
             )
+            no_answer = isinstance(exc, httpx.TransportError)
+            self._unread[base] = "nema odgovora" if no_answer else type(exc).__name__
             return RobotsVerdict.DENY
 
         # 404 je odgovor, ne neuspeh: sajt nije izrazio zelju. Telo se NE parsira
@@ -283,6 +297,7 @@ class _RobotsCache:
                 base,
                 resp.status_code,
             )
+            self._unread[base] = f"status {resp.status_code}"
             return RobotsVerdict.DENY
 
         # Citac po RFC 9309 (nalaz C1): `urllib.robotparser` ne zna `*` i `$` i
@@ -541,7 +556,7 @@ class HttpFetcher:
         if not await self.check_robots(url):
             if self.blocked:  # `robots.txt` je prvi zahtev, pa odbijanje cesto stigne bas na njemu
                 raise self.blocked
-            raise RobotsDisallowedError(f"robots.txt zabranjuje: {url}")
+            raise self.robots_refusal(url)
         limiter = self._get_limiter(httpx.URL(url).host)
         # `Crawl-delay` sajta ima prednost nad nasim minimumom kad je veci.
         # Cita se posle `is_allowed`, jer je tek tada `robots.txt` u kesu.
@@ -594,6 +609,15 @@ class HttpFetcher:
         # `robots.txt` se dohvata ovde, pa i on trosi mesto i razmak svog domena.
         async with self._get_limiter(httpx.URL(base_url).host).slot():
             return await self._robots.is_allowed(base_url, self._client)
+
+    def robots_refusal(self, url: str) -> RobotsDisallowedError:
+        """Greska posle `check_robots` koji nije dozvolio `url`: zabrana, ili sajt ne odgovara."""
+        if reason := self._robots.why_unread(url):
+            host = httpx.URL(url).host
+            return RobotsUnavailableError(
+                f"Sajt {host} ne odgovara: robots.txt nije procitan ({reason})"
+            )
+        return RobotsDisallowedError(f"robots.txt zabranjuje: {url}")
 
     def robots_text(self, base_url: str) -> str | None:
         """Sadrzaj `robots.txt`-a posle `check_robots`; `None` ako ne postoji."""

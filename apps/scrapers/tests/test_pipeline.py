@@ -187,6 +187,42 @@ def test_retry_after_on_a_good_page_is_not_a_block(world: _World) -> None:
     assert world.finished["site_block"] is None
 
 
+@pytest.mark.parametrize(
+    ("answer", "reason"),
+    [
+        (_status(500), "status 500"),
+        (_status(503), "status 503"),
+        (_timeout, "nema odgovora"),
+        (_status(401), "status 401"),
+    ],
+    ids=["500", "503", "bez-odgovora", "401"],
+)
+def test_robots_that_is_not_read_is_not_reported_as_a_ban(
+    world: _World, answer: Answer, reason: str
+) -> None:
+    """Krug i dalje ne cita nista, ali uzrok je sajt, a ne zabrana (ZADATAK 156)."""
+    world.answers["/robots.txt"] = answer
+    summary = _run()
+    assert summary.status == "FAILED"
+    assert set(world.all_paths) == {"/robots.txt"}
+    assert not world.sent
+    message = world.finished["error_message"]
+    assert "ne odgovara" in message
+    assert reason in message
+    assert "zabranjuje" not in message
+    assert "sključiti" not in message
+
+
+def test_robots_ban_does_not_advise_to_contact_the_agency(world: _World) -> None:
+    world.answers["/robots.txt"] = lambda: httpx.Response(200, text="User-agent: *\nDisallow: /")
+    assert _run().status == "FAILED"
+    assert set(world.all_paths) == {"/robots.txt"}
+    message = world.finished["error_message"]
+    assert "robots.txt zabranjuje" in message
+    assert "Isključiti izvor" in message
+    assert "agencij" not in message
+
+
 def test_site_that_is_down_is_not_crawled_to_the_end(world: _World) -> None:
     world.pages = [_url(n) for n in range(1, 101)]
     world.answers = {page: _status(500) for page in world.pages[5:]}
