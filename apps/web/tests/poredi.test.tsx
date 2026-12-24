@@ -129,7 +129,7 @@ it('sa detalja se bira termin, a izbor ostaje i na povratku', async () => {
     }),
   );
   const term = document.getElementById('termin-11') as HTMLElement;
-  await userEvent.click(within(term).getByRole('button', { name: /^Uporedi: termin 1\. avg/ }));
+  await userEvent.click(within(term).getByRole('button', { name: /^Uporedi: termin 1\.\savg/ }));
   expect(params().ids).toBe('7-70,1-11');
   const kept = { adults: '2', priceMax: '700', ids: '7-70,1-11' };
   expect(query('Na rezultate pretrage')).toEqual(kept);

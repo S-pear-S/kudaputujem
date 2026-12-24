@@ -289,7 +289,7 @@ describe('prevoz drugih agencija', () => {
     const shown = within(term(10));
     expect(shown.getByRole('heading', { level: 4, name: HEADING })).toBeTruthy();
     expect(term(10).textContent).toMatch(/Prevoz nije u ceni/);
-    expect(term(10).textContent).toMatch(/Druga agencija · polazak 30\. jun 2099\., Beograd/);
+    expect(term(10).textContent).toMatch(/Druga agencija · polazak 30\.\sjun\s2099\., Beograd/);
     expect(term(10).textContent).toMatch(/Beograd120\s€/);
     const link = shown.getByRole('link', { name: 'Na sajt: Druga agencija, prevoz' });
     expect(link.getAttribute('href')).toBe('http://localhost:8080/go/20');

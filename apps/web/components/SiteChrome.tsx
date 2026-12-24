@@ -27,7 +27,7 @@ export function SiteHeader() {
 
 export function SiteFooter() {
   return (
-    <footer className="border-t border-slate-200 mt-16 py-8 text-center text-sm text-slate-500">
+    <footer className="border-t border-slate-200 mt-16 px-4 py-8 text-center text-sm text-slate-500">
       <p>© 2026 Kuda putujem — metapretraživač srpskih turističkih agencija</p>
       <p className="mt-1">Cene su informativnog karaktera. Konačnu cenu potvrđuje agencija.</p>
       <p className="mt-3">

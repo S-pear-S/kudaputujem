@@ -3,8 +3,9 @@ import { srLatn } from 'date-fns/locale';
 import { offerPath } from './seo';
 import type { BoardType, DepartureState, RoomPrice, Surcharge, TransportType } from './types';
 
+/** Razmaci su neprelomivi, da se datum na telefonu ne podeli u dva reda. */
 export function formatDate(iso: string): string {
-  return format(parseISO(iso), 'd. MMM yyyy.', { locale: srLatn });
+  return format(parseISO(iso), 'd.\u00a0MMM\u00a0yyyy.', { locale: srLatn });
 }
 
 export function formatDateShort(iso: string): string {

@@ -64,9 +64,11 @@ export default function OfferCard({ offer, transportMode }: Props) {
           <p className="text-sm text-slate-600">
             {formatDate(departure.startDate)} – {formatDate(departure.endDate)}
             <span className="text-slate-500"> · </span>
-            {departure.nights} {plural(departure.nights, 'noćenje', 'noćenja', 'noćenja')}
+            <span className="whitespace-nowrap">
+              {departure.nights} {plural(departure.nights, 'noćenje', 'noćenja', 'noćenja')}
+            </span>
             {stateLabel && (
-              <span className="ml-2 px-2 py-0.5 rounded bg-slate-100 text-xs font-medium text-slate-600">
+              <span className="ml-2 px-2 py-0.5 rounded bg-slate-100 whitespace-nowrap text-xs font-medium text-slate-600">
                 {stateLabel}
               </span>
             )}

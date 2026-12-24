@@ -47,7 +47,7 @@ describe('napomena o kursu', () => {
   it('kurs Narodne banke kaže srednji kurs i dan', () => {
     const nbs = { eurRsd: '117.172500', source: 'NBS', published: '2026-12-21' } as const;
     expect(rateNote(nbs)).toBe(
-      'Preračunato po srednjem kursu Narodne banke Srbije na dan 21. dec 2026.: 1 EUR = 117,1725 RSD.',
+      'Preračunato po srednjem kursu Narodne banke Srbije na dan 21.\u00a0dec\u00a02026.: 1 EUR = 117,1725 RSD.',
     );
   });
 });

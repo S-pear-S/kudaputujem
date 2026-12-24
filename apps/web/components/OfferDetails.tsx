@@ -172,15 +172,15 @@ function Departure({
     >
       <div className="flex flex-col sm:flex-row sm:justify-between gap-2">
         <div>
-          <h3 className="font-semibold text-slate-900">
+          <h3 className="font-semibold text-slate-900 flex flex-wrap items-center gap-x-2 gap-y-1">
             {formatDate(departure.startDate)} – {formatDate(departure.endDate)}
             {label && (
-              <span className="ml-2 px-2 py-0.5 rounded bg-slate-100 text-xs font-medium text-slate-600">
+              <span className="px-2 py-0.5 rounded bg-slate-100 whitespace-nowrap text-xs font-medium text-slate-600">
                 {label}
               </span>
             )}
             {isSelected && (
-              <span className="ml-2 px-2 py-0.5 rounded bg-blue-600 text-xs font-medium text-white">
+              <span className="px-2 py-0.5 rounded bg-blue-600 whitespace-nowrap text-xs font-medium text-white">
                 Izabrani termin
               </span>
             )}
